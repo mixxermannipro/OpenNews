@@ -18,9 +18,11 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 final class WidgetFeed {
@@ -33,6 +35,16 @@ final class WidgetFeed {
     final int id, section, density;
     private final boolean followSystem, dark;
     final boolean filtered, hasSnapshot, images, summaries, metadata;
+    private final Map<String, Bitmap> decodedThumbs = new HashMap<>();
+
+    private Bitmap cachedThumb(String imageUrl) {
+        if (decodedThumbs.containsKey(imageUrl)) {
+            return decodedThumbs.get(imageUrl);
+        }
+        Bitmap loaded = WidgetImageCache.loadCachedBitmap(context, imageUrl);
+        decodedThumbs.put(imageUrl, loaded);
+        return loaded;
+    }
 
     enum Tone {
         INK(0xff1e2024, 0xfff6f5f3),
@@ -102,8 +114,8 @@ final class WidgetFeed {
         boolean lead = index == 0 && !brief && (density == EDITORIAL || size == EXPANDED);
         boolean wideLead = lead && size == EXPANDED;
         String imageUrl = article.optString("imageUrl");
-        Bitmap thumb = (images && !brief && !imageUrl.isEmpty())
-            ? WidgetImageCache.loadCachedBitmap(context, imageUrl)
+        Bitmap thumb = (images && !brief && !imageUrl.isEmpty() && index < WidgetImageCache.MAX_INLINE_THUMBNAILS_PER_LAYOUT)
+            ? cachedThumb(imageUrl)
             : null;
         int illustration = illustration(article.optString("category"));
         boolean hasImage = images && !brief && (thumb != null || illustration != 0);

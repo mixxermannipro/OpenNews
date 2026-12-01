@@ -31,7 +31,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class WidgetImageCache {
     private static final String CACHE_DIR = "widget-thumbs";
     private static final int MAX_FILES = 40;
-    private static final int MAX_DIM_PX = 360;
+    static final int MAX_DIM_PX = 144;
+    static final int MAX_INLINE_THUMBNAILS_PER_LAYOUT = 8;
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final int CONNECT_TIMEOUT_MS = 5000;
     private static final int READ_TIMEOUT_MS = 7000;
@@ -42,6 +43,13 @@ final class WidgetImageCache {
     private static final AtomicBoolean PREFETCH_RUNNING = new AtomicBoolean(false);
 
     private WidgetImageCache() {}
+
+    static int estimateRemoteViewsBitmapBytes(int width, int height) {
+        if (width <= 0 || height <= 0) return 0;
+        int clampedW = Math.min(width, MAX_DIM_PX);
+        int clampedH = Math.min(height, MAX_DIM_PX);
+        return clampedW * clampedH * 2; // RGB_565 = 2 bytes per pixel
+    }
 
     private static File cacheDir(Context context) {
         File dir = new File(context.getApplicationContext().getCacheDir(), CACHE_DIR);
@@ -78,8 +86,19 @@ final class WidgetImageCache {
         try {
             //noinspection ResultOfMethodCallIgnored
             file.setLastModified(System.currentTimeMillis());
-            return BitmapFactory.decodeFile(file.getAbsolutePath());
-        } catch (Exception ignored) {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+            int sample = 1;
+            int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
+            while (maxDim / sample > MAX_DIM_PX * 2) {
+                sample *= 2;
+            }
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            opts.inPreferredConfig = Bitmap.Config.RGB_565;
+            return BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
+        } catch (OutOfMemoryError | Exception ignored) {
             return null;
         }
     }
