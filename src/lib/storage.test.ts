@@ -2,7 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDeviceBackup, parseDeviceBackup } from './deviceBackup.ts';
 import { DEFAULT_FEATURE_FLAGS, resolveFeatureFlags } from './featureFlags.ts';
-import { safeStorageGet, safeStorageSet, STORAGE_SCHEMA_KEY, STORAGE_SCHEMA_VERSION } from './storage.ts';
+import { DEFAULT_SOURCES } from './catalog.ts';
+import { mergeCatalogSources } from './sourceCatalogMerge.ts';
+import { recoverStorageSpace, safeStorageGet, safeStorageSet, STORAGE_SCHEMA_KEY, STORAGE_SCHEMA_VERSION } from './storage.ts';
 import { runStorageMigrations } from './storageMigrations.ts';
 
 function createQuotaStorage(failFirstN = 0): {
@@ -140,5 +142,32 @@ describe('storage, migrations, backups, and featureFlags', () => {
     assert.equal(custom.liveRadio, false);
     assert.equal(custom.clips, false);
     assert.equal(custom.dailyBriefing, true);
+  });
+
+  it('removes legacy IndexedDB-migrated localStorage keys during recoverStorageSpace', () => {
+    const { storage, data } = createQuotaStorage(0);
+    data.set('opennews_read_articles', JSON.stringify([{ id: '1' }]));
+    data.set('opennews_cached_articles', JSON.stringify([{ id: '2' }]));
+    data.set('opennews_preferences', JSON.stringify({ theme: 'dark' }));
+
+    const freed = recoverStorageSpace(storage);
+    assert.equal(freed, true);
+    assert.equal(data.has('opennews_read_articles'), false);
+    assert.equal(data.has('opennews_cached_articles'), false);
+    assert.equal(data.has('opennews_preferences'), true);
+  });
+
+  it('merges newly added DEFAULT_SOURCES so they can be subscribed', () => {
+    const partialStored = DEFAULT_SOURCES.slice(0, 2).map(s => ({ ...s, subscribed: true }));
+    const missingSource = DEFAULT_SOURCES[2];
+    const merged = mergeCatalogSources(partialStored);
+
+    assert.equal(merged.length, DEFAULT_SOURCES.length);
+    const foundMissing = merged.find(s => s.id === missingSource.id);
+    assert.ok(foundMissing);
+    assert.equal(foundMissing.subscribed, false);
+
+    const toggled = merged.map(s => (s.id === missingSource.id ? { ...s, subscribed: true } : s));
+    assert.equal(toggled.find(s => s.id === missingSource.id)?.subscribed, true);
   });
 });
