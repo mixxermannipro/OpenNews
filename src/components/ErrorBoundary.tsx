@@ -1,9 +1,11 @@
 import React from 'react';
+import { recordDiagnostic } from '../lib/diagnostics';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
   inline?: boolean;
   resetKey?: string;
+  onDismiss?: () => void;
 }
 
 interface ErrorBoundaryState {
@@ -16,36 +18,42 @@ const ERROR_COPY = {
     desc: 'Ein unerwarteter Fehler ist aufgetreten. Deine gespeicherten Quellen und Artikel bleiben lokal erhalten.',
     retry: 'Erneut versuchen',
     reload: 'Neu laden',
+    close: 'Schließen',
   },
   en: {
     title: 'View could not be loaded',
     desc: 'An unexpected error occurred. Your saved sources and articles remain safely stored on this device.',
     retry: 'Try again',
     reload: 'Reload app',
+    close: 'Close',
   },
   fr: {
     title: 'Impossible de charger cette vue',
     desc: 'Une erreur inattendue est survenue. Vos sources et articles enregistrés restent conservés localement.',
     retry: 'Réessayer',
     reload: 'Recharger',
+    close: 'Fermer',
   },
   es: {
     title: 'No se pudo cargar la vista',
     desc: 'Ocurrió un error inesperado. Tus fuentes y artículos guardados permanecen seguros en tu dispositivo.',
     retry: 'Reintentar',
     reload: 'Recargar',
+    close: 'Cerrar',
   },
   it: {
     title: 'Impossibile caricare la vista',
     desc: 'Si è verificato un errore imprevisto. Le fonti e gli articoli salvati restano al sicuro sul dispositivo.',
     retry: 'Riprova',
     reload: 'Ricarica',
+    close: 'Chiudi',
   },
   pt: {
     title: 'Não foi possível carregar esta vista',
     desc: 'Ocorreu um erro inesperado. As suas fontes e artigos guardados permanecem salvos localmente.',
     retry: 'Tentar novamente',
     reload: 'Recarregar',
+    close: 'Fechar',
   },
 } as const;
 
@@ -71,6 +79,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   componentDidCatch(error: unknown) {
+    recordDiagnostic('app-error');
     console.error('OpenNews UI boundary caught error:', error);
   }
 
@@ -94,13 +103,26 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               >
                 {copy.retry}
               </button>
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="choice-pill px-4 text-sm"
-              >
-                {copy.reload}
-              </button>
+              {this.props.onDismiss ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    this.setState({ hasError: false });
+                    this.props.onDismiss?.();
+                  }}
+                  className="choice-pill px-4 text-sm"
+                >
+                  {copy.close}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="choice-pill px-4 text-sm"
+                >
+                  {copy.reload}
+                </button>
+              )}
             </div>
           </div>
         </div>

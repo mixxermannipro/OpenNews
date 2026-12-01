@@ -49,7 +49,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['index.html', 'assets/*.{js,css}', 'icon.svg', 'pwa-192x192.png', 'theme-init.js'],
+          globPatterns: ['index.html', 'icon.svg', 'theme-init.js'],
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
