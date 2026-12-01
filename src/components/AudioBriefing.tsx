@@ -251,6 +251,7 @@ export function AudioBriefing({
       const { createAudioBriefing } = await import('../lib/aiClient');
       const text = await createAudioBriefing(config, articles, lang);
       setAiBriefing(text);
+      setActiveSegmentIndex(prev => (prev >= 0 ? 0 : -1));
       setStatus('');
     } catch {
       setStatus(t('retry'));
@@ -430,8 +431,9 @@ export function AudioBriefing({
   };
 
   const canSpeak = cloudTTS || android || 'speechSynthesis' in window;
+  const canAdjustSpeed = !android || cloudTTS;
   const progressPct = segments.length > 0 && activeSegmentIndex >= 0
-    ? Math.round(((activeSegmentIndex + 1) / segments.length) * 100)
+    ? Math.min(100, Math.round(((activeSegmentIndex + 1) / segments.length) * 100))
     : 0;
 
   return (
@@ -440,7 +442,7 @@ export function AudioBriefing({
         ref={dialog}
         className="motion-dialog briefing-dialog"
         aria-labelledby="briefing-title"
-        onCancel={event => { event.preventDefault(); stop(); onClose(); }}
+        onCancel={event => { event.preventDefault(); onClose(); }}
         onClick={event => { if (event.target === event.currentTarget) onClose(); }}
       >
         <div className="reader-summary-content space-y-5">
@@ -519,14 +521,16 @@ export function AudioBriefing({
                     {t('briefingStop')}
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="choice-pill tabular-nums"
-                  aria-label={t('mediaAudioSpeed')}
-                  onClick={cycleSpeed}
-                >
-                  {speed}×
-                </button>
+                {canAdjustSpeed && (
+                  <button
+                    type="button"
+                    className="choice-pill tabular-nums"
+                    aria-label={t('mediaAudioSpeed')}
+                    onClick={cycleSpeed}
+                  >
+                    {speed}×
+                  </button>
+                )}
                 {cloud && (
                   <button
                     type="button"
@@ -681,7 +685,7 @@ export function AudioBriefing({
                     disabled={activeSegmentIndex <= 0}
                     onClick={() => playFromIndex(Math.max(0, activeSegmentIndex - 1))}
                     aria-label={copy.briefingPrevPoint}
-                    className="hidden sm:grid h-10 w-10 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)] disabled:opacity-40"
+                    className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)] disabled:opacity-40"
                   >
                     <SkipBack size={15} aria-hidden="true" />
                   </button>
@@ -706,7 +710,7 @@ export function AudioBriefing({
                     disabled={activeSegmentIndex >= segments.length - 1}
                     onClick={() => playFromIndex(Math.min(segments.length - 1, activeSegmentIndex + 1))}
                     aria-label={copy.briefingNextPoint}
-                    className="grid h-10 w-10 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)] disabled:opacity-40"
+                    className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)] disabled:opacity-40"
                   >
                     <SkipForward size={15} aria-hidden="true" />
                   </button>
@@ -717,19 +721,21 @@ export function AudioBriefing({
                     onClick={() => handleOpenBulletArticle(activeSegment.article!)}
                     aria-label={`${copy.briefingReadStory}: ${activeSegment.article.title}`}
                     title={copy.briefingReadStory}
-                    className="hidden sm:grid h-10 w-10 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                    className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
                   >
                     <ArrowUpRight size={16} aria-hidden="true" />
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={cycleSpeed}
-                  aria-label={t('mediaAudioSpeed')}
-                  className="grid h-10 min-w-[2.5rem] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums text-[var(--ink)] transition hover:bg-[var(--control)]"
-                >
-                  {speed}×
-                </button>
+                {canAdjustSpeed && (
+                  <button
+                    type="button"
+                    onClick={cycleSpeed}
+                    aria-label={t('mediaAudioSpeed')}
+                    className="grid h-9 min-w-[2.25rem] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums text-[var(--ink)] transition hover:bg-[var(--control)]"
+                  >
+                    {speed}×
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={stop}

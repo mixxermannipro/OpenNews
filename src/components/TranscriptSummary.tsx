@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AIProviderConfig, NewsArticle } from '../types/news';
 import { hasCloudAI, summarizeMediaTranscript } from '../lib/aiClient';
 import { useI18n } from '../lib/i18n';
@@ -9,6 +9,12 @@ export function TranscriptSummary({ article, config }: { article: NewsArticle; c
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [bullets, setBullets] = useState<string[]>([]);
+
+  useEffect(() => {
+    setLoading(false);
+    setError('');
+    setBullets([]);
+  }, [article.id]);
 
   const generate = async () => {
     if (!article.transcript) return;
@@ -24,7 +30,7 @@ export function TranscriptSummary({ article, config }: { article: NewsArticle; c
     }
   };
 
-  if (!article.transcript) return <p className="text-sm">Im Feed ist kein abrufbares Transkript hinterlegt.</p>;
+  if (!article.transcript) return null;
   if (!hasCloudAI(config)) return <p className="text-sm">Für die Transkript-Zusammenfassung brauchst du einen KI-Anbieter.</p>;
   return <section className="space-y-2">
     <button className="choice-pill" type="button" disabled={loading} onClick={() => void generate()}>

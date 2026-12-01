@@ -131,6 +131,10 @@ export function MediaView({
   const clipsButtonRef = useRef<HTMLButtonElement>(null);
   const shareTimerRef = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(shareTimerRef.current), []);
+  useEffect(() => {
+    setVideoLimit(12);
+    setAudioLimit(12);
+  }, [selectedChannel, mediaQuery]);
 
   const likedSet = useMemo(() => new Set(liked), [liked]);
   const savedSet = useMemo(() => new Set(saved), [saved]);
@@ -748,8 +752,9 @@ export function MediaView({
 
       {/* Primary Segmented Switcher: All | Video | Audio | Clips */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="overflow-x-auto -mx-1 px-1">
         <div
-          className="segmented-control sliding-tabs media-tabs"
+          className="segmented-control sliding-tabs media-tabs min-w-max"
           role="group"
           aria-label={t('mediaTitle')}
           style={{
@@ -785,6 +790,7 @@ export function MediaView({
               </button>
             );
           })}
+        </div>
         </div>
 
         {/* Inline Media Search */}

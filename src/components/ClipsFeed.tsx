@@ -157,11 +157,21 @@ export function ClipsFeed({
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Scroll to initial clip when opened from a specific preview tile
+  // Scroll to initial clip once per opened initialUrl (not on subsequent background feed refreshes)
+  const appliedInitialUrlRef = useRef<string | undefined>(undefined);
+  const timersRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => () => {
+    for (const id of timersRef.current) window.clearTimeout(id);
+    timersRef.current.clear();
+  }, []);
+
   useEffect(() => {
     if (!initialUrl || !items.length) return;
+    if (appliedInitialUrlRef.current === initialUrl) return;
     const idx = items.findIndex(({ media }) => media.url === initialUrl);
     if (idx >= 0) {
+      appliedInitialUrlRef.current = initialUrl;
       setActiveIndex(idx);
       const pane = paneRef.current;
       if (pane) pane.scrollTo({ top: idx * pane.clientHeight, behavior: 'instant' });
@@ -229,11 +239,19 @@ export function ClipsFeed({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [activeIndex, items, onLike, requestClose, scrollToIndex]);
 
+  const scheduleTimer = (fn: () => void, ms: number) => {
+    const timer = window.setTimeout(() => {
+      timersRef.current.delete(timer);
+      fn();
+    }, ms);
+    timersRef.current.add(timer);
+  };
+
   const triggerHeartBurst = (article: NewsArticle, coords: { x: number; y: number }) => {
     if (!liked.includes(article.id)) onLike(article);
     const id = Date.now() + Math.random();
     setBursts(prev => [...prev, { id, x: coords.x, y: coords.y }]);
-    window.setTimeout(() => {
+    scheduleTimer(() => {
       setBursts(prev => prev.filter(item => item.id !== id));
     }, 750);
   };
@@ -244,13 +262,13 @@ export function ClipsFeed({
       .then(copied => {
         if (copied) {
           setShareFeedback(t('linkCopied'));
-          window.setTimeout(() => setShareFeedback(''), 2200);
+          scheduleTimer(() => setShareFeedback(''), 2200);
         }
       })
       .catch(error => {
         if (!(error instanceof DOMException && error.name === 'AbortError')) {
           setShareFeedback(t('shareUnavailable'));
-          window.setTimeout(() => setShareFeedback(''), 2200);
+          scheduleTimer(() => setShareFeedback(''), 2200);
         }
       });
   };
