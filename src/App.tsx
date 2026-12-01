@@ -243,6 +243,7 @@ export default function App() {
   const [audioQueue, setAudioQueue] = useState<ActiveAudioTrack[]>([]);
   const [briefingActive, setBriefingActive] = useState(false);
   const [briefingStopSignal, setBriefingStopSignal] = useState(0);
+  const [readerStopSignal, setReaderStopSignal] = useState(0);
   const [readerContextList, setReaderContextList] = useState<NewsArticle[]>([]);
   const [pendingClipUrl, setPendingClipUrl] = useState<string | undefined>(undefined);
 
@@ -1533,6 +1534,7 @@ export default function App() {
             onOpenArticle={handleOpenArticle}
             onPlayRelatedAudio={link => {
               setBriefingStopSignal(n => n + 1);
+              setReaderStopSignal(n => n + 1);
               setActiveAudio({ article: link.article, media: link.media });
             }}
             onOpenRelatedClip={link => {
@@ -1546,6 +1548,7 @@ export default function App() {
               setAudioQueue([]);
               setBriefingStopSignal(n => n + 1);
             }}
+            stopSpeechSignal={readerStopSignal}
             showSummary={Boolean(location.summary)}
             onOpenSummary={() => navigate({ article: activeArticle, summary: true })}
             onClose={goBack}

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, Headphones, Moon, Pause, Play, Radio, RotateCcw, RotateCw, SkipForward, X } from 'lucide-react';
 import type { PlayableMedia } from '../lib/articleMedia';
+import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
 import { safeHref } from '../lib/contentIdentity';
 import { useI18n } from '../lib/i18n';
 import { getMediaCopy } from '../lib/mediaCopy';
@@ -99,6 +100,33 @@ export function MiniAudioPlayer({
   durationRef.current = duration;
   const currentTimeRef = useRef(currentTime);
   currentTimeRef.current = currentTime;
+  const claimTokenRef = useRef<number | undefined>(undefined);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const stopForYield = useCallback(() => {
+    if (nativeMode) {
+      void stopNativeAudio().catch(() => {});
+    } else {
+      audioRef.current?.pause();
+    }
+    onCloseRef.current();
+  }, [nativeMode]);
+
+  const claimPlaybackChannel = useCallback(() => {
+    claimTokenRef.current = claimAudioChannel('podcast-radio', stopForYield);
+    document.querySelectorAll<HTMLMediaElement>('video').forEach((video) => video.pause());
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, [stopForYield]);
+
+  useEffect(() => () => {
+    if (nativeMode) {
+      void stopNativeAudio().catch(() => {});
+    }
+    releaseAudioChannel('podcast-radio', claimTokenRef.current);
+  }, [nativeMode]);
 
   const speed = isLive ? 1 : SPEEDS[speedIndex];
   const progress = !isLive && duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
@@ -201,6 +229,7 @@ export function MiniAudioPlayer({
       };
 
       handlePromise = addNativeAudioListener(applyNativeState);
+      claimPlaybackChannel();
       void playNativeAudio({
         url: track.media.url,
         title: track.article.title,
@@ -268,6 +297,7 @@ export function MiniAudioPlayer({
       setBuffering(false);
     };
     const handlePlay = () => {
+      claimPlaybackChannel();
       setAudioError(false);
       setBuffering(false);
       setPlaying(true);
@@ -350,7 +380,7 @@ export function MiniAudioPlayer({
       el.removeEventListener('ended', handleEnded);
       el.removeEventListener('error', handleError);
     };
-  }, [track.media.url, isLive, nativeMode]);
+  }, [track.media.url, isLive, nativeMode, claimPlaybackChannel]);
 
   useEffect(() => {
     if (nativeMode) {
@@ -406,6 +436,7 @@ export function MiniAudioPlayer({
         void pauseNativeAudio().catch(() => {});
       } else {
         if (isLive) setBuffering(true);
+        claimPlaybackChannel();
         void resumeNativeAudio().catch(() => {
           setBuffering(false);
           setAudioError(true);
@@ -496,6 +527,7 @@ export function MiniAudioPlayer({
     if (nativeMode) {
       void stopNativeAudio().catch(() => {});
     }
+    releaseAudioChannel('podcast-radio', claimTokenRef.current);
     onClose();
   };
 
