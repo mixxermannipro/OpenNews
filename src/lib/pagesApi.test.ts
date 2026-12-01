@@ -467,4 +467,89 @@ describe('handlePagesApiRequest', () => {
     const buf = new Uint8Array(await res.arrayBuffer());
     assert.equal(buf.byteLength, pcmBytes.byteLength + 44);
   });
+
+  it('sends If-None-Match on revalidation, handles HTTP 304 without data loss, and caps concurrency at 5', async () => {
+    const { clearPagesFeedCache } = await import('./pagesApi.ts');
+    clearPagesFeedCache();
+    const sampleRss = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><item><title>Etag News</title><link>https://etag-test.example/1</link></item></channel></rss>`;
+
+    let seenIfNoneMatch: string | null = null;
+    const feed = { id: 'etag-src', name: 'Etag', url: 'https://etag-test.example/rss.xml', format: 'rss', category: 'Welt' };
+
+    const first = await handlePagesApiRequest(
+      new Request('https://opennews-app.pages.dev/api/feeds/fetch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...SAME_ORIGIN },
+        body: JSON.stringify({ feeds: [feed] }),
+      }),
+      {},
+      {
+        ...TEST_DEPS,
+        fetchImpl: async () => new Response(sampleRss, { status: 200, headers: { ETag: '"v1"' } }),
+      },
+    );
+    assert.equal(first.status, 200);
+    const firstData = (await first.json()) as { articles: Array<{ title: string }>; feedStatuses: Array<{ etag?: string }> };
+    assert.equal(firstData.articles[0].title, 'Etag News');
+    assert.equal(firstData.feedStatuses[0].etag, '"v1"');
+
+    // Force refresh sends If-None-Match and reuses cached articles on 304 Not Modified
+    const second = await handlePagesApiRequest(
+      new Request('https://opennews-app.pages.dev/api/feeds/fetch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...SAME_ORIGIN },
+        body: JSON.stringify({ feeds: [feed], force: true }),
+      }),
+      {},
+      {
+        ...TEST_DEPS,
+        fetchImpl: async (_url, init) => {
+          const h = new Headers(init?.headers);
+          seenIfNoneMatch = h.get('if-none-match');
+          return new Response(null, { status: 304, headers: { ETag: '"v1"' } });
+        },
+      },
+    );
+    assert.equal(seenIfNoneMatch, '"v1"');
+    const secondData = (await second.json()) as {
+      articles: Array<{ title: string }>;
+      feedStatuses: Array<{ ok: boolean; notModified?: boolean; count: number }>;
+    };
+    assert.equal(secondData.feedStatuses[0].ok, true);
+    assert.equal(secondData.feedStatuses[0].notModified, true);
+    assert.equal(secondData.articles[0].title, 'Etag News');
+
+    // Verify concurrency never exceeds 5 across 12 feeds
+    clearPagesFeedCache();
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const manyFeeds = Array.from({ length: 12 }, (_, i) => ({
+      id: `c-${i}`,
+      name: `Feed ${i}`,
+      url: `https://concurrency-${i}.example/rss.xml`,
+      format: 'rss',
+      category: 'Welt',
+    }));
+    const concRes = await handlePagesApiRequest(
+      new Request('https://opennews-app.pages.dev/api/feeds/fetch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...SAME_ORIGIN },
+        body: JSON.stringify({ feeds: manyFeeds }),
+      }),
+      {},
+      {
+        ...TEST_DEPS,
+        fetchImpl: async () => {
+          inFlight++;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          await new Promise(r => setTimeout(r, 10));
+          inFlight--;
+          return new Response(sampleRss, { status: 200 });
+        },
+      },
+    );
+    assert.equal(concRes.status, 200);
+    assert.ok(maxInFlight <= 5, `expected max concurrency <= 5, got ${maxInFlight}`);
+    clearPagesFeedCache();
+  });
 });

@@ -1,10 +1,14 @@
 import { CapacitorHttp } from '@capacitor/core';
 import type { FeedResult, NewsArticle, NewsSource } from '../types/news';
-import { parseFeedPayload } from './rssParser';
+import { parseFeedPayload, repairTruncatedFeedXml } from './rssParser';
 import { isSafeHttpUrl } from './publicHttpUrl';
+import { hasPaywallMarkup, hasRobotsNoArchiveOrNoAi, isPublisherOptedOut } from './publisherPolicy';
 
 type FeedFormat = 'rss' | 'atom' | 'json';
 type DiscoveredFeed = { name: string; url: string; format: FeedFormat };
+
+const NATIVE_FEED_TRUNCATE_CHARS = 1_800_000;
+const nativeFeedValidators = new Map<string, { etag?: string; lastModified?: string; rawText: string }>();
 
 export function publicHttpUrl(value: string): string | null {
   if (!isSafeHttpUrl(value)) return null;
@@ -13,7 +17,17 @@ export function publicHttpUrl(value: string): string | null {
   return url.toString();
 }
 
-async function getNativeText(url: string, timeout = 6500): Promise<string> {
+export interface NativeHttpResponse {
+  status: number;
+  text: string;
+  headers: Record<string, string>;
+}
+
+async function getNativeResponse(
+  url: string,
+  timeout = 6500,
+  extraHeaders?: Record<string, string>,
+): Promise<NativeHttpResponse> {
   const response = await CapacitorHttp.get({
     url,
     connectTimeout: timeout,
@@ -21,10 +35,42 @@ async function getNativeText(url: string, timeout = 6500): Promise<string> {
     responseType: 'text',
     headers: {
       Accept: 'application/rss+xml,application/atom+xml,application/feed+json,application/xml,text/xml,text/html,*/*',
+      ...extraHeaders,
     },
   });
+  const headers: Record<string, string> = {};
+  if (response.headers && typeof response.headers === 'object') {
+    for (const [k, v] of Object.entries(response.headers)) {
+      headers[k.toLowerCase()] = String(v);
+    }
+  }
+  if (response.status === 304) {
+    return { status: 304, text: '', headers };
+  }
   if (response.status < 200 || response.status >= 300) throw new Error(`HTTP ${response.status}`);
-  return typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
+  const text = typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
+  return { status: response.status, text, headers };
+}
+
+async function getNativeText(url: string, timeout = 6500): Promise<string> {
+  const cached = nativeFeedValidators.get(url);
+  const condHeaders: Record<string, string> = {};
+  if (cached?.etag) condHeaders['If-None-Match'] = cached.etag;
+  if (cached?.lastModified) condHeaders['If-Modified-Since'] = cached.lastModified;
+  const resp = await getNativeResponse(url, timeout, condHeaders);
+  if (resp.status === 304 && cached) {
+    return cached.rawText;
+  }
+  const etag = resp.headers['etag'];
+  const lastModified = resp.headers['last-modified'];
+  if (etag || lastModified) {
+    nativeFeedValidators.set(url, { etag, lastModified, rawText: resp.text });
+    if (nativeFeedValidators.size > 120) {
+      const oldest = nativeFeedValidators.keys().next().value;
+      if (oldest !== undefined) nativeFeedValidators.delete(oldest);
+    }
+  }
+  return resp.text;
 }
 
 /** RSS requests happen on-device; no external proxy or server is required. */
@@ -43,9 +89,11 @@ export async function fetchNativeFeeds(
       const failure = { sourceId: source.id, ok: false, count: 0 };
       if (!url) { onResult?.(failure); continue; }
       try {
-        const content = await loadText(url);
+        const raw = await loadText(url);
         if (signal.aborted) continue;
-        if (content.length > 4_000_000) { onResult?.(failure); continue; }
+        const content = raw.length > NATIVE_FEED_TRUNCATE_CHARS
+          ? repairTruncatedFeedXml(raw.slice(0, NATIVE_FEED_TRUNCATE_CHARS))
+          : raw;
         const articles = parseFeedPayload(content, source);
         if (articles.length) onArticles(articles);
         onResult?.({ sourceId: source.id, ok: true, count: articles.length });
@@ -54,7 +102,7 @@ export async function fetchNativeFeeds(
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(6, sources.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(5, sources.length) }, worker));
 }
 
 /** Discover a site's public RSS/Atom/JSON links without an Express backend. */
@@ -94,12 +142,30 @@ export async function discoverNativeFeeds(query: string): Promise<DiscoveredFeed
   return found.slice(0, 6);
 }
 
-/** Best-effort HTML article extraction for the native standalone reader. */
-export async function extractNativeArticle(url: string): Promise<{ paragraphs: string[]; headingIndexes?: number[]; ogImage?: string }> {
+/** Best-effort HTML article extraction for the native standalone reader (server-parity policy checks). */
+export async function extractNativeArticle(
+  url: string,
+  articleTitle?: string,
+  optOutDomainsCsv?: string,
+  loadResponse = getNativeResponse,
+): Promise<{ paragraphs: string[]; headingIndexes?: number[]; ogImage?: string; unavailable?: boolean; blockedWall?: boolean }> {
   const target = publicHttpUrl(url);
-  if (!target) return { paragraphs: [] };
-  const html = await getNativeText(target, 7000);
-  if (html.length > 4_000_000) return { paragraphs: [] };
-  const { extractArticle } = await import('./articleExtraction');
-  return extractArticle(new DOMParser().parseFromString(html, 'text/html'), target);
+  if (!target) return { paragraphs: [], unavailable: true };
+  if (isPublisherOptedOut(target, optOutDomainsCsv)) {
+    return { paragraphs: [], headingIndexes: [], unavailable: true };
+  }
+  const resp = await loadResponse(target, 7000);
+  const rawHtml = resp.text;
+  if (!rawHtml || rawHtml.length > 4_000_000) return { paragraphs: [], unavailable: true };
+  const headers = new Headers(resp.headers);
+  if (hasRobotsNoArchiveOrNoAi(headers, rawHtml)) {
+    return { paragraphs: [], headingIndexes: [], unavailable: true };
+  }
+  if (hasPaywallMarkup(rawHtml)) {
+    return { paragraphs: [], headingIndexes: [], unavailable: true, blockedWall: true };
+  }
+  const { extractArticle, preStripHtml } = await import('./articleExtraction');
+  const cleanHtml = preStripHtml(rawHtml);
+  const extracted = extractArticle(new DOMParser().parseFromString(cleanHtml, 'text/html'), target, articleTitle);
+  return extracted.paragraphs.length > 0 ? extracted : { ...extracted, unavailable: true };
 }

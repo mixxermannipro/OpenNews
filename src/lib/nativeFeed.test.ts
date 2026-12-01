@@ -41,3 +41,55 @@ test('checks public URLs before native fetch and removes fragments', () => {
     assert.equal(publicHttpUrl(`https://${host}/rss`), null, host);
   }
 });
+
+test('fetchNativeFeeds repairs oversized truncated RSS feeds instead of dropping them', async () => {
+  const source = DEFAULT_SOURCES[0];
+  const validItem = '<item><title>Wichtige Meldung</title><link>https://example.org/item-1</link><description>Beschreibung</description></item>';
+  const padding = `<item><title>Padding</title><description>${'x'.repeat(2000)}</description></item>`.repeat(950);
+  const hugeFeed = `<rss version="2.0"><channel>${validItem}${padding}</channel></rss>`;
+  assert.ok(hugeFeed.length > 1_800_000);
+
+  const received: string[] = [];
+  await fetchNativeFeeds(
+    [source],
+    articles => received.push(...articles.map(a => a.title)),
+    new AbortController().signal,
+    async () => hugeFeed,
+  );
+  assert.ok(received.includes('Wichtige Meldung'));
+});
+
+test('extractNativeArticle enforces opt-out domains, X-Robots-Tag noarchive/noai, and paywall markup', async () => {
+  const { extractNativeArticle } = await import('./nativeFeed');
+
+  const optedOut = await extractNativeArticle(
+    'https://blocked.example.org/story',
+    'Titel',
+    'blocked.example.org',
+    async () => ({ status: 200, text: '<article><p>Text</p></article>', headers: {} }),
+  );
+  assert.deepEqual(optedOut.paragraphs, []);
+  assert.equal(optedOut.unavailable, true);
+
+  const noAi = await extractNativeArticle(
+    'https://news.example.org/noai',
+    'Titel',
+    undefined,
+    async () => ({ status: 200, text: '<article><p>Text</p></article>', headers: { 'x-robots-tag': 'noai' } }),
+  );
+  assert.deepEqual(noAi.paragraphs, []);
+  assert.equal(noAi.unavailable, true);
+
+  const paywall = await extractNativeArticle(
+    'https://news.example.org/paid',
+    'Titel',
+    undefined,
+    async () => ({
+      status: 200,
+      text: '<script type="application/ld+json">{"@type":"NewsArticle","isAccessibleForFree":false}</script><article><p>Text</p></article>',
+      headers: {},
+    }),
+  );
+  assert.deepEqual(paywall.paragraphs, []);
+  assert.equal(paywall.blockedWall, true);
+});

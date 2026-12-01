@@ -803,7 +803,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         }
         setLoadingFullText(true);
         const data: { paragraphs: string[]; headingIndexes?: number[]; ogImage?: string; unavailable?: boolean; blockedWall?: boolean; optOut?: boolean } | null = Capacitor.isNativePlatform()
-          ? await extractNativeArticle(article.link)
+          ? await extractNativeArticle(article.link, article.title)
           : await fetch(
             `/api/article/extract?url=${encodeURIComponent(article.link)}&title=${encodeURIComponent(article.title.slice(0, 200))}`,
             { signal: controller.signal },

@@ -138,8 +138,17 @@ export async function extractArticleWithHtmlRewriter(
         }
       },
     })
-    .on('nav, header, footer, aside, script, style, noscript, svg, form, button, figcaption', {
+    .on('nav, footer, aside, script, style, noscript, svg, form, button, figcaption', {
       element(el) {
+        ignoreDepth++;
+        el.onEndTag(() => {
+          ignoreDepth = Math.max(0, ignoreDepth - 1);
+        });
+      },
+    })
+    .on('header', {
+      element(el) {
+        if (articleDepth > 0) return;
         ignoreDepth++;
         el.onEndTag(() => {
           ignoreDepth = Math.max(0, ignoreDepth - 1);
@@ -162,7 +171,7 @@ export async function extractArticleWithHtmlRewriter(
         });
       },
     })
-    .on('p, h2, h3, li', {
+    .on('p, h2, h3, li, blockquote', {
       element(el) {
         if (ignoreDepth > 0 || activeBlock) return;
         const scope = articleDepth > 0 ? 'article' : mainDepth > 0 ? 'main' : 'body';
