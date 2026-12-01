@@ -1,5 +1,6 @@
 package io.opennews.app;
 
+import android.app.Activity;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import com.getcapacitor.Plugin;
@@ -14,11 +15,31 @@ public class BriefingSpeech extends Plugin {
     private boolean ready;
     private PluginCall pending;
     private String pendingText;
+    private Locale pendingLocale = Locale.GERMANY;
     private boolean paused;
     private int position;
     private int utteranceStart;
     private int sequence;
     private String utteranceId;
+
+    private void runOnActiveUiThread(Runnable task) {
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        activity.runOnUiThread(task);
+    }
+
+    private static Locale resolveLocale(String code) {
+        if (code == null || code.isBlank()) return Locale.getDefault();
+        switch (code.trim().toLowerCase(Locale.ROOT)) {
+            case "de": return Locale.GERMANY;
+            case "en": return Locale.US;
+            case "fr": return Locale.FRANCE;
+            case "es": return new Locale("es", "ES");
+            case "it": return Locale.ITALY;
+            case "pt": return new Locale("pt", "PT");
+            default: return Locale.forLanguageTag(code.trim());
+        }
+    }
 
     @PluginMethod
     public void speak(PluginCall call) {
@@ -27,17 +48,21 @@ public class BriefingSpeech extends Plugin {
             call.reject("Ungültiger Vorlesetext.");
             return;
         }
-        getActivity().runOnUiThread(() -> {
+        Locale requestedLocale = resolveLocale(call.getString("language", ""));
+        runOnActiveUiThread(() -> {
             stopPending();
             pending = call;
             pendingText = text;
+            pendingLocale = requestedLocale;
             if (ready) {
+                engine.setLanguage(pendingLocale);
                 startSpeech();
             } else if (engine == null) {
-                engine = new TextToSpeech(getContext(), status -> getActivity().runOnUiThread(() -> {
+                engine = new TextToSpeech(getContext(), status -> runOnActiveUiThread(() -> {
                     if (engine == null) return;
-                    if (status != TextToSpeech.SUCCESS || engine.setLanguage(Locale.GERMANY) < 0) {
-                        if (pending != null) pending.reject("Deutsche Systemstimme fehlt.");
+                    int langResult = status == TextToSpeech.SUCCESS ? engine.setLanguage(pendingLocale) : TextToSpeech.LANG_NOT_SUPPORTED;
+                    if (status != TextToSpeech.SUCCESS || (langResult < 0 && engine.setLanguage(Locale.getDefault()) < 0)) {
+                        if (pending != null) pending.reject("Systemstimme nicht verfügbar.");
                         pending = null;
                         engine.shutdown();
                         engine = null;
@@ -47,7 +72,7 @@ public class BriefingSpeech extends Plugin {
                     engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                         @Override public void onStart(String id) {}
                         @Override public void onRangeStart(String id, int start, int end, int frame) {
-                            getActivity().runOnUiThread(() -> {
+                            runOnActiveUiThread(() -> {
                                 if (id.equals(utteranceId)) position = utteranceStart + start;
                             });
                         }
@@ -61,7 +86,7 @@ public class BriefingSpeech extends Plugin {
     }
 
     private void startSpeech() {
-        if (pending == null || paused || !ready) return;
+        if (pending == null || paused || !ready || engine == null) return;
         utteranceStart = position;
         utteranceId = "briefing-" + (++sequence);
         if (engine.speak(pendingText.substring(position), TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.ERROR) {
@@ -71,7 +96,7 @@ public class BriefingSpeech extends Plugin {
     }
 
     private void finish(String id, boolean failed) {
-        getActivity().runOnUiThread(() -> {
+        runOnActiveUiThread(() -> {
             if (pending == null || !id.equals(utteranceId)) return;
             if (failed) pending.reject("Wiedergabe fehlgeschlagen.");
             else pending.resolve();
@@ -90,7 +115,7 @@ public class BriefingSpeech extends Plugin {
 
     @PluginMethod
     public void stop(PluginCall call) {
-        getActivity().runOnUiThread(() -> {
+        runOnActiveUiThread(() -> {
             stopPending();
             call.resolve();
         });
@@ -98,21 +123,21 @@ public class BriefingSpeech extends Plugin {
 
     @PluginMethod
     public void pause(PluginCall call) {
-        getActivity().runOnUiThread(() -> {
+        runOnActiveUiThread(() -> {
             if (pending == null) {
                 call.reject("Keine laufende Wiedergabe.");
                 return;
             }
             paused = true;
             utteranceId = null;
-            if (ready) engine.stop();
+            if (ready && engine != null) engine.stop();
             call.resolve();
         });
     }
 
     @PluginMethod
     public void resume(PluginCall call) {
-        getActivity().runOnUiThread(() -> {
+        runOnActiveUiThread(() -> {
             if (paused) {
                 paused = false;
                 startSpeech();

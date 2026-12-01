@@ -75,10 +75,15 @@ public class NewsPush extends Plugin {
 
     @PluginMethod
     public void openSettings(PluginCall call) {
+        android.app.Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            call.reject("Android-Einstellungen konnten nicht geöffnet werden.");
+            return;
+        }
         String packageName = getContext().getPackageName();
         if (Build.VERSION.SDK_INT >= 26) {
             try {
-                getActivity().startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                activity.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, packageName));
                 call.resolve();
                 return;
@@ -87,7 +92,7 @@ public class NewsPush extends Plugin {
             }
         }
         try {
-            getActivity().startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.fromParts("package", packageName, null)));
             call.resolve();
         } catch (ActivityNotFoundException | SecurityException error) {
@@ -184,7 +189,8 @@ public class NewsPush extends Plugin {
 
     @PluginMethod
     public void getLaunchNotification(PluginCall call) {
-        call.resolve(consume(getActivity().getIntent()));
+        android.app.Activity activity = getActivity();
+        call.resolve(activity != null ? consume(activity.getIntent()) : new JSObject());
     }
 
     @Override

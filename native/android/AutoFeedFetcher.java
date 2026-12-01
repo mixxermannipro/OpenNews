@@ -70,12 +70,17 @@ final class AutoFeedFetcher {
         worker.start();
     }
 
+    private static final java.util.concurrent.ExecutorService SINGLE_FEED_EXECUTOR =
+        java.util.concurrent.Executors.newFixedThreadPool(2);
+    private static final java.util.Set<String> IN_FLIGHT_FEEDS =
+        java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+
     static void refreshSingleFeedAsync(final Context context, final AutoAudioStore.FeedEntry feed) {
-        if (feed == null || !feed.url.startsWith("https://")) return;
+        if (feed == null || !SafeHttp.isSafeHttpsUrl(feed.url)) return;
+        if (!IN_FLIGHT_FEEDS.add(feed.id)) return;
         final Context appContext = context.getApplicationContext();
-        Thread worker = new Thread(new Runnable() {
-            @Override
-            public void run() {
+        SINGLE_FEED_EXECUTOR.execute(() -> {
+            try {
                 FetchOutcome outcome = fetchFeedWithCache(appContext, feed);
                 if (!outcome.episodes.isEmpty()) {
                     Map<String, List<AutoAudioStore.EpisodeEntry>> map = new HashMap<>();
@@ -84,9 +89,12 @@ final class AutoFeedFetcher {
                     OpenNewsAutoMediaService.notifyLibraryChanged(appContext, "podcast:" + feed.id);
                     OpenNewsAutoMediaService.notifyLibraryChanged(appContext, OpenNewsAutoMediaService.TAB_UPDATES);
                 }
+            } catch (Throwable error) {
+                NativeDiagnostics.record(appContext, "auto_single_feed", error);
+            } finally {
+                IN_FLIGHT_FEEDS.remove(feed.id);
             }
-        }, "OpenNewsAutoSingleFeed");
-        worker.start();
+        });
     }
 
     static int refreshBlocking(Context context, boolean force) {
