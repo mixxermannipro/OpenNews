@@ -13,11 +13,19 @@ test('permits public addresses and excludes non-public address ranges', () => {
 
 test('allows public HTTP URLs and rejects credentials, internal domains, blocked ports and unsupported protocols', () => {
   assert.equal(isSafeHttpUrl('https://example.com/rss'), true);
+  assert.equal(isSafeHttpUrl('http://example.com:8080/rss'), true);
+  assert.equal(isSafeHttpUrl('https://example.com:8443/rss'), true);
   assert.equal(isSafeHttpUrl('ftp://example.com/rss'), false);
   assert.equal(isSafeHttpUrl('https://user:password@example.com/rss'), false);
   assert.equal(isSafeHttpUrl('https://localhost/rss'), false);
+  assert.equal(isSafeHttpUrl('http://localhost../'), false);
+  assert.equal(isSafeHttpUrl('http://example..com/rss'), false);
   assert.equal(isSafeHttpUrl('https://service.internal/rss'), false);
   assert.equal(isSafeHttpUrl('http://example.com:6379/'), false);
+  assert.equal(isSafeHttpUrl('http://example.com:6443/'), false);
+  assert.equal(isSafeHttpUrl('http://example.com:2379/'), false);
+  assert.equal(isSafeHttpUrl('http://example.com:10250/'), false);
+  assert.equal(isSafeHttpUrl('http://example.com:9090/'), false);
 });
 
 test('decodes ISO-8859-1 payloads via Content-Type header or XML encoding without mojibake', () => {
