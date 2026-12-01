@@ -288,6 +288,18 @@ function detectCharset(bytes: Uint8Array, contentType?: string | null): string {
   return 'utf-8';
 }
 
+export function decodeBytesWithCharset(bytes: Uint8Array, contentType?: string | null): string {
+  const charset = detectCharset(bytes, contentType);
+  if (charset && charset !== 'utf-8' && charset !== 'utf8') {
+    try {
+      return new TextDecoder(charset).decode(bytes);
+    } catch {
+      // Fallback to UTF-8 if charset label is unsupported.
+    }
+  }
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
 export async function readPublicTextFromResponse(
   response: Response,
   maxBytes = MAX_RESPONSE_BYTES,
@@ -325,15 +337,7 @@ export async function readPublicTextFromResponse(
     combined.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const charset = detectCharset(combined, response.headers.get('content-type'));
-  if (charset && charset !== 'utf-8' && charset !== 'utf8') {
-    try {
-      return new TextDecoder(charset).decode(combined);
-    } catch {
-      // Fallback to UTF-8
-    }
-  }
-  return new TextDecoder('utf-8').decode(combined);
+  return decodeBytesWithCharset(combined, response.headers.get('content-type'));
 }
 
 export async function readAudioBytesLimited(

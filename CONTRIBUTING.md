@@ -4,8 +4,8 @@
 
 ## Bewusste Abhängigkeitsentscheidungen
 
-- **`express@^4.21.2`:** Bleibt bewusst auf Express 4, solange `express-rate-limit` und die schlanke API-Adapter-Schicht damit stabil ohne Migrationsrisiko laufen.
-- **`lucide-react@^0.546.0`:** Bleibt stabil gepinnt, um unerwartete Icon-Umbenennungen oder Tree-Shaking-Sprünge am 170-KiB-JS-Budget zu vermeiden.
+- **`express@^5.3.0`:** Express 5 dient als schlanker API- und Entwicklungsserver mit `express-rate-limit` und `helmet`.
+- **`lucide-react@^1.82.0`:** Tree-shaken Icon-Set; Upgrades werden gegen das 170-KiB-JS-Budget (`scripts/check-web-budget.mjs`) geprüft.
 - **Abhängigkeits-Audits:** `npm audit --omit=dev --audit-level=moderate` läuft fest in der Web-CI (gepatchte `minimatch`/`glob`-Versionen via `overrides`).
 
 Eröffne für eine konkrete Änderung einen Branch. Beschreibe im Pull Request das Problem, die Lösung und die ausgeführten Prüfungen. Bei Änderungen an der Oberfläche hilft ein Bildschirmfoto ohne persönliche Daten.

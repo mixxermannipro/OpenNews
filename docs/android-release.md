@@ -139,7 +139,7 @@ Quellen: [Android-Zielversionen](https://support.google.com/googleplay/android-d
 
 ## Inhalte im Play-Build
 
-Der Play-Build wird mit dem vollen Funktionsumfang gebaut: Er zeigt Feed-Teaser, Vorschaubilder und Quellen-Logos, lädt im Artikelreader nach Möglichkeit den Artikelvolltext nach, spielt Audio-, Video- und YouTube-Medien direkt in der App ab und bietet die Zusammenfassung sowie den Link zur Originalquelle an.
+Der Play-Build wird mit dem vollen Funktionsumfang gebaut: Er zeigt Feed-Teaser, Vorschaubilder und Quellen-Logos, lädt im Artikelreader auf Wunsch (Opt-in über die Einstellungen) den Artikelvolltext nach, spielt Audio-, Video- und YouTube-Medien direkt in der App ab und bietet die Zusammenfassung sowie den Link zur Originalquelle an.
 Der Web-KI-Proxy prüft eigene Ziele als öffentliche HTTPS-Adressen und
 prüft die Adressen bei der DNS-Auflösung erneut. POST-Anfragen folgen
 keinen Weiterleitungen. Die URL-Regeln sind durch Unit-Tests abgedeckt.

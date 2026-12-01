@@ -8,10 +8,6 @@ const config = {
   plugins: {
     // Enable native HTTP for cross-origin news feeds and BYOK API calls in the Android WebView.
     CapacitorHttp: { enabled: true },
-    LocalNotifications: {
-      smallIcon: 'ic_stat_opennews',
-      iconColor: '#3B82F6',
-    },
   },
 };
 

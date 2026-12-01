@@ -39,10 +39,11 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | Methode | Route | Eingabe | Ausgabe |
 | --- | --- | --- | --- |
 | `GET` | `/api/health` | — | `{ ok: true, service: "OpenNews" }` |
-| `POST` | `/api/feeds/fetch` | `{ feeds: NewsSource[], force?: boolean }` | `{ articles, feedStatuses }` (90 s Cache in Express, `force: true` umgeht ihn) |
+| `POST` | `/api/feeds/fetch` | `{ feeds: NewsSource[], force?: boolean }` | `{ articles, feedStatuses }` (inkl. `ETag`/`If-Modified-Since`/HTTP `304`, Concurrency max. 5) |
 | `GET` | `/api/feeds/discover?q=` | URL oder Domain | `{ discovered: [{ name, url, format }] }` |
+| `GET` | `/api/media/transcript?url=` | Transkript-URL (VTT/SRT/Text) | `{ text }` oder `{ error }` |
 | `GET` | `/api/article/extract?url=` | Artikel-URL (optional `title`) | `{ paragraphs, headingIndexes, ogImage, unavailable?, blockedWall?, optOut? }` (ohne Server-Volltext-Cache) |
-| `POST` | `/api/ai/proxy` | `{ provider, apiKey, model, prompt, customEndpoint? }` | `{ text }` oder `{ error }` |
+| `POST` | `/api/ai/proxy` | `{ provider, apiKey, model, prompt, customEndpoint?, expectJson? }` | `{ text }` oder `{ error }` |
 | `POST` | `/api/tts/proxy` | `{ provider, apiKey, model, voice, text, stylePrompt?, speed?, language?, customEndpoint? }` | Binär-Audio oder `{ error }` |
 | `GET` / `POST` | `/api/diagnostics` | `{ event }` | `{ enabled }` bzw. `204` (nur aktiv mit `OPENNEWS_DIAGNOSTICS=1`) |
 
@@ -58,16 +59,18 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | `OPENNEWS_ORIGIN` | Anfrage-Host | Erlaubte Origin für `/api/*` hinter einem Reverse-Proxy |
 | `OPENNEWS_TRUST_PROXY` | nicht gesetzt | Kommagetrennte Reverse-Proxy-IPs/CIDRs |
 | `OPENNEWS_TRUST_XFF` | nicht gesetzt | `1` erlaubt `X-Forwarded-For` als Rate-Limit-Fallback in Cloudflare Pages Functions (nur für lokale Tests/vertraute Proxys; Standard nutzt ausschließlich `CF-Connecting-IP`) |
+| `RATE_LIMIT_API`, `RATE_LIMIT_AI`, `RATE_LIMIT_TTS` | optional | Cloudflare-Workers-Rate-Limit-Bindings (mit Sliding-Window-Fallback) |
 | `OPENNEWS_DIAGNOSTICS` | nicht gesetzt | `1` aktiviert den anonymisierten Diagnose-Empfang unter `/api/diagnostics` |
 | `OPENNEWS_OPTOUT_DOMAINS` | nicht gesetzt | Kommagetrennte Verlags-Domains für Volltext-Sperre |
 | `OPENNEWS_FIREBASE_PROJECT` | nicht gesetzt | Firebase-Projekt-ID für `npm run push:worker` |
 | `OPENNEWS_PUSH_STATE` | `./opennews-push-state.json` | Statusdatei des Push-Workers |
+| `OPENNEWS_UPLOAD_KEYSTORE`, `OPENNEWS_UPLOAD_ALIAS` | lokal | Pfad und Alias des Upload-Keystores für `npm run android:release` |
 
 ## Lokaler Speicher
 
 | Schlüssel | Inhalt |
 | --- | --- |
-| `opennews_storage_schema_version` | Aktuelle Schema-Version (`2`) |
+| `opennews_storage_schema` | Aktuelle Schema-Version (`2`) |
 | `opennews_preferences` | Darstellung, Startseite, Aufbewahrung, Themen |
 | `opennews_feature_flags` | Schaltzustand der 7 optionalen v0.2-Module |
 | `opennews_fulltext_sources` | Explizite Opt-in-Liste der Quellen für Volltext-Extraktion |
@@ -92,4 +95,4 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | `node scripts/check-docs-metrics.mjs` | Prüft README-Länge (< 250 Zeilen), Doku-Links, Changelog & Live-Metriken |
 | `npm run test:e2e` | Playwright-Browsertests gegen den Produktionsbuild |
 | `npm run android:sync` | Baut Web-Bundle und synchronisiert Capacitor + native Android-Dateien |
-| `npm run android:release -- <code >` | Baut und signiert Play-Store-`.aab` |
+| `npm run android:release -- <code>` | Baut und signiert Play-Store-`.aab` |
