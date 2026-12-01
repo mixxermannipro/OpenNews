@@ -623,6 +623,12 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const hasBYOKKey = hasCloudAI(aiConfig);
   const deviceSummary = aiConfig.provider === 'device';
   const canSummarize = hasBYOKKey || deviceSummary;
+  const summaryAbortRef = useRef<AbortController | null>(null);
+  const summaryRunRef = useRef(0);
+
+  useEffect(() => () => {
+    summaryAbortRef.current?.abort();
+  }, []);
 
   useEffect(() => {
     setAiError(null);
@@ -630,22 +636,25 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     if (aiConfig.autoSummarize && hasBYOKKey) {
       if (!showSummary || loadingFullText) { setAiLoading(false); return; }
       if (aiResult?.mode === 'ai') return;
-      let cancelled = false;
+      summaryAbortRef.current?.abort();
+      const controller = new AbortController();
+      summaryAbortRef.current = controller;
+      const runId = ++summaryRunRef.current;
       setAiLoading(true);
-      analyzeArticleWithBYOK({ ...article, paragraphs: originalParagraphs }, { ...aiConfig, summaryStyle: style })
+      analyzeArticleWithBYOK({ ...article, paragraphs: originalParagraphs }, { ...aiConfig, summaryStyle: style }, undefined, controller.signal)
         .then((res) => {
-          if (!cancelled) setAiResult(res);
+          if (!controller.signal.aborted && runId === summaryRunRef.current) setAiResult(res);
         })
         .catch((err) => {
-          if (!cancelled) {
+          if (!controller.signal.aborted && runId === summaryRunRef.current) {
             setAiError(err instanceof Error ? err.message : 'KI-Analyse fehlgeschlagen');
           }
         })
         .finally(() => {
-          if (!cancelled) setAiLoading(false);
+          if (!controller.signal.aborted && runId === summaryRunRef.current) setAiLoading(false);
         });
       return () => {
-        cancelled = true;
+        controller.abort();
       };
     }
   }, [article, aiConfig, hasBYOKKey, showSummary, loadingFullText, originalParagraphs, style]);
@@ -655,18 +664,30 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       onOpenAISettings();
       return;
     }
+    summaryAbortRef.current?.abort();
+    const controller = new AbortController();
+    summaryAbortRef.current = controller;
+    const runId = ++summaryRunRef.current;
     setAiLoading(true);
     setAiError(null);
     try {
       const res = await analyzeArticleWithBYOK(
         { ...article, paragraphs: originalParagraphs },
-        { ...aiConfig, summaryStyle: style }
+        { ...aiConfig, summaryStyle: style },
+        undefined,
+        controller.signal,
       );
-      setAiResult(res);
+      if (!controller.signal.aborted && runId === summaryRunRef.current) {
+        setAiResult(res);
+      }
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'KI-Analyse fehlgeschlagen');
+      if (!controller.signal.aborted && runId === summaryRunRef.current) {
+        setAiError(err instanceof Error ? err.message : 'KI-Analyse fehlgeschlagen');
+      }
     } finally {
-      setAiLoading(false);
+      if (!controller.signal.aborted && runId === summaryRunRef.current) {
+        setAiLoading(false);
+      }
     }
   };
 
@@ -1385,6 +1406,9 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         contextError={contextError}
         loadingFullText={loadingFullText}
         onChangeStyle={nextStyle => {
+          summaryAbortRef.current?.abort();
+          summaryRunRef.current++;
+          setAiLoading(false);
           setAiResult(generateLocalExtractiveSummary({ ...article, paragraphs: originalParagraphs }));
           setStyle(nextStyle);
         }}

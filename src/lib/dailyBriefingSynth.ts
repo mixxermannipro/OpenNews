@@ -1,4 +1,5 @@
 import type { AppLanguage, NewsArticle } from '../types/news';
+import { splitSentencesSafe } from './localEditorialAI';
 import { isPromotionalNoise } from './newsFeed';
 import { clusterStories } from './storyClusters';
 
@@ -76,12 +77,7 @@ function extractDistilledDetail(article: NewsArticle): string {
   const pool = [article.summary, ...(article.paragraphs ?? []).slice(0, 2)]
     .filter(Boolean)
     .join(' ');
-  const sentences = pool
-    .replace(/\s+/g, ' ')
-    .trim()
-    .split(/(?<=[.!?])\s+/)
-    .map(cleanSentence)
-    .filter(s => s.length >= 28);
+  const sentences = splitSentencesSafe(pool, 28).map(cleanSentence).filter(s => s.length >= 28);
 
   const distinct = sentences.find(sentence => {
     const norm = sentence.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

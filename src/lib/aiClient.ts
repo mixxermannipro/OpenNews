@@ -115,10 +115,35 @@ async function analyzeOnDevice(article: NewsArticle, config: AIProviderConfig, l
   }
 }
 
+export function isReasoningModel(model: string): boolean {
+  return /^(?:o1|o3|o4)(?:$|-)/i.test(model.trim());
+}
+
+function combineAbortSignal(timeoutMs: number, externalSignal?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error('KI-Anfrage hat das Zeitlimit überschritten.')), timeoutMs);
+  const onExternalAbort = () => controller.abort(externalSignal?.reason);
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+    },
+  };
+}
+
 export async function analyzeArticleWithBYOK(
   article: NewsArticle,
   config: AIProviderConfig,
   language?: 'de' | 'en',
+  signal?: AbortSignal,
 ): Promise<AISummaryResult> {
   if (config.provider === 'device') return analyzeOnDevice(article, config, language);
   const providerMeta = AI_PROVIDERS.find((p) => p.id === config.provider);
@@ -126,115 +151,138 @@ export async function analyzeArticleWithBYOK(
   const style = resolveSummaryStyle(config.summaryStyle);
   const prompt = buildSummaryPrompt(article, style);
   return withAIResult(config, 'summary', [article.id], prompt, async () => ({
-    bullets: parseSummaryBullets(await requestAI(config, prompt, true), SUMMARY_STYLES[style].max),
+    bullets: parseSummaryBullets(await requestAI(config, prompt, true, signal), SUMMARY_STYLES[style].max),
     mode: 'ai', providerLabel, generatedAt: new Date().toISOString(),
   }));
 }
 
-async function requestAI(config: AIProviderConfig, prompt: string, expectJson: boolean): Promise<string> {
+async function requestAI(
+  config: AIProviderConfig,
+  prompt: string,
+  expectJson: boolean,
+  externalSignal?: AbortSignal,
+): Promise<string> {
   if (config.provider === 'device') throw new Error('Diese Funktion benötigt einen eingerichteten KI-Anbieter.');
   const modelId = config.model.trim();
   const model = config.provider === 'google' ? modelId.replace(/^models\//, '') : modelId;
   if (!model) throw new Error('Bitte gib eine Modell-ID ein.');
 
-  // The Node server exists only in web/dev mode; installed APKs use native HTTP.
-  // Avoid attempting https://localhost/api/... in the standalone Android WebView.
-  // Keyless custom endpoints can only be contacted directly from the device.
-  if (!Capacitor.isNativePlatform() && (config.provider !== 'custom' || config.apiKey.trim())) {
-    try {
-      const proxyResp = await fetch('/api/ai/proxy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          provider: config.provider,
-          apiKey: config.apiKey.trim(),
-          model,
-          customEndpoint: config.customEndpoint?.trim(),
-          prompt,
-        }),
-      });
+  const { signal, cleanup } = combineAbortSignal(25_000, externalSignal);
 
-      if (proxyResp.ok) {
-        const data = (await proxyResp.json()) as { text?: string; error?: string };
-        if (data.text) {
-          return data.text;
+  try {
+    // The Node server exists only in web/dev mode; installed APKs use native HTTP.
+    // Avoid attempting https://localhost/api/... in the standalone Android WebView.
+    // Keyless custom endpoints can only be contacted directly from the device.
+    if (!Capacitor.isNativePlatform() && (config.provider !== 'custom' || config.apiKey.trim())) {
+      try {
+        const proxyResp = await fetch('/api/ai/proxy', {
+          method: 'POST',
+          signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            provider: config.provider,
+            apiKey: config.apiKey.trim(),
+            model,
+            customEndpoint: config.customEndpoint?.trim(),
+            prompt,
+            expectJson,
+          }),
+        });
+
+        if (proxyResp.ok) {
+          const data = (await proxyResp.json()) as { text?: string; error?: string };
+          if (data.text) {
+            return data.text;
+          }
+          if (data.error) {
+            throw new Error(data.error);
+          }
+        } else if (proxyResp.status !== 404) {
+          const errData = (await proxyResp.json().catch(() => ({}))) as { error?: string };
+          throw new Error(errData.error || `KI-Anfrage fehlgeschlagen (${proxyResp.status})`);
         }
-        if (data.error) {
-          throw new Error(data.error);
+      } catch (err) {
+        // If offline or running pure Capacitor native without local Node server, try direct browser call for Google/OpenRouter
+        if (err instanceof Error && !err.message.includes('Failed to fetch')) {
+          throw err;
         }
-      } else if (proxyResp.status !== 404) {
-        const errData = (await proxyResp.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || `KI-Anfrage fehlgeschlagen (${proxyResp.status})`);
-      }
-    } catch (err) {
-      // If offline or running pure Capacitor native without local Node server, try direct browser call for Google/OpenRouter
-      if (err instanceof Error && !err.message.includes('Failed to fetch')) {
-        throw err;
       }
     }
-  }
 
-  // Direct fallback (works in Capacitor Android/iOS or standalone static PWA)
-  if (config.provider === 'google') {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey.trim() },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.3, responseMimeType: expectJson ? 'application/json' : 'text/plain' },
-      }),
-    });
-    if (!res.ok) throw new Error(`Google AI Fehler (${res.status})`);
-    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-    const text = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    return text;
-  }
+    // Direct fallback (works in Capacitor Android/iOS or standalone static PWA)
+    if (config.provider === 'google') {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const res = await fetch(url, {
+        method: 'POST',
+        signal,
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey.trim() },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.3, responseMimeType: expectJson ? 'application/json' : 'text/plain' },
+        }),
+      });
+      if (!res.ok) throw new Error(`Google AI Fehler (${res.status})`);
+      const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+      const text = json.candidates?.[0]?.content?.parts?.find(part => typeof part.text === 'string')?.text || '';
+      return text;
+    }
 
-  if (config.provider === 'anthropic') {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': config.apiKey.trim(),
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 1000,
-        messages: [{ role: 'user', content: prompt }],
-      }),
-    });
-    if (!response.ok) throw new Error(`Anthropic API Fehler (${response.status})`);
-    const json = (await response.json()) as { content?: Array<{ type?: string; text?: string }> };
-    const text = json.content?.find(part => part.type === 'text')?.text || '';
-    return text;
-  }
+    if (config.provider === 'anthropic') {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': config.apiKey.trim(),
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 1000,
+          messages: [{ role: 'user', content: prompt }],
+        }),
+      });
+      if (!response.ok) throw new Error(`Anthropic API Fehler (${response.status})`);
+      const json = (await response.json()) as { content?: Array<{ type?: string; text?: string }> };
+      const text = json.content?.find(part => part.type === 'text')?.text || '';
+      return text;
+    }
 
-  const endpoint =
-    config.provider === 'openai'
-      ? 'https://api.openai.com/v1/chat/completions'
-      : config.provider === 'mistral'
-        ? 'https://api.mistral.ai/v1/chat/completions'
-        : config.customEndpoint || 'https://openrouter.ai/api/v1/chat/completions';
+    const endpoint =
+      config.provider === 'openai'
+        ? 'https://api.openai.com/v1/chat/completions'
+        : config.provider === 'mistral'
+          ? 'https://api.mistral.ai/v1/chat/completions'
+          : config.customEndpoint || 'https://openrouter.ai/api/v1/chat/completions';
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(config.apiKey.trim() ? { Authorization: `Bearer ${config.apiKey.trim()}` } : {}),
-    },
-    body: JSON.stringify({
+    const payload: Record<string, unknown> = {
       model,
       messages: [{ role: 'user', content: prompt }],
-      temperature: 0.3,
-    }),
-  });
-  if (!res.ok) throw new Error(`KI-Provider Fehler (${res.status})`);
-  const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  const text = json.choices?.[0]?.message?.content || '';
-  return text;
+    };
+    if (!isReasoningModel(model)) {
+      payload.temperature = 0.3;
+    }
+    if (expectJson && (config.provider === 'openai' || config.provider === 'mistral')) {
+      payload.response_format = { type: 'json_object' };
+    }
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(config.apiKey.trim() ? { Authorization: `Bearer ${config.apiKey.trim()}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`KI-Provider Fehler (${res.status})`);
+    const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+    const text = json.choices?.[0]?.message?.content || '';
+    return text;
+  } finally {
+    cleanup();
+  }
 }
 
 export async function testAIConnection(config: AIProviderConfig): Promise<{ ok: boolean; message: string }> {

@@ -20,9 +20,29 @@ export function aiCacheKey(config: AIProviderConfig, kind: string, articleIds: r
   return hashIdentity(requestIdentity(config, kind, articleIds, prompt));
 }
 
+function fnvFallbackHash(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= code + ((i + 1) & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `fnv-${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
 async function hashIdentity(identity: string) {
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
-  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+  if (typeof crypto !== 'undefined' && typeof crypto.subtle?.digest === 'function') {
+    try {
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
+      return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+    } catch {
+      // Fall through to deterministic JS hash on restricted contexts
+    }
+  }
+  return fnvFallbackHash(identity);
 }
 
 export function isFreshAIResult(entry: Pick<Entry, 'created'>, retention: Retention, now: number) {

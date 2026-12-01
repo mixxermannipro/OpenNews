@@ -69,13 +69,27 @@ export function classifyArticleType(article: Pick<NewsArticle, 'title' | 'summar
   return 'report';
 }
 
-function splitSentences(text: string): string[] {
-  return text
+const ABBREVIATION_DOT_RE =
+  /\b(Dr|Prof|Mio|Mrd|z\.?\s*B|u\.?\s*a|d\.?\s*h|bzw|ca|Nr|St|Mr|Mrs|Ms|vs|etc|Jan|Feb|Mär|Maer|Apr|Jun|Jul|Aug|Sep|Sept|Okt|Oct|Nov|Dez|Dec)\.(?=\s)/gi;
+const ORDINAL_MONTH_DOT_RE =
+  /(\b\d{1,2})\.(?=\s+(?:Jan|Feb|Mär|Maer|Apr|Mai|Jun|Jul|Aug|Sep|Sept|Okt|Oct|Nov|Dez|Dec|Januar|Februar|März|April|Juni|Juli|August|September|Oktober|November|Dezember|Prozent)\b)/gi;
+
+export function splitSentencesSafe(text: string, minLength = 24): string[] {
+  const sentinel = '\u0000';
+  const protectedText = text
     .replace(/\s+/g, ' ')
     .trim()
+    .replace(ABBREVIATION_DOT_RE, `$1${sentinel}`)
+    .replace(ORDINAL_MONTH_DOT_RE, `$1${sentinel}`);
+
+  return protectedText
     .split(/(?<=[.!?])\s+(?=[A-ZÄÖÜÉÈÊÀÂÍÓÚÇ0-9„"«])/)
-    .map(s => s.trim())
-    .filter(s => s.length >= 24);
+    .map(s => s.replaceAll(sentinel, '.').trim())
+    .filter(s => s.length >= minLength);
+}
+
+function splitSentences(text: string): string[] {
+  return splitSentencesSafe(text, 24);
 }
 
 /**

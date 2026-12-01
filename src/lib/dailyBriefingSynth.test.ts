@@ -43,3 +43,16 @@ test('synthesizeLocalBriefing builds structured thematic bullets, citations, qui
   const eveningEn = synthesizeLocalBriefing(articles, 'en', new Date('2026-11-20T20:15:00'), 3);
   assert.equal(eveningEn.greeting, 'Good evening');
 });
+
+test('keeps sentences with German abbreviations and dates intact during briefing synthesis', () => {
+  const abbrArticle = makeArticle(
+    'abbr-1',
+    'tagesschau',
+    'Wirtschaft',
+    'Konjunkturbericht zum Jahresende',
+    'Dr. Anna Weber erwartet am 12. Nov. rund 5 Mio. Euro für neue Projekte. Die Finanzierung steht.',
+  );
+  const briefing = synthesizeLocalBriefing([abbrArticle], 'de', new Date('2026-11-20T09:00:00'), 3);
+  assert.equal(briefing.bullets.length, 1);
+  assert.ok(briefing.bullets[0].detail.includes('Dr. Anna Weber erwartet am 12. Nov. rund 5 Mio. Euro'));
+});
