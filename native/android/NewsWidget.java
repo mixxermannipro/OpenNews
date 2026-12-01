@@ -49,8 +49,12 @@ public class NewsWidget extends Plugin {
         String feedsJson = feeds != null ? feeds.toString() : null;
         com.getcapacitor.JSArray muted = call.getArray("mutedKeywords");
         String mutedJson = muted != null ? muted.toString() : null;
-        getActivity().runOnUiThread(() -> {
+        Runnable updateTask = () -> {
             Context context = getContext();
+            if (context == null) {
+                call.resolve();
+                return;
+            }
             android.content.SharedPreferences store = OpenNewsWidget.store(context);
             android.content.SharedPreferences.Editor editor = store.edit();
             boolean snapshotChanged = !json.equals(store.getString("snapshot", ""));
@@ -77,12 +81,19 @@ public class NewsWidget extends Plugin {
                 WidgetRefreshService.sync(context);
             }
             call.resolve();
-        });
+        };
+        android.app.Activity activity = getActivity();
+        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+            activity.runOnUiThread(updateTask);
+        } else {
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(updateTask);
+        }
     }
 
     @PluginMethod
     public void getLaunchArticle(PluginCall call) {
-        call.resolve(consume(getActivity().getIntent()));
+        android.app.Activity activity = getActivity();
+        call.resolve(activity != null ? consume(activity.getIntent()) : new JSObject());
     }
 
     @Override

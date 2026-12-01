@@ -190,6 +190,12 @@ public class OpenNewsAutoMediaService extends MediaLibraryService {
             AutoFeedFetcher.refreshAsync(this, false);
         } catch (Throwable error) {
             NativeDiagnostics.record(this, "auto_init", error);
+            if (mediaSession == null && player != null) {
+                try {
+                    player.release();
+                } catch (Exception ignored) {}
+                player = null;
+            }
         }
     }
 

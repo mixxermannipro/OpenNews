@@ -36,7 +36,14 @@ public class NotificationActionReceiver extends BroadcastReceiver {
 
         try {
             SharedPreferences prefs = NewsMessagingService.preferences(context);
-            JSONArray pending = new JSONArray(prefs.getString("pendingSaves", "[]"));
+            JSONArray existing = new JSONArray(prefs.getString("pendingSaves", "[]"));
+            JSONArray next = new JSONArray();
+            for (int i = 0; i < existing.length(); i++) {
+                JSONObject prev = existing.optJSONObject(i);
+                if (prev != null && !articleId.equals(prev.optString("id"))) {
+                    next.put(prev);
+                }
+            }
             JSONObject item = new JSONObject();
             item.put("id", articleId);
             item.put("title", intent.getStringExtra(EXTRA_TITLE));
@@ -44,8 +51,15 @@ public class NotificationActionReceiver extends BroadcastReceiver {
             item.put("sourceName", intent.getStringExtra(EXTRA_SOURCE));
             item.put("link", intent.getStringExtra(EXTRA_LINK));
             item.put("imageUrl", intent.getStringExtra(EXTRA_IMAGE));
-            pending.put(item);
-            prefs.edit().putString("pendingSaves", pending.toString()).apply();
+            next.put(item);
+            if (next.length() > 50) {
+                JSONArray capped = new JSONArray();
+                for (int i = next.length() - 50; i < next.length(); i++) {
+                    capped.put(next.opt(i));
+                }
+                next = capped;
+            }
+            prefs.edit().putString("pendingSaves", next.toString()).apply();
         } catch (Exception ignored) {
             // Ignore malformed notification save payload
         }

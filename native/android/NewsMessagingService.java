@@ -152,14 +152,14 @@ public class NewsMessagingService extends FirebaseMessagingService {
             payload.put("isBreaking", breaking);
         } catch (JSONException ignored) {}
 
-        int requestCode = id != null ? id.hashCode() : 0;
+        int baseCode = (id != null ? id.hashCode() : 0) & 0x1fffffff;
         Intent open = new Intent(context, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(NewsPush.EXTRA_TOKEN, token)
             .putExtra(NewsPush.EXTRA_NOTIFICATION_PAYLOAD, payload.toString());
         PendingIntent tap = PendingIntent.getActivity(
             context,
-            requestCode,
+            baseCode * 3,
             open,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
@@ -172,7 +172,7 @@ public class NewsMessagingService extends FirebaseMessagingService {
             .setContentIntent(tap)
             .setGroup("opennews_alerts")
             .setPriority(breaking ? NotificationCompat.PRIORITY_HIGH : NotificationCompat.PRIORITY_DEFAULT)
-            .setCategory(breaking ? NotificationCompat.CATEGORY_ALARM : NotificationCompat.CATEGORY_MESSAGE)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true);
 
@@ -203,7 +203,7 @@ public class NewsMessagingService extends FirebaseMessagingService {
                 .putExtra(NotificationActionReceiver.EXTRA_IMAGE, imageUrl != null ? imageUrl : "");
             PendingIntent savePending = PendingIntent.getBroadcast(
                 context,
-                requestCode + 1,
+                baseCode * 3 + 1,
                 saveIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
             );
@@ -219,7 +219,7 @@ public class NewsMessagingService extends FirebaseMessagingService {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             PendingIntent sharePending = PendingIntent.getActivity(
                 context,
-                requestCode + 2,
+                baseCode * 3 + 2,
                 chooser,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
             );

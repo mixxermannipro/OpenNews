@@ -238,10 +238,24 @@ public class NativeAudioPlayer extends Plugin {
                     }
                     task.run(connected);
                 } catch (Exception error) {
+                    controllerFuture = null;
                     call.reject("Nativer Audio-Dienst konnte nicht verbunden werden.", error);
                 }
             }, ContextCompat.getMainExecutor(appContext));
         });
+    }
+
+    @Override
+    protected void handleOnPause() {
+        stopTicker();
+    }
+
+    @Override
+    protected void handleOnResume() {
+        if (controller != null && controller.isPlaying()) {
+            startTicker();
+            emitPlaybackState(false, false);
+        }
     }
 
     private void startTicker() {

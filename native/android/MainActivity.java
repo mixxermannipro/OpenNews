@@ -58,13 +58,22 @@ public class MainActivity extends BridgeActivity {
                 call.reject("Artikel-Link fehlt");
                 return;
             }
-            getActivity().runOnUiThread(() -> {
+            android.app.Activity activity = getActivity();
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                call.reject("Teilen gerade nicht möglich");
+                return;
+            }
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    call.reject("Teilen gerade nicht möglich");
+                    return;
+                }
                 Intent send = new Intent(Intent.ACTION_SEND)
                     .setType("text/plain")
                     .putExtra(Intent.EXTRA_SUBJECT, title)
                     .putExtra(Intent.EXTRA_TEXT, url);
                 try {
-                    getActivity().startActivity(Intent.createChooser(send, null));
+                    activity.startActivity(Intent.createChooser(send, null));
                     call.resolve();
                 } catch (RuntimeException error) {
                     call.reject("Teilen gerade nicht möglich", error);

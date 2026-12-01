@@ -25,9 +25,15 @@ public class LocalTranslation extends Plugin {
             call.reject("Zu viele Textabschnitte.");
             return;
         }
+        String rawSource = call.getString("sourceLanguage", "en");
+        String rawTarget = call.getString("targetLanguage", "de");
+        String sourceLang = TranslateLanguage.fromLanguageTag(rawSource);
+        String targetLang = TranslateLanguage.fromLanguageTag(rawTarget);
+        if (sourceLang == null) sourceLang = TranslateLanguage.ENGLISH;
+        if (targetLang == null) targetLang = TranslateLanguage.GERMAN;
         Translator translator = Translation.getClient(new TranslatorOptions.Builder()
-            .setSourceLanguage(TranslateLanguage.ENGLISH)
-            .setTargetLanguage(TranslateLanguage.GERMAN)
+            .setSourceLanguage(sourceLang)
+            .setTargetLanguage(targetLang)
             .build());
         translator.downloadModelIfNeeded(new DownloadConditions.Builder().requireWifi().build())
             .onSuccessTask(ignored -> {

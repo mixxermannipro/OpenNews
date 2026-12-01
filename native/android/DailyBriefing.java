@@ -57,7 +57,8 @@ public class DailyBriefing extends Plugin {
 
     @PluginMethod
     public void getLaunch(PluginCall call) {
-        call.resolve(new JSObject().put("open", consume(getActivity().getIntent())));
+        android.app.Activity activity = getActivity();
+        call.resolve(new JSObject().put("open", activity != null && consume(activity.getIntent())));
     }
 
     @Override
@@ -74,6 +75,7 @@ public class DailyBriefing extends Plugin {
     static void schedule(Context context) {
         var prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
         var alarms = context.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
         var target = PendingIntent.getBroadcast(context, 106, new Intent(context, Receiver.class).setAction(ACTION),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         alarms.cancel(target);
