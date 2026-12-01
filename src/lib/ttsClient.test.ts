@@ -123,3 +123,70 @@ test('synthesizeSpeechBlob decouples inflight AbortSignals and sends speed: 1 to
     clearTTSAudioCache();
   }
 });
+
+test('ttsClient handles provider defaults, validation errors, caching, prefetch, and localized sample texts', async () => {
+  const {
+    buildProviderDefaults,
+    clearTTSAudioCache,
+    getTTSSampleText,
+    prefetchSpeechClip,
+    splitSpeechChunks,
+    synthesizeSpeechBlob,
+  } = await import('./ttsClient');
+
+  assert.equal(buildProviderDefaults('openai').model, 'gpt-4o-mini-tts');
+  assert.equal(buildProviderDefaults('elevenlabs').model, 'eleven_flash_v2_5');
+  assert.equal(buildProviderDefaults('custom').voice, 'alloy');
+  assert.equal(hasCloudTTS(normalizeTTSConfig({ provider: 'system' })), false);
+  assert.equal(hasCloudTTS(normalizeTTSConfig({ provider: 'custom', customEndpoint: '' })), false);
+  assert.equal(hasCloudTTS(normalizeTTSConfig({ provider: 'custom', customEndpoint: 'https://tts.example.org' })), true);
+
+  assert.deepEqual(splitSpeechChunks('   '), []);
+  assert.deepEqual(splitSpeechChunks('Kurzer Text.', 180), ['Kurzer Text.']);
+  const longWordSplit = splitSpeechChunks('alpha beta gamma delta epsilon zeta eta theta iota', 16);
+  assert.ok(longWordSplit.every((c) => c.length <= 16));
+
+  for (const lang of ['de', 'en', 'fr', 'es', 'it', 'pt'] as const) {
+    assert.ok(getTTSSampleText(lang, 'article').length > 10);
+    assert.ok(getTTSSampleText(lang, 'briefing').length > 10);
+    assert.ok(getTTSSampleText(lang, 'focus').length > 10);
+  }
+
+  const openaiCfg = normalizeTTSConfig({ provider: 'openai', apiKey: 'sk-123' });
+  await assert.rejects(() => synthesizeSpeechBlob('   ', 'article', openaiCfg, undefined, 'de'));
+  await assert.rejects(() => synthesizeSpeechBlob('Hallo', 'article', normalizeTTSConfig({ provider: 'system' }), undefined, 'de'));
+  await assert.rejects(() => synthesizeSpeechBlob('Hallo', 'article', normalizeTTSConfig({ provider: 'openai', apiKey: '' }), undefined, 'de'));
+
+  const preAborted = new AbortController();
+  preAborted.abort();
+  await assert.rejects(() => synthesizeSpeechBlob('Hallo', 'article', openaiCfg, undefined, 'de', preAborted.signal));
+
+  clearTTSAudioCache();
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    if (calls === 1) {
+      return new Response(JSON.stringify({ error: 'Rate limit' }), { status: 429 });
+    }
+    return new Response(new Uint8Array([0x01, 0x02, 0x03]), { status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
+  }) as typeof fetch;
+
+  try {
+    await assert.rejects(() => synthesizeSpeechBlob('Fehlertext', 'article', openaiCfg, undefined, 'de'), /Rate limit/);
+
+    const first = await synthesizeSpeechBlob('Cache-Text', 'article', openaiCfg, undefined, 'de');
+    const second = await synthesizeSpeechBlob('Cache-Text', 'article', openaiCfg, undefined, 'de');
+    assert.equal(first, second);
+    assert.equal(calls, 2);
+
+    // Prefetch is a no-op for system voice and silent on valid config
+    prefetchSpeechClip('Ignored', 'article', normalizeTTSConfig({ provider: 'system' }), undefined, 'de');
+    prefetchSpeechClip('Prefetch-Text', 'briefing', openaiCfg, undefined, 'de');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(calls, 3);
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearTTSAudioCache();
+  }
+});
