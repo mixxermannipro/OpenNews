@@ -136,3 +136,39 @@ test('countDiscoverCategories and selectDiscoverStarterPacks compute accurate co
   const packs = selectDiscoverStarterPacks(STARTER_PACKS, 'de', new Set(['tagesschau', 'zdfheute']));
   assert.ok(packs.some(p => p.id === 'dach-core' && p.newCount === 5));
 });
+
+test('searchDiscoverArticles enforces word boundaries on short tokens, searches paragraphs/author, and filters dislikedIds', () => {
+  const articles: NewsArticle[] = [
+    makeArticle('ki-real', 'heise', 'Neue KI-Modelle im Praxistest', { author: 'Max Mustermann' }),
+    makeArticle('kinder', 'zeit', 'Mehr Förderung für Kinder und Schulen', { summary: 'Familienpolitik im Fokus.' }),
+    makeArticle('said-en', 'bbc', 'Minister said trade deal advances', { summary: 'Talks continue.' }),
+    makeArticle('para-match', 'spiegel', 'Hardware-Analyse', { paragraphs: ['Im Rechenzentrum steckt moderne AI Technik.'], author: 'Dr. Clara Schmidt' }),
+    makeArticle('hidden', 'faz', 'KI im Mittelstand', { summary: 'Digitalisierung schreitet voran.' }),
+  ];
+
+  const kiHits = searchDiscoverArticles(articles, 'KI', { nowMs: NOW, dislikedIds: ['hidden'] });
+  assert.deepEqual(kiHits.map(a => a.id), ['ki-real']);
+
+  const aiHits = searchDiscoverArticles(articles, 'AI', { nowMs: NOW });
+  assert.deepEqual(aiHits.map(a => a.id), ['para-match']);
+
+  const authorHits = searchDiscoverArticles(articles, 'Clara Schmidt', { nowMs: NOW });
+  assert.deepEqual(authorHits.map(a => a.id), ['para-match']);
+});
+
+test('curateDiscoverFeed picks editorially strongest lead in a cluster and hides dislikedIds', () => {
+  const noImage = makeArticle('c-noimg', 'spiegel', 'Bundestag beschließt Klimaschutzgesetz am Abend', {
+    imageUrl: undefined,
+    summary: 'Kurz.',
+    publishedAt: new Date(NOW - 5 * 60_000).toISOString(),
+  });
+  const richLead = makeArticle('c-img', 'zeit', 'Klimaschutzgesetz am Abend: Bundestag beschließt Reform', {
+    imageUrl: 'https://cdn.example.org/klima.jpg',
+    summary: 'Ausführliche Einordnung mit allen Zahlen, Hintergründen und Stimmen der Fraktionen.',
+    publishedAt: new Date(NOW - 10 * 60_000).toISOString(),
+  });
+  const disliked = makeArticle('disliked-1', 'faz', 'Eigenständige Meldung über Kulturförderung');
+
+  const curated = curateDiscoverFeed([noImage, richLead, disliked], 'Alle', NOW, ['disliked-1']);
+  assert.deepEqual(curated.map(a => a.id), ['c-img']);
+});

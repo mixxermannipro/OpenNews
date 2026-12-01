@@ -64,10 +64,19 @@ export function countDiscoverCategories(articles: readonly NewsArticle[]): Recor
   return counts;
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function matchesDiscoverToken(text: string, words: Set<string>, token: string): boolean {
+  if (token.length <= 3) return words.has(token);
+  return text.includes(token);
+}
+
 /**
  * Curates the Discover editorial feed for a given category:
- * - Excludes advertorials
- * - Deduplicates multi-source story clusters into one best lead
+ * - Excludes advertorials and disliked articles
+ * - Deduplicates multi-source story clusters into one best editorial lead
  * - Scores by multi-source signal, freshness, editorial image, and substantive summary
  * - Enforces strict source diversity (max 1 per source in top 5, never 2 consecutive from same source)
  */
@@ -75,9 +84,11 @@ export function curateDiscoverFeed(
   articles: readonly NewsArticle[],
   category: NewsCategory = 'Alle',
   nowMs: number = Date.now(),
+  dislikedIds: readonly string[] = [],
 ): NewsArticle[] {
+  const dislikedSet = new Set(dislikedIds);
   const scoped = articles.filter(article => {
-    if (isAdvertorial(article)) return false;
+    if (isAdvertorial(article) || dislikedSet.has(article.id)) return false;
     return category === 'Alle' || article.category === category;
   });
 
@@ -85,8 +96,24 @@ export function curateDiscoverFeed(
 
   const clusters = clusterStories(scoped);
 
+  const reportEditorialScore = (report: NewsArticle) => {
+    const publishedMs = Date.parse(report.publishedAt) || 0;
+    const ageHours = publishedMs > 0 ? Math.max(0, (nowMs - publishedMs) / 3_600_000) : 48;
+    const hasLandscapeImg = Boolean(report.imageUrl) && !report.imageUrl!.includes('ytimg.com') && !report.media?.some(m => m.portrait);
+    return (
+      (hasLandscapeImg ? 18 : report.imageUrl ? 12 : 0) +
+      (report.summary && report.summary.trim().length >= 60 ? 8 : 0) +
+      (report.isBreaking ? 10 : 0) -
+      (isPromotionalNoise(report) ? 40 : 0) -
+      ageHours * 0.25
+    );
+  };
+
   const scored = clusters.map(cluster => {
-    const lead = cluster.lead;
+    const sortedReports = [...cluster.reports].sort(
+      (a, b) => reportEditorialScore(b) - reportEditorialScore(a) || (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0),
+    );
+    const lead = sortedReports[0] ?? cluster.lead;
     const distinctSources = new Set(cluster.reports.map(r => r.sourceId)).size;
     const publishedMs = Date.parse(lead.publishedAt) || 0;
     const ageHours = publishedMs > 0 ? Math.max(0, (nowMs - publishedMs) / 3_600_000) : 48;
@@ -159,6 +186,7 @@ export interface DiscoverSearchOptions {
   category?: NewsCategory;
   mediaOnly?: boolean;
   nowMs?: number;
+  dislikedIds?: readonly string[];
 }
 
 /**
@@ -174,32 +202,39 @@ export function searchDiscoverArticles(
   const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return [];
 
-  const { sort = 'relevance', category = 'Alle', mediaOnly = false, nowMs = Date.now() } = options;
+  const { sort = 'relevance', category = 'Alle', mediaOnly = false, nowMs = Date.now(), dislikedIds = [] } = options;
+  const dislikedSet = new Set(dislikedIds);
+  const phraseRe = tokens.length > 1 ? new RegExp(`(?:^|\\s)${escapeRegExp(normalizedQuery)}(?:$|\\s)`) : null;
 
   const matched: Array<{ article: NewsArticle; score: number; publishedMs: number }> = [];
 
   for (const article of articles) {
-    if (isAdvertorial(article)) continue;
+    if (isAdvertorial(article) || dislikedSet.has(article.id)) continue;
     if (category !== 'Alle' && article.category !== category) continue;
     if (mediaOnly && getArticleMedia(article).length === 0) continue;
 
     const titleNorm = normalizeDiscoverText(article.title);
     const summaryNorm = normalizeDiscoverText(article.summary);
+    const paragraphsNorm = normalizeDiscoverText(article.paragraphs.join(' '));
+    const authorNorm = normalizeDiscoverText(article.author ?? '');
     const sourceNorm = normalizeDiscoverText(article.sourceName);
     const categoryNorm = normalizeDiscoverText(article.category);
     const keywordsNorm = normalizeDiscoverText(article.keywords.join(' '));
-    const combined = `${titleNorm} ${summaryNorm} ${sourceNorm} ${categoryNorm} ${keywordsNorm}`;
+    const combined = `${titleNorm} ${summaryNorm} ${paragraphsNorm} ${authorNorm} ${sourceNorm} ${categoryNorm} ${keywordsNorm}`;
+    const wordSet = new Set(combined.split(' ').filter(Boolean));
 
-    if (!tokens.every(token => combined.includes(token))) continue;
+    if (!tokens.every(token => matchesDiscoverToken(combined, wordSet, token))) continue;
 
     let score = 0;
-    if (titleNorm.includes(normalizedQuery)) score += 60;
+    if (phraseRe ? phraseRe.test(titleNorm) : wordSet.has(normalizedQuery)) score += 60;
     for (const token of tokens) {
-      if (titleNorm.includes(token)) score += 28;
-      if (sourceNorm.includes(token)) score += 20;
-      if (categoryNorm.includes(token)) score += 14;
-      if (keywordsNorm.includes(token)) score += 14;
-      if (summaryNorm.includes(token)) score += 8;
+      if (matchesDiscoverToken(titleNorm, new Set(titleNorm.split(' ').filter(Boolean)), token)) score += 28;
+      if (matchesDiscoverToken(sourceNorm, new Set(sourceNorm.split(' ').filter(Boolean)), token)) score += 20;
+      if (matchesDiscoverToken(authorNorm, new Set(authorNorm.split(' ').filter(Boolean)), token)) score += 16;
+      if (matchesDiscoverToken(categoryNorm, new Set(categoryNorm.split(' ').filter(Boolean)), token)) score += 14;
+      if (matchesDiscoverToken(keywordsNorm, new Set(keywordsNorm.split(' ').filter(Boolean)), token)) score += 14;
+      if (matchesDiscoverToken(summaryNorm, new Set(summaryNorm.split(' ').filter(Boolean)), token)) score += 8;
+      if (matchesDiscoverToken(paragraphsNorm, new Set(paragraphsNorm.split(' ').filter(Boolean)), token)) score += 5;
     }
 
     const publishedMs = Date.parse(article.publishedAt) || 0;

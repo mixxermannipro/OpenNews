@@ -120,7 +120,11 @@ export function detectAndClarifyClickbait(
 /**
  * Computes live trending multi-source stories purely on-device from the active feed articles.
  */
-export function buildTrendingTopics(articles: NewsArticle[], maxTopics = 6): TrendingTopicItem[] {
+export function buildTrendingTopics(
+  articles: NewsArticle[],
+  maxTopics = 6,
+  nowMs: number = Date.now(),
+): TrendingTopicItem[] {
   if (articles.length < 2) return [];
   const clusters = clusterStories(articles);
 
@@ -138,6 +142,9 @@ export function buildTrendingTopics(articles: NewsArticle[], maxTopics = 6): Tre
         }
       }
       const newestMs = Math.max(...cluster.reports.map(r => Date.parse(r.publishedAt) || 0));
+      const ageHours = newestMs > 0 ? Math.max(0, (nowMs - newestMs) / 3_600_000) : 72;
+      const decay = Math.exp(-ageHours / 18);
+      const trendScore = (seenSources.size * 10 + cluster.reports.length) * decay;
       return {
         id: cluster.lead.id,
         lead: cluster.lead,
@@ -146,14 +153,15 @@ export function buildTrendingTopics(articles: NewsArticle[], maxTopics = 6): Tre
         sources: [...seenSources.values()],
         category: cluster.lead.category,
         newestMs,
+        trendScore,
       };
     })
     .filter(item => item.sourceCount >= 2)
     .sort((a, b) => {
+      if (Math.abs(b.trendScore - a.trendScore) > 0.01) return b.trendScore - a.trendScore;
       if (b.sourceCount !== a.sourceCount) return b.sourceCount - a.sourceCount;
-      if (b.reports.length !== a.reports.length) return b.reports.length - a.reports.length;
       return b.newestMs - a.newestMs;
     });
 
-  return ranked.slice(0, maxTopics).map(({ newestMs: _newestMs, ...rest }) => rest);
+  return ranked.slice(0, maxTopics).map(({ newestMs: _newestMs, trendScore: _trendScore, ...rest }) => rest);
 }

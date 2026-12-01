@@ -62,8 +62,8 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
   const term = query.trim();
 
   const results = useMemo(
-    () => (term ? searchDiscoverArticles(articles, term, { sort, mediaOnly }) : []),
-    [articles, term, sort, mediaOnly],
+    () => (term ? searchDiscoverArticles(articles, term, { sort, mediaOnly, dislikedIds: profile.dislikedIds }) : []),
+    [articles, term, sort, mediaOnly, profile.dislikedIds],
   );
 
   const matchingSources = useMemo(
