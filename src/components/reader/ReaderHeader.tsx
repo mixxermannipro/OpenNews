@@ -155,11 +155,11 @@ export function ReaderHeader({
           className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] px-3.5 py-2 text-xs text-[var(--ink)]"
         >
           <span className="font-medium tabular-nums">{copy.resumeReading(resumeBannerPct)}</span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={onBackToTop}
-              className="rounded-full px-2.5 py-1 font-semibold text-[var(--accent)] hover:bg-[var(--control)]"
+              className="min-h-11 rounded-full px-3 py-2 font-semibold text-[var(--accent)] hover:bg-[var(--control)]"
             >
               {copy.backToTop}
             </button>
@@ -167,9 +167,9 @@ export function ReaderHeader({
               type="button"
               aria-label={t('close')}
               onClick={onDismissResumeBanner}
-              className="grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+              className="grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
             >
-              <X size={13} aria-hidden="true" />
+              <X size={15} aria-hidden="true" />
             </button>
           </div>
         </div>

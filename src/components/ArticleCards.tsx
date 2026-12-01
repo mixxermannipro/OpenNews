@@ -48,7 +48,7 @@ export function ArticleActions({ article, isBookmarked, isLiked, inQueue = false
     ? 'bg-black/48 text-white ring-1 ring-white/22 backdrop-blur-md hover:bg-black/68'
     : 'text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]';
   const position = { column: 'flex flex-col', row: 'flex items-center gap-0', overlay: 'absolute bottom-3 right-3 z-20 flex gap-1.5' };
-  const sizeClass = overlay ? 'h-10 w-10' : 'h-9 w-9 sm:h-10 sm:w-10';
+  const sizeClass = 'h-11 w-11';
   const buttonStyle = `reaction-btn flex ${sizeClass} items-center justify-center rounded-full ${style}`;
   return (
     <div className={`${position[layout]} -mr-1.5 shrink-0 items-center`}>

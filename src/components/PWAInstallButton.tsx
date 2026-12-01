@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, Smartphone, WifiOff } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 import { useI18n } from '../lib/i18n';
@@ -7,10 +7,29 @@ export const PWAInstallButton: React.FC = () => {
   const { t } = useI18n();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const triggerBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!showGuide) return;
+    closeBtnRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setShowGuide(false);
+        triggerBtnRef.current?.focus();
+      } else if (event.key === 'Tab') {
+        event.preventDefault();
+        closeBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [showGuide]);
 
   if (isInstalled) {
     return (
-      <div className="flex items-center gap-2 text-xs font-medium text-emerald-500">
+      <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
         <Smartphone className="h-4 w-4" aria-hidden="true" />
         {t('installedApp')}
       </div>
@@ -33,6 +52,7 @@ export const PWAInstallButton: React.FC = () => {
   return (
     <>
       <button
+        ref={triggerBtnRef}
         type="button"
         onClick={() => setShowGuide(true)}
         className="choice-pill inline-flex min-h-[44px] items-center gap-2 px-4 py-2 text-xs font-semibold"
@@ -46,12 +66,18 @@ export const PWAInstallButton: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-label={t('installApp')}
+          onClick={event => {
+            if (event.target === event.currentTarget) {
+              setShowGuide(false);
+              triggerBtnRef.current?.focus();
+            }
+          }}
           className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
         >
           <div className="liquid-glass w-full max-w-sm rounded-3xl p-6 space-y-4">
-            <h3 className="text-lg font-bold text-[var(--ink)]">
+            <h2 className="text-lg font-bold text-[var(--ink)]">
               OpenNews
-            </h3>
+            </h2>
             <div className="space-y-2 text-sm text-[var(--muted)]">
               {isIOS ? (
                 <>
@@ -63,8 +89,12 @@ export const PWAInstallButton: React.FC = () => {
               )}
             </div>
             <button
+              ref={closeBtnRef}
               type="button"
-              onClick={() => setShowGuide(false)}
+              onClick={() => {
+                setShowGuide(false);
+                triggerBtnRef.current?.focus();
+              }}
               className="primary-action w-full min-h-[44px] text-sm"
             >
               {t('understood')}
@@ -84,7 +114,7 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div
       role="status"
-      className="fixed top-3 left-1/2 z-50 -translate-x-1/2 flex items-center gap-2 rounded-full bg-amber-100 px-4 py-1.5 text-xs font-semibold text-amber-950 shadow-lg"
+      className="fixed top-[calc(0.75rem+env(safe-area-inset-top,0px))] left-1/2 z-50 -translate-x-1/2 flex items-center gap-2 rounded-full bg-amber-100 px-4 py-1.5 text-xs font-semibold text-amber-950 shadow-lg"
     >
       <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
       {t('offlineBanner')}
