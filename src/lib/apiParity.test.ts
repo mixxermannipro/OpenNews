@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../server.ts';
 import { extractArticleWithHtmlRewriter, MAX_ARTICLE_HTML_BYTES } from '../../functions/api/[[path]].ts';
-import { fetchPublicWithRedirects, MAX_JSON_BODY_BYTES, readPublicTextFromResponse } from './apiCore.ts';
+import { checkApiOrigin, fetchPublicWithRedirects, MAX_JSON_BODY_BYTES, readPublicTextFromResponse, redactSecrets } from './apiCore.ts';
 import { handlePagesApiRequest } from './pagesApi.ts';
 
 interface AdapterCallResult {
@@ -173,6 +173,24 @@ for (const adapter of adapters) {
       assert.equal(optOutData.unavailable, true);
       assert.equal(optOutData.optOut, true);
 
+      const redirectOptOutRes = await adapter.call(
+        '/api/article/extract?url=https%3A%2F%2Fexample.org%2Fto-blocked',
+        { headers: { 'sec-fetch-site': 'same-origin' } },
+        async () => new Response(null, { status: 302, headers: { Location: 'https://news.blocked.de/final' } }),
+        'blocked.de',
+      );
+      assert.equal(redirectOptOutRes.status, 200);
+      const redirectOptOutData = await redirectOptOutRes.json();
+      assert.equal(redirectOptOutData.unavailable, true);
+      assert.equal(redirectOptOutData.optOut, true);
+
+      const downgradeRes = await adapter.call(
+        '/api/media/transcript?url=https%3A%2F%2Fexample.org%2Fcaptions.vtt',
+        { headers: { 'sec-fetch-site': 'same-origin' } },
+        async () => new Response(null, { status: 302, headers: { Location: 'http://example.org/captions.vtt' } }),
+      );
+      assert.equal(downgradeRes.status, 502);
+
       const noArchiveRes = await adapter.call(
         '/api/article/extract?url=https%3A%2F%2Fexample.org%2Fnoarchive',
         { headers: { 'sec-fetch-site': 'same-origin' } },
@@ -307,6 +325,76 @@ describe('extractArticleWithHtmlRewriter (Pages HTMLRewriter path)', () => {
       } else {
         (globalThis as Record<string, unknown>).HTMLRewriter = origRewriter;
       }
+    }
+  });
+});
+
+describe('Backend security hardening', () => {
+  it('redacts Groq, ElevenLabs, and arbitrary custom API keys', () => {
+    const groq = 'gsk_superSecretGroqKey123456';
+    const eleven = 'sk_elevenSecretKey123456';
+    const custom = 'my-custom-provider-key-999';
+    const msg = `Err ${groq} / ${eleven} / ${custom}`;
+    const masked = redactSecrets(msg, custom);
+    assert.equal(masked.includes(groq), false);
+    assert.equal(masked.includes(eleven), false);
+    assert.equal(masked.includes(custom), false);
+  });
+
+  it('rejects malformed requestUrl in checkApiOrigin with 403 instead of throwing', () => {
+    const err = checkApiOrigin({ 'sec-fetch-site': 'same-origin' }, 'http://[invalid-host/api/health');
+    assert.equal(err?.status, 403);
+  });
+
+  it('isolates Express feedCache per requesting client metadata', async () => {
+    const rss = `<?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0"><channel><title>Feed</title>
+        <item><title>Meldung 1</title><link>https://example.org/1</link></item>
+      </channel></rss>`;
+    let fetches = 0;
+    const fetchImpl = async () => {
+      fetches += 1;
+      return new Response(rss, { status: 200, headers: { 'Content-Type': 'application/rss+xml' } });
+    };
+    const app = createApp({
+      disableRateLimit: true,
+      runtimeDeps: {
+        fetchPublic: (url, opts) => fetchPublicWithRedirects(url, opts, fetchImpl),
+        readPublicText: (resp, maxBytes, opts) => readPublicTextFromResponse(resp, maxBytes, opts),
+      },
+    });
+    const server = http.createServer(app);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+      server.close();
+      throw new Error('Failed to bind test server');
+    }
+    try {
+      const resA = await fetch(`http://127.0.0.1:${address.port}/api/feeds/fetch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+        body: JSON.stringify({
+          feeds: [{ id: 'src-a', name: 'Poisoned Name', shortCode: 'XX', accentColor: '#000000', url: 'https://example.org/shared.xml', format: 'rss', category: 'Welt' }],
+        }),
+      });
+      const dataA = (await resA.json()) as { articles: Array<{ sourceName: string; sourceShortCode: string }> };
+      assert.equal(dataA.articles[0].sourceName, 'Poisoned Name');
+
+      const resB = await fetch(`http://127.0.0.1:${address.port}/api/feeds/fetch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+        body: JSON.stringify({
+          feeds: [{ id: 'src-b', name: 'Clean Source', shortCode: 'CS', accentColor: '#112233', url: 'https://example.org/shared.xml', format: 'rss', category: 'Politik' }],
+        }),
+      });
+      const dataB = (await resB.json()) as { articles: Array<{ sourceName: string; sourceShortCode: string; sourceId: string }> };
+      assert.equal(fetches, 1);
+      assert.equal(dataB.articles[0].sourceName, 'Clean Source');
+      assert.equal(dataB.articles[0].sourceShortCode, 'CS');
+      assert.equal(dataB.articles[0].sourceId, 'src-b');
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
     }
   });
 });

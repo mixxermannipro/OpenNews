@@ -51,19 +51,29 @@ export function useArticleStorage<T>(key: string, initialValue: T) {
   const [snapshot, setSnapshot] = useState(() => ({ value: initial.current, ready: false }));
   const [failed, setFailed] = useState(false);
 
+  const dirtyRef = useRef(false);
+  const latestValueRef = useRef<T>(snapshot.value);
+  latestValueRef.current = snapshot.value;
+  const mountedRef = useRef(true);
+
   useEffect(() => {
     let cancelled = false;
+    loaded.current = false;
     const initialize = async () => {
       let value = initial.current;
-      let ready = false;
+      let migratedLegacy = false;
       try {
         const stored = await read<T>(key);
-        if (stored !== undefined) value = stored;
-        else {
+        if (stored !== undefined) {
+          value = stored;
+        } else {
           const legacy = localStorage.getItem(key);
-          if (legacy !== null) value = JSON.parse(legacy) as T;
+          if (legacy !== null) {
+            value = JSON.parse(legacy) as T;
+            migratedLegacy = true;
+          }
         }
-        ready = true;
+        if (!cancelled) setFailed(false);
       } catch {
         try {
           const legacy = localStorage.getItem(key);
@@ -75,53 +85,55 @@ export function useArticleStorage<T>(key: string, initialValue: T) {
       }
       if (cancelled) return;
       loaded.current = true;
-      for (const update of pending.current.splice(0)) value = apply(value, update);
-      setSnapshot({ value, ready });
+      const queued = pending.current.splice(0);
+      for (const update of queued) value = apply(value, update);
+      if (migratedLegacy || queued.length > 0) {
+        dirtyRef.current = true;
+      }
+      setSnapshot({ value, ready: true });
     };
     void initialize();
     return () => { cancelled = true; };
   }, [key]);
 
-  const dirtyRef = useRef(false);
-  const latestValueRef = useRef<T>(snapshot.value);
-  latestValueRef.current = snapshot.value;
+  const persistNow = useCallback(() => {
+    if (!dirtyRef.current) return;
+    dirtyRef.current = false;
+    void write(key, latestValueRef.current).then(() => {
+      if (!mountedRef.current) return;
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // Ignore storage restrictions
+      }
+      setFailed(false);
+    }).catch(() => {
+      dirtyRef.current = true;
+      if (mountedRef.current) setFailed(true);
+    });
+  }, [key]);
 
   useEffect(() => {
-    if (!snapshot.ready) return;
-    let cancelled = false;
-    dirtyRef.current = true;
-
-    const persist = () => {
-      if (!dirtyRef.current) return;
-      dirtyRef.current = false;
-      void write(key, latestValueRef.current).then(() => {
-        if (cancelled) return;
-        try {
-          localStorage.removeItem(key);
-        } catch {
-          // Ignore storage restrictions
-        }
-        setFailed(false);
-      }).catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-    };
-
-    const timer = window.setTimeout(persist, 350);
+    mountedRef.current = true;
     const flushOnHide = () => {
-      if (document.visibilityState === 'hidden') persist();
+      if (document.visibilityState === 'hidden') persistNow();
     };
-    window.addEventListener('pagehide', persist);
+    window.addEventListener('pagehide', persistNow);
     document.addEventListener('visibilitychange', flushOnHide);
 
     return () => {
-      if (dirtyRef.current) persist();
-      cancelled = true;
-      window.clearTimeout(timer);
-      window.removeEventListener('pagehide', persist);
+      if (dirtyRef.current) persistNow();
+      mountedRef.current = false;
+      window.removeEventListener('pagehide', persistNow);
       document.removeEventListener('visibilitychange', flushOnHide);
     };
-  }, [key, snapshot]);
+  }, [persistNow]);
+
+  useEffect(() => {
+    if (!snapshot.ready || !dirtyRef.current) return;
+    const timer = window.setTimeout(persistNow, 350);
+    return () => window.clearTimeout(timer);
+  }, [key, snapshot, persistNow]);
 
   const update = useCallback((next: Update<T>) => {
     if (!loaded.current) {
@@ -130,7 +142,9 @@ export function useArticleStorage<T>(key: string, initialValue: T) {
     }
     setSnapshot(previous => {
       const value = apply(previous.value, next);
-      return Object.is(value, previous.value) ? previous : { ...previous, value };
+      if (Object.is(value, previous.value)) return previous;
+      dirtyRef.current = true;
+      return { ...previous, value };
     });
   }, []);
 
