@@ -172,3 +172,17 @@ test('curateDiscoverFeed picks editorially strongest lead in a cluster and hides
   const curated = curateDiscoverFeed([noImage, richLead, disliked], 'Alle', NOW, ['disliked-1']);
   assert.deepEqual(curated.map(a => a.id), ['c-img']);
 });
+
+test('extractLiveSearchSuggestions preserves accented proper nouns like Sánchez and skips FR/ES/IT/PT sentence starters', () => {
+  const articles = [
+    makeArticle('es-1', 'elpais', 'Los ministros apoyan a Sánchez en Bruselas'),
+    makeArticle('es-2', 'elmundo', 'Para Sánchez la cumbre europea es decisiva'),
+    makeArticle('fr-1', 'lemonde', 'Les députés débattent avec Macron à Paris'),
+    makeArticle('fr-2', 'france24', 'Pour Macron la réforme reste prioritaire'),
+  ];
+
+  const suggestions = extractLiveSearchSuggestions(articles, 'es', 6);
+  assert.ok(suggestions.includes('Sánchez'), `expected Sánchez in ${JSON.stringify(suggestions)}`);
+  assert.ok(!suggestions.includes('Los') && !suggestions.includes('Para') && !suggestions.includes('Les') && !suggestions.includes('Pour'));
+  assert.ok(!suggestions.includes('nchez'));
+});

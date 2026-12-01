@@ -9,6 +9,7 @@ import { selectHomeStarterPacks } from '../lib/feedRefresh';
 import { filterUnreadStories, type ReadingProgressEntry } from '../lib/readerExtras';
 import { STARTER_PACKS } from '../lib/catalog';
 import { useI18n } from '../lib/i18n';
+import { localizeRankingReason } from '../lib/personalization';
 import { ViewStatus } from './ViewStatus';
 import { ArticleImage } from './ArticleImage';
 import { SourceIcon } from './SourceIcon';
@@ -321,10 +322,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const storyDetails = (story: HomeStory) => {
     const hasCluster = story.reports.length >= 2;
     const showReason = Boolean(story.reason) && !(hasCluster && story.reason === 'Von mehreren Quellen berichtet');
-    if (!showReason && !hasCluster) return null;
+    const localizedReason = showReason ? localizeRankingReason(story.reason, lang, categoryLabel) : undefined;
+    if (!localizedReason && !hasCluster) return null;
     return (
       <div className="space-y-1">
-        {showReason && <p className="px-2 pt-1.5 text-xs font-medium text-[var(--muted)]">{story.reason}</p>}
+        {localizedReason && <p className="px-2 pt-1.5 text-xs font-medium text-[var(--muted)]">{localizedReason}</p>}
         {related(story)}
       </div>
     );

@@ -342,9 +342,79 @@ export function diversifyArticles(
   return selected;
 }
 
-export function generateLocalExtractiveSummary(article: NewsArticle): AISummaryResult {
+const RANKING_REASON_MAP: Record<string, Record<string, string>> = {
+  Eilmeldung: {
+    de: 'Eilmeldung',
+    en: 'Breaking news',
+    fr: 'Dernière minute',
+    es: 'Última hora',
+    it: 'Ultime notizie',
+    pt: 'Última hora',
+  },
+  'Passt zu deinen Interessen': {
+    de: 'Passt zu deinen Interessen',
+    en: 'Matches your interests',
+    fr: 'Correspond à vos centres d’intérêt',
+    es: 'Coincide con tus intereses',
+    it: 'In linea con i tuoi interessi',
+    pt: 'Combina com seus interesses',
+  },
+  'Wichtiges Thema außerhalb deiner Interessen': {
+    de: 'Wichtiges Thema außerhalb deiner Interessen',
+    en: 'Important topic outside your usual interests',
+    fr: 'Sujet important hors de vos thèmes habituels',
+    es: 'Tema importante fuera de tus intereses habituales',
+    it: 'Tema importante fuori dai tuoi interessi abituali',
+    pt: 'Tema importante fora dos seus interesses habituais',
+  },
+  'Von mehreren Quellen berichtet': {
+    de: 'Von mehreren Quellen berichtet',
+    en: 'Reported by multiple sources',
+    fr: 'Couvert par plusieurs sources',
+    es: 'Cubierto por varias fuentes',
+    it: 'Riportato da più fonti',
+    pt: 'Noticiado por várias fontes',
+  },
+  'Weniger davon': {
+    de: 'Weniger davon',
+    en: 'Less like this',
+    fr: 'Moins de ce genre',
+    es: 'Menos como esto',
+    it: 'Meno contenuti simili',
+    pt: 'Menos disso',
+  },
+};
+
+const TOPIC_INTEREST_TEMPLATES: Record<string, (cat: string) => string> = {
+  de: cat => `Passt zu deinem Interesse an ${cat}`,
+  en: cat => `Matches your interest in ${cat}`,
+  fr: cat => `Correspond à votre intérêt pour ${cat}`,
+  es: cat => `Coincide con tu interés en ${cat}`,
+  it: cat => `In linea con il tuo interesse per ${cat}`,
+  pt: cat => `Combina com seu interesse em ${cat}`,
+};
+
+export function localizeRankingReason(
+  reason: string | undefined,
+  lang: string = 'de',
+  categoryLabel?: (category: string) => string,
+): string | undefined {
+  if (!reason) return undefined;
+  const direct = RANKING_REASON_MAP[reason]?.[lang];
+  if (direct) return direct;
+  const topicPrefix = 'Passt zu deinem Interesse an ';
+  if (reason.startsWith(topicPrefix)) {
+    const rawCategory = reason.slice(topicPrefix.length);
+    const localizedCategory = categoryLabel ? categoryLabel(rawCategory) : rawCategory;
+    const format = TOPIC_INTEREST_TEMPLATES[lang] ?? TOPIC_INTEREST_TEMPLATES.de;
+    return format(localizedCategory);
+  }
+  return reason;
+}
+
+export function generateLocalExtractiveSummary(article: NewsArticle, lang: string = 'de'): AISummaryResult {
   const fullText = article.paragraphs.join(' ').trim() || article.summary.trim();
-  const sentences = [...new Intl.Segmenter('de', { granularity: 'sentence' }).segment(fullText)]
+  const sentences = [...new Intl.Segmenter(lang, { granularity: 'sentence' }).segment(fullText)]
     .map(item => item.segment.trim()).filter(sentence => sentence.length >= 24);
   const bullets = [...new Set(sentences)].slice(0, 3);
   return {

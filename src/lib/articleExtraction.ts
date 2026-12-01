@@ -164,6 +164,11 @@ const CONSENT_WALL_PATTERNS: RegExp[] = [
   /\bwie gewohnt mit Werbung und Tracking\b/i,
   /\bDie Zustimmung in einem iFrame ist nicht möglich\b/i,
   /\bDer Zustimmungs-Dialog konnte nicht korrekt geladen werden\b/i,
+  // FR / ES / IT / PT consent walls
+  /\b(?:accepter tous les cookies|accepter et continuer|g[eé]rer mes choix|vos choix concernant les cookies)\b/i,
+  /\b(?:aceptar todas las cookies|aceptar y continuar|configurar cookies|gestionar preferencias de cookies)\b/i,
+  /\b(?:accetta tutti i cookie|accetta e continua|gestisci le preferenze|informativa sui cookie)\b/i,
+  /\b(?:aceitar todos os cookies|aceitar e continuar|gerenciar prefer[eê]ncias|gerir prefer[eê]ncias)\b/i,
   /\bGolem pur\b/i,
   /\bohne Analyse- und Werbecookies nutzen\b/i,
   /\bCookies, Geräte-Kennungen oder andere Informationen auf Ihrem Gerät gespeichert oder abgerufen werden\b/i,

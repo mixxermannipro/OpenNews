@@ -169,3 +169,15 @@ test('avoids false 5-character prefix clusters like minister/minimieren and link
     ],
   );
 });
+
+test('clusters accented FR/ES/PT headlines using NFD diacritic folding', () => {
+  const t0 = '2026-11-12T10:00:00Z';
+  const reports = [
+    { id: 'es-1', title: 'Sánchez anuncia reforma energética histórica en España', category: 'Politik', sourceId: 'elpais', publishedAt: t0 },
+    { id: 'es-2', title: 'Sanchez presenta nueva reforma energetica en Espana', category: 'Politik', sourceId: 'elmundo', publishedAt: t0 },
+  ] as NewsArticle[];
+
+  const groups = clusterStories(reports);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].reports.map(r => r.id), ['es-1', 'es-2']);
+});

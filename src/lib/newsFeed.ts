@@ -9,8 +9,8 @@ const CLOCK_SKEW_MS = 5 * 60_000;
 const CACHE_LIMIT = 420;
 const PUBLIC_NEWS = new Set<NewsArticle['category']>(['Politik', 'Europa', 'Wirtschaft', 'Wissenschaft']);
 const TEASER = /^(?:das (?:glaubst|glauben) (?:du|sie) nie|(?:du wirst|sie werden) nicht glauben|was dann geschah|unglaublich(?:er|e|es)?|schock(?:-|\s)|you won['’]?t believe|what happened next|shocking:|vous n['’]allez pas croire|ce qui s['’]est passé ensuite|no vas a creer|lo que pasó después|non crederai|você não vai acreditar)\b/iu;
-const ADVERTORIAL = /^(?:anzeige|werbung|sponsored|promotion|partnerbeitrag|advertorial)\s*[:|\-–—]/iu;
-const PROMO_NOISE = /\b(?:black[- ]friday[- ]deals?|cyber[- ]monday|top[- ]deals?|schnäppchen|rabatt[- ]check|gutschein(?:e|code)?|besten deals|bei amazon|kreuzworträtsel|sudoku|horoskop|gewinnspiel)\b|^(?:ein\s+)?quiz\b|^hier\s+(?:die\s+neue\s+folge|live|im\s+stream|sehen)\b/iu;
+const ADVERTORIAL = /^(?:anzeige|werbung|sponsored|promotion|partnerbeitrag|advertorial|publi-?r[eé]dactionnel|publicit[eé]|contenu sponsoris[eé]|contenido patrocinado|publicidad|contenuto sponsorizzato|pubblicit[aà]|conte[uú]do patrocinado|publicidade)\s*[:|\-–—]/iu;
+const PROMO_NOISE = /\b(?:black[- ]friday[- ]deals?|cyber[- ]monday|top[- ]deals?|schnäppchen|rabatt[- ]check|gutschein(?:e|code)?|besten deals|bei amazon|kreuzworträtsel|sudoku|horoskop|gewinnspiel|bons? plans?|code promo|chollos?|c[oó]digos? de descuento|mejores ofertas|offerte amazon|codici sconto|cupons? de desconto|horoscope|hor[oó]scopo|oroscopo|mots crois[eé]s|crucigrama|parole crociate|palavras cruzadas)\b|^(?:ein\s+)?quiz\b|^hier\s+(?:die\s+neue\s+folge|live|im\s+stream|sehen)\b/iu;
 const LIVEBLOG = /\b(?:liveblog|liveticker|business-ticker|newsblog)\b/i;
 
 export function isAdvertorial(article: Pick<NewsArticle, 'title' | 'link'>): boolean {

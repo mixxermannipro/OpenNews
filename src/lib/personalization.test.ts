@@ -272,3 +272,16 @@ test('smooth saturation distinguishes 1 like from 5 likes, passive reading learn
   }
   assert.equal(readProfile.readIds.length, 450);
 });
+
+test('localizeRankingReason translates ranking explanations into all 6 supported languages', async () => {
+  const { localizeRankingReason } = await import('./personalization');
+  assert.equal(localizeRankingReason('Eilmeldung', 'en'), 'Breaking news');
+  assert.equal(localizeRankingReason('Eilmeldung', 'fr'), 'Dernière minute');
+  assert.equal(localizeRankingReason('Passt zu deinen Interessen', 'es'), 'Coincide con tus intereses');
+  assert.equal(localizeRankingReason('Passt zu deinen Interessen', 'it'), 'In linea con i tuoi interessi');
+  assert.equal(localizeRankingReason('Passt zu deinen Interessen', 'pt'), 'Combina com seus interesses');
+  assert.equal(
+    localizeRankingReason('Passt zu deinem Interesse an Technologie', 'en', c => (c === 'Technologie' ? 'Technology' : c)),
+    'Matches your interest in Technology',
+  );
+});
