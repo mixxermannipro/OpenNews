@@ -256,9 +256,9 @@ export const SavedView: React.FC<SavedViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onRemoveFromQueue(article.id)}
-                      className="inline-flex min-h-9 items-center gap-1 px-2 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+                      className="inline-flex min-h-11 items-center gap-1 px-3 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
                     >
-                      <Trash2 size={13} aria-hidden="true" />
+                      <Trash2 size={14} aria-hidden="true" />
                       {t('sourcesDelete')}
                     </button>
                   </div>
@@ -308,9 +308,9 @@ export const SavedView: React.FC<SavedViewProps> = ({
                         type="button"
                         onClick={() => onRemoveHighlight(item.id)}
                         aria-label={t('sourcesDelete')}
-                        className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                        className="grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
                       >
-                        <Trash2 size={15} aria-hidden="true" />
+                        <Trash2 size={16} aria-hidden="true" />
                       </button>
                     </div>
                   </li>

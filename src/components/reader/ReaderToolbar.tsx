@@ -93,7 +93,7 @@ export function ReaderToolbar({
               <Type size={18} aria-hidden="true" />
             </button>
             {showTypography && (
-              <div className="settings-group absolute right-0 top-[calc(100%+0.5rem)] z-30 w-72 space-y-3.5 p-4 shadow-xl">
+              <div className="settings-group absolute right-0 top-[calc(100%+0.5rem)] z-30 w-72 max-w-[calc(100vw-2rem)] space-y-3.5 p-4 shadow-xl">
                 <div className="space-y-1.5">
                   <span className="block text-xs font-semibold text-[var(--muted)]">{t('readerThemeLabel')}</span>
                   <div className="grid grid-cols-2 gap-1.5">

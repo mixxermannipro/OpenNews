@@ -661,10 +661,40 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
 
   const backButton = useRef<HTMLButtonElement>(null);
 
+  const readerRootRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     backButton.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && menu.current?.open) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        menu.current.open = false;
+        return;
+      }
+      if (event.key !== 'Tab' || showSummary) return;
+      const root = readerRootRef.current;
+      if (!root) return;
+      const focusables = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter(el => el.offsetParent !== null && !el.closest('dialog:not([open])'));
+      if (focusables.length < 2) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
       speechRunRef.current++;
       window.clearTimeout(sleepTimerRef.current);
       cleanupTtsAudio();
@@ -672,7 +702,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       releaseAudioChannel('reader-tts', speechClaimTokenRef.current);
       requestAnimationFrame(() => { if (document.activeElement === document.body) opener?.focus(); });
     };
-  }, [cleanupTtsAudio]);
+  }, [cleanupTtsAudio, showSummary]);
 
   useEffect(() => {
     const dialog = summaryDialog.current;
@@ -947,6 +977,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
 
   return (
     <div
+      ref={readerRootRef}
       role="dialog"
       aria-modal="true"
       aria-label={`Artikel lesen: ${title}`}
@@ -1364,6 +1395,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
           )}
 
           <div
+            role="toolbar"
             className="reader-actions"
             aria-label={t('readerMoreActions')}
             data-scroll-hidden={actionsHidden && !showSummary && !shareFeedback && speechState === 'idle'}

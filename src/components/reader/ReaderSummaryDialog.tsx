@@ -118,7 +118,7 @@ export function ReaderSummaryDialog({
           </label>
         )}
         {aiError && (
-          <div className="rounded-2xl bg-rose-500/10 p-3 text-xs text-rose-600 dark:text-rose-400">
+          <div role="status" className="rounded-2xl bg-rose-500/10 p-3 text-xs font-medium text-[var(--danger,#b42318)]">
             {aiError}
           </div>
         )}

@@ -1216,6 +1216,9 @@ export default function App() {
           openProfile('preferences');
         }}
       /></Suspense> : <>
+      <a href="#main-content" className="skip-link">
+        {activeLanguage === 'de' ? 'Zum Inhalt springen' : 'Skip to content'}
+      </a>
       <OfflineIndicator />
 
       {/* In-App Breaking Notification Banner */}
@@ -1263,7 +1266,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="app-content" inert={activeArticle ? true : undefined}>
+      <main id="main-content" tabIndex={-1} className="app-content" inert={activeArticle ? true : undefined}>
         {(cachedStorageFailed || savedStorageFailed || historyStorageFailed) && (
           <p className="px-5 py-3 text-sm" role="status">
             {t('storageFailedBanner')}

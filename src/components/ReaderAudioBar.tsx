@@ -41,7 +41,7 @@ export function ReaderAudioBar({
       <div className="flex items-center gap-1">
         <button
           type="button"
-          className="grid h-10 w-10 place-items-center rounded-full text-[var(--ink)] hover:bg-[var(--control)]"
+          className="grid h-11 w-11 place-items-center rounded-full text-[var(--ink)] hover:bg-[var(--control)]"
           aria-label={t('readerSpeechPrev')}
           onClick={onPrev}
         >
@@ -49,7 +49,7 @@ export function ReaderAudioBar({
         </button>
         <button
           type="button"
-          className="grid h-10 w-10 place-items-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)]"
+          className="grid h-11 w-11 place-items-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)]"
           aria-label={speechState === 'playing' ? t('briefingPause') : t('briefingResume')}
           onClick={onTogglePause}
         >
@@ -61,7 +61,7 @@ export function ReaderAudioBar({
         </button>
         <button
           type="button"
-          className="grid h-10 w-10 place-items-center rounded-full text-[var(--ink)] hover:bg-[var(--control)]"
+          className="grid h-11 w-11 place-items-center rounded-full text-[var(--ink)] hover:bg-[var(--control)]"
           aria-label={t('readerSpeechNext')}
           onClick={onNext}
         >
@@ -71,17 +71,15 @@ export function ReaderAudioBar({
           {speechLoading && <Loader2 size={13} className="animate-spin text-[var(--accent)]" aria-hidden="true" />}
           {Math.max(1, speechIndex + 1)} / {totalBlocks}
         </span>
-        {speechStatus && (
-          <span className="hidden sm:inline max-w-[14rem] truncate text-[11px] text-[var(--muted)]" role="status">
-            {speechStatus}
-          </span>
-        )}
+        <span className={speechStatus ? 'hidden sm:inline max-w-[14rem] truncate text-[11px] text-[var(--muted)]' : 'sr-only'} role="status">
+          {speechStatus}
+        </span>
       </div>
 
       <div className="flex items-center gap-1">
         <button
           type="button"
-          className="choice-pill min-h-9 px-2.5 text-xs tabular-nums"
+          className="choice-pill min-h-11 px-3 text-xs tabular-nums"
           aria-label={t('mediaAudioSpeed')}
           onClick={onCycleRate}
         >
@@ -89,7 +87,7 @@ export function ReaderAudioBar({
         </button>
         <button
           type="button"
-          className="choice-pill inline-flex min-h-9 items-center gap-1 px-2.5 text-xs tabular-nums"
+          className="choice-pill inline-flex min-h-11 items-center gap-1 px-3 text-xs tabular-nums"
           aria-label={t('readerSpeechSleep')}
           onClick={onCycleSleep}
         >
@@ -98,7 +96,7 @@ export function ReaderAudioBar({
         </button>
         <button
           type="button"
-          className="grid h-10 w-10 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+          className="grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
           aria-label={t('readerStopAloud')}
           onClick={onStop}
         >
