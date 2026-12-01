@@ -87,23 +87,31 @@ const INITIAL_ANDROID_AUTO_SETTINGS: AndroidAutoSettings = {
 export default function App() {
   useState(() => runStorageMigrations(undefined, undefined, { isNative: Capacitor.isNativePlatform() }));
   const [location, setLocation] = useState<AppLocation>(HOME_LOCATION);
+  const locationRef = useRef<AppLocation>(location);
+  locationRef.current = location;
   const { tab: activeTab, settings: settingsSection, profile: profilePage, saved: savedPage, article: activeArticle } = location;
-  const navigate = (next: Partial<AppLocation>) => {
-    const destination = { ...location, article: null, summary: false, briefing: false, ...next };
+  const navigate = useCallback((next: Partial<AppLocation>, opts?: { replace?: boolean }) => {
+    const current = locationRef.current;
+    const destination = { ...current, article: null, summary: false, briefing: false, ...next };
     if (
-      destination.tab === location.tab
-      && destination.profile === location.profile
-      && destination.settings === location.settings
-      && destination.saved === location.saved
-      && destination.article?.id === location.article?.id
-      && Boolean(destination.summary) === Boolean(location.summary)
-      && Boolean(destination.briefing) === Boolean(location.briefing)
+      destination.tab === current.tab
+      && destination.profile === current.profile
+      && destination.settings === current.settings
+      && destination.saved === current.saved
+      && destination.article?.id === current.article?.id
+      && Boolean(destination.summary) === Boolean(current.summary)
+      && Boolean(destination.briefing) === Boolean(current.briefing)
     ) {
       return;
     }
-    window.history.pushState({ openNews: destination }, '');
+    locationRef.current = destination;
+    if (opts?.replace && window.history.state?.openNews) {
+      window.history.replaceState({ openNews: destination }, '');
+    } else {
+      window.history.pushState({ openNews: destination }, '');
+    }
     setLocation(destination);
-  };
+  }, []);
   const goBack = useCallback(() => {
     if (window.history.state?.openNews) window.history.back();
   }, []);
@@ -111,9 +119,13 @@ export default function App() {
     window.history.replaceState(null, '');
     const restore = (event: PopStateEvent) => {
       const next: AppLocation = event.state?.openNews ?? HOME_LOCATION;
-      setLocation(current => next.article && next.article.id === current.article?.id
-        ? { ...next, article: current.article }
-        : next);
+      setLocation(current => {
+        const resolved = next.article && next.article.id === current.article?.id
+          ? { ...next, article: current.article }
+          : next;
+        locationRef.current = resolved;
+        return resolved;
+      });
     };
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
@@ -246,6 +258,7 @@ export default function App() {
   const [audioQueue, setAudioQueue] = useState<ActiveAudioTrack[]>([]);
   const [briefingActive, setBriefingActive] = useState(false);
   const [briefingStopSignal, setBriefingStopSignal] = useState(0);
+  const [readerStopSignal, setReaderStopSignal] = useState(0);
   const [readerContextList, setReaderContextList] = useState<NewsArticle[]>([]);
   const [pendingClipUrl, setPendingClipUrl] = useState<string | undefined>(undefined);
 
@@ -757,7 +770,8 @@ export default function App() {
           : homeSections[homeCategory].map(story => story.lead)
       ));
     }
-    navigate({ article });
+    const alreadyInReader = locationRef.current.article !== null;
+    navigate({ article }, { replace: alreadyInReader });
     const historyEntry = {
       ...article,
       contentHtml: undefined,
@@ -1592,6 +1606,7 @@ export default function App() {
             onOpenArticle={handleOpenArticle}
             onPlayRelatedAudio={link => {
               setBriefingStopSignal(n => n + 1);
+              setReaderStopSignal(n => n + 1);
               setActiveAudio({ article: link.article, media: link.media });
             }}
             onOpenRelatedClip={link => {
@@ -1605,6 +1620,7 @@ export default function App() {
               setAudioQueue([]);
               setBriefingStopSignal(n => n + 1);
             }}
+            stopSpeechSignal={readerStopSignal}
             showSummary={Boolean(location.summary)}
             onOpenSummary={() => navigate({ article: activeArticle, summary: true })}
             onClose={goBack}

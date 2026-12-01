@@ -1,6 +1,7 @@
 import { Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlayableMedia } from '../lib/articleMedia';
+import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
 import { formatMediaTime, isDoubleTap } from '../lib/clipsEngine';
 import { useI18n } from '../lib/i18n';
 
@@ -44,6 +45,12 @@ export function MediaPlayer({
   const initialEmbed = useRef(true);
   const lastTapRef = useRef(0);
   const singleTapTimerRef = useRef<number | undefined>(undefined);
+  const claimTokenRef = useRef<number | undefined>(undefined);
+
+  const stopPlayback = useCallback(() => {
+    element.current?.pause();
+    soundtrack.current?.pause();
+  }, []);
 
   const [paused, setPaused] = useState(!autoPlay);
   const [failed, setFailed] = useState(false);
@@ -52,6 +59,15 @@ export function MediaPlayer({
   const [duration, setDuration] = useState(0);
   const [rateIndex, setRateIndex] = useState(0);
   const [tapPulse, setTapPulse] = useState<'play' | 'pause' | null>(null);
+
+  useEffect(() => {
+    if (media.type === 'youtube' && autoPlay && !hidden) {
+      claimTokenRef.current = claimAudioChannel('video-clips', stopPlayback);
+    }
+    return () => {
+      releaseAudioChannel('video-clips', claimTokenRef.current);
+    };
+  }, [media.type, autoPlay, hidden, stopPlayback]);
 
   useEffect(() => {
     const player = element.current;
@@ -129,6 +145,7 @@ export function MediaPlayer({
     onPlay: () => {
       wasPlaying.current = true;
       setPaused(false);
+      claimTokenRef.current = claimAudioChannel('video-clips', stopPlayback);
       document.querySelectorAll<HTMLMediaElement>('audio, video').forEach(player => {
         if (player !== element.current) player.pause();
       });
