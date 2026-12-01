@@ -58,3 +58,55 @@ test('formatRelativeTime formats timestamps across languages', () => {
   assert.equal(formatRelativeTime(threeHoursAgo, 'it', now), '3 h fa');
   assert.equal(formatRelativeTime(threeHoursAgo, 'pt', now), 'há 3 h');
 });
+
+test('getSummaryInstruction and buildSummaryPrompt target the selected app language', async () => {
+  const { getSummaryInstruction } = await import('./summaryStyles');
+  const { buildSummaryPrompt } = await import('./aiClient');
+
+  assert.match(getSummaryInstruction('highlights', 'en'), /English/);
+  assert.match(getSummaryInstruction('five-w', 'fr'), /Français/);
+  assert.match(getSummaryInstruction('plain', 'es'), /Español/);
+  assert.match(getSummaryInstruction('highlights', 'it'), /Italiano/);
+  assert.match(getSummaryInstruction('highlights', 'pt'), /Português/);
+  assert.match(getSummaryInstruction('english', 'de'), /Englisch|English/);
+  assert.match(getSummaryInstruction('english', 'fr'), /English/);
+
+  const prompt = buildSummaryPrompt(
+    {
+      title: 'European Energy Summit',
+      category: 'Europa',
+      sourceName: 'Example News',
+      summary: 'Leaders met in Brussels to discuss grid resilience.',
+      paragraphs: ['Leaders met in Brussels to discuss grid resilience.'],
+    },
+    'highlights',
+    'fr',
+  );
+  assert.match(prompt, /Français/);
+});
+
+test('sourceSearch matches multilingual category terms like technology and science immediately', async () => {
+  const { scoreSourceMatch } = await import('./sourceSearch');
+  const techSource = {
+    id: 'test-tech',
+    name: 'Heise Online',
+    shortCode: 'HO',
+    url: 'https://www.heise.de/rss/heise.rdf',
+    format: 'rss' as const,
+    category: 'Technologie' as const,
+    language: 'de' as const,
+    description: 'IT-Nachrichten',
+    accentColor: '#1d4ed8',
+    subscribed: false,
+  };
+  const scienceSource = {
+    ...techSource,
+    id: 'test-sci',
+    name: 'Spektrum',
+    category: 'Wissenschaft' as const,
+  };
+
+  assert.ok(scoreSourceMatch(techSource, 'technology') > 0);
+  assert.ok(scoreSourceMatch(scienceSource, 'science') > 0);
+  assert.ok(scoreSourceMatch(scienceSource, 'ciencia') > 0);
+});

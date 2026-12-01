@@ -161,7 +161,7 @@ export interface I18nValue {
 
 const I18nContext = createContext<I18nValue | null>(null);
 
-export function I18nProvider({ lang, children }: { lang: AppLanguage; children: React.ReactNode }) {
+export function useLanguageDictionary(lang: AppLanguage): number {
   const [dictVersion, setDictVersion] = useState(0);
 
   useEffect(() => {
@@ -174,6 +174,12 @@ export function I18nProvider({ lang, children }: { lang: AppLanguage; children: 
       active = false;
     };
   }, [lang]);
+
+  return dictVersion;
+}
+
+export function I18nProvider({ lang, children }: { lang: AppLanguage; children: React.ReactNode }) {
+  const dictVersion = useLanguageDictionary(lang);
 
   const value = useMemo<I18nValue>(() => {
     void dictVersion;

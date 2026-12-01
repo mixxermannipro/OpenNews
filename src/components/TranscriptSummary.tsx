@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import type { AIProviderConfig, NewsArticle } from '../types/news';
 import { hasCloudAI, summarizeMediaTranscript } from '../lib/aiClient';
+import { useI18n } from '../lib/i18n';
 import { loadTranscript } from '../lib/mediaTranscript';
 
 export function TranscriptSummary({ article, config }: { article: NewsArticle; config: AIProviderConfig }) {
+  const { lang } = useI18n();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [bullets, setBullets] = useState<string[]>([]);
@@ -14,7 +16,7 @@ export function TranscriptSummary({ article, config }: { article: NewsArticle; c
     setError('');
     try {
       const text = await loadTranscript(article.transcript);
-      setBullets(await summarizeMediaTranscript(article, text, config));
+      setBullets(await summarizeMediaTranscript(article, text, config, lang));
     } catch {
       setError('Das Transkript konnte nicht geladen oder zusammengefasst werden.');
     } finally {

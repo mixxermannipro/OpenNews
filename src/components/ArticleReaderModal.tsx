@@ -704,7 +704,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       summaryAbortRef.current = controller;
       const runId = ++summaryRunRef.current;
       setAiLoading(true);
-      analyzeArticleWithBYOK({ ...article, paragraphs: originalParagraphs }, { ...aiConfig, summaryStyle: style }, sourceLanguage, controller.signal)
+      analyzeArticleWithBYOK({ ...article, paragraphs: originalParagraphs }, { ...aiConfig, summaryStyle: style }, sourceLanguage, controller.signal, lang)
         .then((res) => {
           if (!controller.signal.aborted && runId === summaryRunRef.current) setAiResult(res);
         })
@@ -720,7 +720,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         controller.abort();
       };
     }
-  }, [article, aiConfig, hasBYOKKey, showSummary, loadingFullText, originalParagraphs, sourceLanguage, style]);
+  }, [article, aiConfig, hasBYOKKey, showSummary, loadingFullText, originalParagraphs, sourceLanguage, style, lang]);
 
   const handleRunBYOK = async () => {
     if (!canSummarize) {
@@ -739,6 +739,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         { ...aiConfig, summaryStyle: style },
         sourceLanguage,
         controller.signal,
+        lang,
       );
       if (!controller.signal.aborted && runId === summaryRunRef.current) {
         setAiResult(res);
@@ -759,7 +760,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     setContextLoading(true);
     setContextError(false);
     try {
-      const bullets = await createArticleContext({ ...article, paragraphs: originalParagraphs }, aiConfig);
+      const bullets = await createArticleContext({ ...article, paragraphs: originalParagraphs }, aiConfig, lang);
       setContextBullets(bullets);
     } catch {
       setContextError(true);

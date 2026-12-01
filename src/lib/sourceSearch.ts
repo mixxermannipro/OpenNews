@@ -1,5 +1,4 @@
 import type { AppLanguage, NewsCategory, NewsSource } from '../types/news';
-import { APP_LANGUAGES, translateCategory } from './i18n';
 
 export type SourceTypeFilter = 'all' | 'news' | 'podcast' | 'custom';
 
@@ -65,8 +64,19 @@ function extractDomain(url: string): string {
   }
 }
 
+const CATEGORY_SEARCH_SYNONYMS: Record<NewsSource['category'], string> = {
+  Politik: 'politik politics politique politica',
+  Wirtschaft: 'wirtschaft business economy economie economia finanza finanzas financas',
+  Technologie: 'technologie technology tech technologie tecnologia',
+  Wissenschaft: 'wissenschaft science sciences ciencia scienza ciencias',
+  Europa: 'europa europe eu',
+  Gesellschaft: 'gesellschaft society societe sociedad societa sociedade',
+  Kultur: 'kultur culture cultura',
+  Sport: 'sport sports deportes sport desporto esportes',
+};
+
 function categorySearchTerms(category: NewsSource['category']): string {
-  return APP_LANGUAGES.map(l => normalizeSearchText(translateCategory(l.code, category))).join(' ');
+  return CATEGORY_SEARCH_SYNONYMS[category] ?? normalizeSearchText(category);
 }
 
 export function scoreSourceMatch(source: NewsSource, rawQuery: string): number {

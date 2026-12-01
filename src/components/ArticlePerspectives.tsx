@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { comparePerspectives } from '../lib/aiClient';
+import { useI18n } from '../lib/i18n';
 import type { AIProviderConfig, NewsArticle } from '../types/news';
 
 export function ArticlePerspectives({ articles, config }: { articles: NewsArticle[]; config: AIProviderConfig }) {
+  const { lang } = useI18n();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [report, setReport] = useState<Awaited<ReturnType<typeof comparePerspectives>>>();
@@ -11,7 +13,7 @@ export function ArticlePerspectives({ articles, config }: { articles: NewsArticl
     setLoading(true);
     setError(false);
     try {
-      setReport(await comparePerspectives(articles, config));
+      setReport(await comparePerspectives(articles, config, lang));
     } catch {
       setError(true);
     } finally {

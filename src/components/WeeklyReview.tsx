@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import type { AIProviderConfig, NewsArticle } from '../types/news';
 import { createWeeklyReview } from '../lib/aiClient';
+import { useI18n } from '../lib/i18n';
 
 export function WeeklyReview({ articles, config, week }: {
   articles: NewsArticle[]; config: AIProviderConfig; week: string;
 }) {
+  const { lang } = useI18n();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [report, setReport] = useState<Awaited<ReturnType<typeof createWeeklyReview>>>();
@@ -13,7 +15,7 @@ export function WeeklyReview({ articles, config, week }: {
     setLoading(true);
     setError(false);
     try {
-      setReport(await createWeeklyReview(articles, config, week));
+      setReport(await createWeeklyReview(articles, config, week, lang));
     } catch {
       setError(true);
     } finally {

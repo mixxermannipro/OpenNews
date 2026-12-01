@@ -48,7 +48,7 @@ import type { SettingsSectionTab } from './components/SettingsView';
 import { OfflineIndicator } from './components/PWAInstallButton';
 
 import { resolveHomeTab, type AppPreferences, type HomeTab } from './lib/preferences';
-import { I18nProvider, translate } from './lib/i18n';
+import { I18nProvider, translate, useLanguageDictionary } from './lib/i18n';
 import type { ProfilePage } from './components/Preferences';
 import { createMuteRule, filterMutedArticles, pruneExpiredMutes, type MuteDuration, type MutedKeywordRule } from './lib/keywordFilter';
 import { resolveNeighborArticles } from './lib/readerExtras';
@@ -154,9 +154,13 @@ export default function App() {
     disableFullTextSource,
   } = usePreferences();
 
+  const dictVersion = useLanguageDictionary(activeLanguage);
   const t = useCallback(
-    (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) => translate(activeLanguage, key, params),
-    [activeLanguage],
+    (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) => {
+      void dictVersion;
+      return translate(activeLanguage, key, params);
+    },
+    [activeLanguage, dictVersion],
   );
   useEffect(() => {
     const prune = () => void import('./lib/aiCache').then(({ pruneAIResults }) => pruneAIResults(retention)).catch(() => {});
