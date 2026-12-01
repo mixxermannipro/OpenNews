@@ -26,7 +26,7 @@ Datenschutzfreundliche Nachrichten-App für RSS-, Atom-, JSON- und Podcast-Feeds
 OpenNews bündelt Nachrichten, Videos, Podcasts und Live-Radio aus frei wählbaren Quellen in einer ruhigen Oberfläche:
 
 - **Kein Konto, keine Cloud-Pflicht:** Quellenwahl, Reaktionen, Lesezeichen, Gewichte und Einstellungen liegen lokal auf dem Gerät (Schema v2 mit Quota-Schutz und JSON-Sicherung bis 5 MB).
-- **Quellen & Sprachen:** 165 vorkonfigurierte Feeds in 6 Sprachen (`de`, `en`, `fr`, `es`, `it`, `pt`), 13 Starterpakete, 50 HTTPS-Radiosender, OPML-Import/-Export und beliebig viele eigene Feeds.
+- **Quellen & Sprachen:** 164 vorkonfigurierte Feeds in 6 Sprachen (`de`, `en`, `fr`, `es`, `it`, `pt`), 13 Starterpakete, 50 HTTPS-Radiosender, OPML-Import/-Export und beliebig viele eigene Feeds.
 - **Nachvollziehbarer Reader:** Feed-Zusammenfassung als Standard, **Opt-in-Volltext pro Quelle**, Lesefortschritt, Zeitungsmodus, Vorlesen (Systemstimme + optionales BYOK-TTS) und lokale Zusammenfassungen.
 - **Sicherheit by Design:** Strenge Origin-/Same-Origin-, Rate-Limit- und SSRF-Prüfungen in Web & Cloudflare Functions (`src/lib/apiCore.ts`). Web-API-Schlüssel bleiben standardmäßig in `sessionStorage`; auf Android schützt der hardwaregestützte Android Keystore (`SecureSecrets`).
 
@@ -103,7 +103,7 @@ npm run android:release -- 10
 
 ## Tests & Qualitätssicherung
 
-- **Web-Unit-Tests:** 193 Tests in 34 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
+- **Web-Unit-Tests:** 197 Tests in 34 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
 - **Android-JUnit-Tests:** 16 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
 - **Playwright E2E:** 17 Browsertests in 3 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`)
 - **CI & Sicherheit:** Web-Budget-Limit (`170 KiB` gzip), `npm audit --omit=dev`, Dependabot, täglicher Feed-Health-Check & Doku-Metrikprüfung

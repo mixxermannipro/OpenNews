@@ -22,42 +22,31 @@ const STOP_WORDS = new Set([
   'has', 'have', 'into', 'over', 'after', 'about', 'will', 'new', 'more',
 ]);
 
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
+  nbsp: ' ', thinsp: ' ', ensp: ' ', emsp: ' ',
+  shy: '', zwj: '', zwnj: '',
+  ndash: '–', mdash: '—', hellip: '…',
+  bdquo: '„', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', sbquo: '‚',
+  laquo: '«', raquo: '»', euro: '€', sect: '§', copy: '©', reg: '®', trade: '™',
+  times: '×', middot: '·', bull: '•',
+  auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß',
+  eacute: 'é', Eacute: 'É', egrave: 'è', Egrave: 'È', ecirc: 'ê', Ecirc: 'Ê', euml: 'ë', Euml: 'Ë',
+  agrave: 'à', Agrave: 'À', aacute: 'á', Aacute: 'Á', acirc: 'â', Acirc: 'Â', atilde: 'ã', Atilde: 'Ã',
+  ccedil: 'ç', Ccedil: 'Ç', ntilde: 'ñ', Ntilde: 'Ñ',
+  oacute: 'ó', Oacute: 'Ó', ograve: 'ò', Ograve: 'Ò', ocirc: 'ô', Ocirc: 'Ô', otilde: 'õ', Otilde: 'Õ',
+  ugrave: 'ù', Ugrave: 'Ù', uacute: 'ú', Uacute: 'Ú', ucirc: 'û', Ucirc: 'Û',
+  igrave: 'ì', Igrave: 'Ì', iacute: 'í', Iacute: 'Í', icirc: 'î', Icirc: 'Î', iuml: 'ï', Iuml: 'Ï',
+  oelig: 'œ', OElig: 'Œ', iquest: '¿', iexcl: '¡', deg: '°', ordm: 'º', ordf: 'ª',
+};
+
+const NAMED_ENTITY_RE = new RegExp(`&(${Object.keys(NAMED_HTML_ENTITIES).join('|')});`, 'g');
+
 export function decodeHtmlEntities(input: string): string {
   return input
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&nbsp;|&thinsp;|&ensp;|&emsp;/g, ' ')
-    .replace(/&shy;|&zwj;|&zwnj;/g, '')
-    .replace(/&ndash;/g, '–')
-    .replace(/&mdash;/g, '—')
-    .replace(/&hellip;/g, '…')
-    .replace(/&bdquo;/g, '„')
-    .replace(/&ldquo;/g, '“')
-    .replace(/&rdquo;/g, '”')
-    .replace(/&lsquo;/g, '‘')
-    .replace(/&rsquo;/g, '’')
-    .replace(/&sbquo;/g, '‚')
-    .replace(/&laquo;/g, '«')
-    .replace(/&raquo;/g, '»')
-    .replace(/&euro;/g, '€')
-    .replace(/&sect;/g, '§')
-    .replace(/&copy;/g, '©')
-    .replace(/&reg;/g, '®')
-    .replace(/&trade;/g, '™')
-    .replace(/&times;/g, '×')
-    .replace(/&middot;/g, '·')
-    .replace(/&bull;/g, '•')
-    .replace(/&auml;/g, 'ä')
-    .replace(/&ouml;/g, 'ö')
-    .replace(/&uuml;/g, 'ü')
-    .replace(/&Auml;/g, 'Ä')
-    .replace(/&Ouml;/g, 'Ö')
-    .replace(/&Uuml;/g, 'Ü')
-    .replace(/&szlig;/g, 'ß')
+    .replace(NAMED_ENTITY_RE, (_, name: string) => NAMED_HTML_ENTITIES[name] ?? `&${name};`)
+    .replace(/&#39;/g, "'")
     .replace(/&#(\d+|x[\da-f]+);/gi, (entity, digits: string) => {
       const point = /^x/i.test(digits) ? Number.parseInt(digits.slice(1), 16) : Number(digits);
       return point > 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)
@@ -68,13 +57,14 @@ export function decodeHtmlEntities(input: string): string {
 
 export function stripHtml(html: string): string {
   if (!html) return '';
-  const decoded = decodeHtmlEntities(html);
-  return decoded
+  const stripped = html
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|h1|h2|h3|h4|li|blockquote)>/gi, '\n\n')
-    .replace(/<[^>]+>/g, ' ')
+    .replace(/<[^>]+>/g, ' ');
+  return decodeHtmlEntities(stripped)
     .replace(/[ \t]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -452,12 +442,93 @@ function collectMedia(
   };
 }
 
-function safeIsoDate(rawDate: unknown): string {
+const TIMEZONE_OFFSETS: Record<string, string> = {
+  CET: '+01:00',
+  MEZ: '+01:00',
+  CEST: '+02:00',
+  MESZ: '+02:00',
+  UTC: '+00:00',
+  GMT: '+00:00',
+};
+
+function normalizeDateTimezone(raw: string): string {
+  return raw.replace(/\b(CET|MEZ|CEST|MESZ|UTC|GMT)\s*$/i, (tz) => TIMEZONE_OFFSETS[tz.trim().toUpperCase()] ?? tz);
+}
+
+function parseGermanNumericDate(raw: string): number {
+  const match = raw.match(
+    /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[\s,]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(CET|MEZ|CEST|MESZ|UTC|GMT|[+-]\d{2}:?\d{2}))?)?$/i,
+  );
+  if (!match) return Number.NaN;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const hour = Number(match[4] ?? 0);
+  const minute = Number(match[5] ?? 0);
+  const second = Number(match[6] ?? 0);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return Number.NaN;
+  }
+  const utcCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    utcCheck.getUTCFullYear() !== year ||
+    utcCheck.getUTCMonth() !== month - 1 ||
+    utcCheck.getUTCDate() !== day
+  ) {
+    return Number.NaN;
+  }
+  const tzRaw = match[7]?.trim();
+  const tzOffset = tzRaw ? (TIMEZONE_OFFSETS[tzRaw.toUpperCase()] ?? tzRaw) : 'Z';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const isoCandidate = `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}:${pad(second)}${tzOffset}`;
+  return Date.parse(isoCandidate);
+}
+
+export function safeIsoDate(rawDate: unknown, fallbackIso = new Date().toISOString()): string {
   const str = getText(rawDate).trim();
-  if (!str) return new Date().toISOString();
-  const parsed = Date.parse(str);
-  if (Number.isNaN(parsed)) return new Date().toISOString();
+  if (!str) return fallbackIso;
+  const germanParsed = parseGermanNumericDate(str);
+  if (!Number.isNaN(germanParsed)) return new Date(germanParsed).toISOString();
+  const parsed = Date.parse(normalizeDateTimezone(str));
+  if (Number.isNaN(parsed)) return fallbackIso;
   return new Date(parsed).toISOString();
+}
+
+const BREAKING_CATEGORY_RE = /^(?:eilmeldung|breaking(?:\s+news)?|alerte|última\s+hora|ultima\s+hora|ultim['’]?ora|urgente)$/i;
+const BREAKING_TITLE_RE = /^\s*(?:\+{3}\s*|(?:eilmeldung|breaking(?:\s+news)?|alerte|última\s+hora|ultima\s+hora|ultim['’]?ora|urgente)\s*[:\-–—|!])/iu;
+
+function extractCategoryText(value: unknown): string {
+  if (typeof value === 'object' && value !== null) {
+    const record = value as Record<string, unknown>;
+    return String(record['#text'] || record['@_term'] || '');
+  }
+  return getText(value);
+}
+
+function detectBreaking(rawCategory: unknown, title: string): boolean {
+  if (BREAKING_TITLE_RE.test(title)) return true;
+  return asArray(rawCategory).some((category) => BREAKING_CATEGORY_RE.test(extractCategoryText(category).trim()));
+}
+
+function joinAuthors(entries: unknown[]): string | undefined {
+  const names = entries
+    .map((entry) => {
+      if (typeof entry === 'string') return cleanAuthor(entry);
+      if (typeof entry === 'object' && entry !== null) {
+        const record = entry as Record<string, unknown>;
+        return cleanAuthor(getText(record.name ?? record));
+      }
+      return undefined;
+    })
+    .filter((name): name is string => Boolean(name));
+  return names.length ? [...new Set(names)].join(', ') : undefined;
+}
+
+function sortAndLimitArticles(articles: NewsArticle[]): NewsArticle[] {
+  return articles
+    .filter((a) => a.title.length > 0)
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    .slice(0, 25);
 }
 
 function makeStableId(sourceId: string, rawId: string, title: string): string {
@@ -473,6 +544,7 @@ function makeStableId(sourceId: string, rawId: string, title: string): string {
 export function parseFeedPayload(rawText: string, source: NewsSource): NewsArticle[] {
   const trimmed = rawText.trim();
   if (!trimmed) return [];
+  const fallbackNowIso = new Date().toISOString();
 
   // JSON Feed 1.0 / 1.1
   if (trimmed.startsWith('{')) {
@@ -481,51 +553,48 @@ export function parseFeedPayload(rawText: string, source: NewsSource): NewsArtic
         items?: Array<Record<string, unknown>>;
       };
       const items = Array.isArray(json.items) ? json.items : [];
-      return items
-        .slice(0, 25)
-        .map((item) => {
-          const title = decodeHtmlEntities(String(item.title || 'Ohne Titel')).trim();
-          const html = String(item.content_html || item.summary || item.content_text || '');
-          const summary = stripHtml(String(item.summary || item.content_text || html)).slice(0, 280);
-          const rawLink = String(item.url || item.external_url || '');
-          const link = mediaUrl(rawLink, source.url)?.href || '';
-          const paragraphs = extractParagraphs(html, summary);
-          const imageUrl =
-            typeof item.image === 'string'
-              ? item.image
-              : typeof item.banner_image === 'string'
-                ? item.banner_image
-                : extractFirstImageFromHtml(html);
+      const mapped = items.map((item) => {
+        const title = decodeHtmlEntities(String(item.title || 'Ohne Titel')).trim();
+        const html = String(item.content_html || item.summary || item.content_text || '');
+        const summary = stripHtml(String(item.summary || item.content_text || html)).slice(0, 280);
+        const rawLink = String(item.url || item.external_url || '');
+        const link = mediaUrl(rawLink, source.url)?.href || '';
+        const paragraphs = extractParagraphs(html, summary);
+        const imageUrl =
+          typeof item.image === 'string'
+            ? item.image
+            : typeof item.banner_image === 'string'
+              ? item.banner_image
+              : extractFirstImageFromHtml(html);
 
-          const attachments = Array.isArray(item.attachments) ? item.attachments : [];
-          const media = collectMedia({}, link, source.url, html, String(item.summary || ''), imageUrl, attachments);
+        const attachments = Array.isArray(item.attachments) ? item.attachments : [];
+        const media = collectMedia({}, link, source.url, html, String(item.summary || ''), imageUrl, attachments);
 
-          const authorObj = Array.isArray(item.authors) ? item.authors[0] : item.author;
-          const authorName =
-            typeof authorObj === 'object' && authorObj !== null
-              ? cleanAuthor(String((authorObj as Record<string, unknown>).name || ''))
-              : undefined;
+        const authorName = joinAuthors(
+          Array.isArray(item.authors) ? item.authors : item.author ? [item.author] : [],
+        );
 
-          return {
-            id: makeStableId(source.id, String(item.id || link), title),
-            sourceId: source.id,
-            sourceName: source.name,
-            sourceShortCode: source.shortCode,
-            sourceColor: source.accentColor,
-            title,
-            summary: summary || title,
-            paragraphs,
-            link: link || source.url,
-            linkIsFeed: !link || link === source.url,
-            author: authorName,
-            category: inferCategory(item.tags, title, summary, source.category),
-            publishedAt: safeIsoDate(item.date_published || item.date_modified),
-            readingTimeMin: estimateReadingTime(`${title} ${paragraphs.join(' ')}`),
-            ...media,
-            keywords: extractKeywords(title, summary),
-          };
-        })
-        .filter((a) => a.title.length > 0);
+        return {
+          id: makeStableId(source.id, String(item.id || link), title),
+          sourceId: source.id,
+          sourceName: source.name,
+          sourceShortCode: source.shortCode,
+          sourceColor: source.accentColor,
+          title,
+          summary: summary || title,
+          paragraphs,
+          link: link || source.url,
+          linkIsFeed: !link || link === source.url,
+          author: authorName,
+          category: inferCategory(item.tags, title, summary, source.category),
+          isBreaking: detectBreaking(item.tags, title),
+          publishedAt: safeIsoDate(item.date_published || item.date_modified, fallbackNowIso),
+          readingTimeMin: estimateReadingTime(`${title} ${paragraphs.join(' ')}`),
+          ...media,
+          keywords: extractKeywords(title, summary),
+        };
+      });
+      return sortAndLimitArticles(mapped);
     } catch {
       return [];
     }
@@ -542,6 +611,7 @@ export function parseFeedPayload(rawText: string, source: NewsSource): NewsArtic
   // RSS 2.0 / RDF
   const rssChannel = (parsed.rss as Record<string, unknown> | undefined)?.channel as Record<string, unknown> | undefined;
   const rdfRoot = parsed['rdf:RDF'] as Record<string, unknown> | undefined;
+  const rdfChannel = rdfRoot?.channel as Record<string, unknown> | undefined;
   const rssItems = rssChannel
     ? asArray(rssChannel.item as Record<string, unknown> | Record<string, unknown>[])
     : rdfRoot
@@ -549,75 +619,24 @@ export function parseFeedPayload(rawText: string, source: NewsSource): NewsArtic
       : [];
 
   if (rssItems.length > 0) {
-    const channelImage = pickChannelImageUrl(rssChannel, source.url);
-    return rssItems
-      .slice(0, 25)
-      .map((item) => {
-        const title = stripHtml(getText(item.title)) || 'Ohne Titel';
-        const rawHtml =
-          getText(item['content:encoded']) ||
-          getText(item.description) ||
-          getText(item['itunes:summary']);
-        const summary = stripHtml(getText(item.description) || rawHtml).slice(0, 280);
-        const rawLink = getText(item.link) || getText(item.guid);
-        const link = mediaUrl(rawLink, source.url)?.href || '';
-        const paragraphs = extractParagraphs(rawHtml, summary);
-        const imageUrl = pickImageUrl(item, rawHtml, channelImage);
-        const media = collectMedia(item, link, source.url, rawHtml, getText(item.description), imageUrl);
-        const author = cleanAuthor(getText(item['dc:creator'] || item.author));
-
-        return {
-          id: makeStableId(source.id, getText(item.guid) || link, title),
-          sourceId: source.id,
-          sourceName: source.name,
-          sourceShortCode: source.shortCode,
-          sourceColor: source.accentColor,
-          title,
-          summary: summary || title,
-          paragraphs,
-          link: link || source.url,
-          linkIsFeed: !link || link === source.url,
-          author,
-          category: inferCategory(item.category, title, summary, source.category),
-          isBreaking: asArray(item.category).some(category =>
-            /^(eilmeldung|breaking news)$/i.test(getText(category).trim())
-          ),
-          publishedAt: safeIsoDate(item.pubDate || item['dc:date']),
-          readingTimeMin: estimateReadingTime(`${title} ${paragraphs.join(' ')}`),
-          ...media,
-          keywords: extractKeywords(title, summary),
-        };
-      })
-      .filter((a) => a.title.length > 0);
-  }
-
-  // Atom 1.0
-  const atomFeed = parsed.feed as Record<string, unknown> | undefined;
-  const atomChannelImage = pickChannelImageUrl(atomFeed, source.url);
-  const atomEntries = atomFeed
-    ? asArray(atomFeed.entry as Record<string, unknown> | Record<string, unknown>[])
-    : [];
-
-  return atomEntries
-    .slice(0, 25)
-    .map((entry) => {
-      const title = stripHtml(getText(entry.title)) || 'Ohne Titel';
-      const mediaGroup = records(entry['media:group'])[0];
-      const rawHtml = getText(entry.content) || getText(entry.summary) || getText(mediaGroup?.['media:description']);
-      const summary = stripHtml(getText(entry.summary) || rawHtml).slice(0, 280);
-
-      const links = asArray(entry.link as Record<string, unknown> | Record<string, unknown>[]);
-      const altLink = links.find((l) => !l['@_rel'] || l['@_rel'] === 'alternate');
-      const rawLink = String(altLink?.['@_href'] || getText(entry.id));
+    const channelImage =
+      pickChannelImageUrl(rssChannel ?? rdfChannel, source.url) ?? pickChannelImageUrl(rdfRoot, source.url);
+    const mapped = rssItems.map((item) => {
+      const title = stripHtml(getText(item.title)) || 'Ohne Titel';
+      const rawHtml =
+        getText(item['content:encoded']) ||
+        getText(item.description) ||
+        getText(item['itunes:summary']);
+      const summary = stripHtml(getText(item.description) || rawHtml).slice(0, 280);
+      const rawLink = getText(item.link) || getText(item.guid);
       const link = mediaUrl(rawLink, source.url)?.href || '';
-
       const paragraphs = extractParagraphs(rawHtml, summary);
-      const media = collectMedia(entry, link, source.url, rawHtml, getText(entry.summary), pickImageUrl(entry, rawHtml, atomChannelImage));
-      const authorObj = entry.author as Record<string, unknown> | undefined;
-      const author = authorObj ? cleanAuthor(getText(authorObj.name)) : undefined;
+      const imageUrl = pickImageUrl(item, rawHtml, channelImage);
+      const media = collectMedia(item, link, source.url, rawHtml, getText(item.description), imageUrl);
+      const author = cleanAuthor(getText(item['dc:creator'] || item.author));
 
       return {
-        id: makeStableId(source.id, getText(entry.id) || link, title),
+        id: makeStableId(source.id, getText(item.guid) || link, title),
         sourceId: source.id,
         sourceName: source.name,
         sourceShortCode: source.shortCode,
@@ -627,13 +646,59 @@ export function parseFeedPayload(rawText: string, source: NewsSource): NewsArtic
         paragraphs,
         link: link || source.url,
         linkIsFeed: !link || link === source.url,
-        author: author || undefined,
-        category: inferCategory(entry.category, title, summary, source.category),
-        publishedAt: safeIsoDate(entry.published || entry.updated),
+        author,
+        category: inferCategory(item.category, title, summary, source.category),
+        isBreaking: detectBreaking(item.category, title),
+        publishedAt: safeIsoDate(item.pubDate || item['dc:date'], fallbackNowIso),
         readingTimeMin: estimateReadingTime(`${title} ${paragraphs.join(' ')}`),
         ...media,
         keywords: extractKeywords(title, summary),
       };
-    })
-    .filter((a) => a.title.length > 0);
+    });
+    return sortAndLimitArticles(mapped);
+  }
+
+  // Atom 1.0
+  const atomFeed = parsed.feed as Record<string, unknown> | undefined;
+  const atomChannelImage = pickChannelImageUrl(atomFeed, source.url);
+  const atomEntries = atomFeed
+    ? asArray(atomFeed.entry as Record<string, unknown> | Record<string, unknown>[])
+    : [];
+
+  const mappedAtom = atomEntries.map((entry) => {
+    const title = stripHtml(getText(entry.title)) || 'Ohne Titel';
+    const mediaGroup = records(entry['media:group'])[0];
+    const rawHtml = getText(entry.content) || getText(entry.summary) || getText(mediaGroup?.['media:description']);
+    const summary = stripHtml(getText(entry.summary) || rawHtml).slice(0, 280);
+
+    const links = asArray(entry.link as Record<string, unknown> | Record<string, unknown>[]);
+    const altLink = links.find((l) => !l['@_rel'] || l['@_rel'] === 'alternate');
+    const rawLink = String(altLink?.['@_href'] || getText(entry.id));
+    const link = mediaUrl(rawLink, source.url)?.href || '';
+
+    const paragraphs = extractParagraphs(rawHtml, summary);
+    const media = collectMedia(entry, link, source.url, rawHtml, getText(entry.summary), pickImageUrl(entry, rawHtml, atomChannelImage));
+    const author = joinAuthors(asArray(entry.author as Record<string, unknown> | Record<string, unknown>[] | string | string[]));
+
+    return {
+      id: makeStableId(source.id, getText(entry.id) || link, title),
+      sourceId: source.id,
+      sourceName: source.name,
+      sourceShortCode: source.shortCode,
+      sourceColor: source.accentColor,
+      title,
+      summary: summary || title,
+      paragraphs,
+      link: link || source.url,
+      linkIsFeed: !link || link === source.url,
+      author,
+      category: inferCategory(entry.category, title, summary, source.category),
+      isBreaking: detectBreaking(entry.category, title),
+      publishedAt: safeIsoDate(entry.published || entry.updated, fallbackNowIso),
+      readingTimeMin: estimateReadingTime(`${title} ${paragraphs.join(' ')}`),
+      ...media,
+      keywords: extractKeywords(title, summary),
+    };
+  });
+  return sortAndLimitArticles(mappedAtom);
 }

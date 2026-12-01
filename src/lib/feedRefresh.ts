@@ -4,8 +4,8 @@ import type { StarterPack } from './catalog';
 export const FIRST_BATCH_SIZE = 4;
 export const FOLLOWUP_BATCH_SIZE = 8;
 
-const MAX_WIRE_PARAGRAPHS = 6;
-const MAX_WIRE_PARAGRAPH_CHARS = 500;
+const MAX_WIRE_PARAGRAPHS = 24;
+const MAX_WIRE_PARAGRAPH_CHARS = 1200;
 const MAX_WIRE_SUMMARY_CHARS = 520;
 const MEDIA_ONLY_PACK_PREFIXES = ['clips-', 'podcasts-', 'video-'];
 

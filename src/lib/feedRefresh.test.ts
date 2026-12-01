@@ -63,7 +63,7 @@ test('runWithConcurrency bounds in-flight workers and honors early stop', async 
 });
 
 test('slimFeedArticle caps oversized paragraphs and deduplicates identical single-paragraph summary', () => {
-  const longText = 'A'.repeat(900);
+  const longText = 'A'.repeat(1500);
   const bloated: NewsArticle = {
     id: '1',
     sourceId: 's',
@@ -72,7 +72,7 @@ test('slimFeedArticle caps oversized paragraphs and deduplicates identical singl
     sourceColor: '#111',
     title: 'Headline',
     summary: longText,
-    paragraphs: Array.from({ length: 12 }, () => longText),
+    paragraphs: Array.from({ length: 30 }, () => longText),
     link: 'https://example.org/1',
     category: 'Politik',
     publishedAt: '2026-11-26T10:00:00Z',
@@ -81,8 +81,8 @@ test('slimFeedArticle caps oversized paragraphs and deduplicates identical singl
   };
   const slim = slimFeedArticle(bloated);
   assert.equal(slim.summary.length, 520);
-  assert.equal(slim.paragraphs.length, 6);
-  assert.equal(slim.paragraphs[0].length, 500);
+  assert.equal(slim.paragraphs.length, 24);
+  assert.equal(slim.paragraphs[0].length, 1200);
 
   const dupSummary = slimFeedArticle({
     ...bloated,
