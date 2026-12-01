@@ -271,4 +271,15 @@ public class OpenNewsAndroidUnitTests {
         assertEquals("Europäischer Bericht", parsed.get(0).optString("title"));
         assertEquals("https://example.org/eu/1", parsed.get(0).optString("link"));
     }
+
+    @Test
+    public void widgetImageCacheStaysWithinBinderParcelBudget() {
+        int singleMax = WidgetImageCache.estimateRemoteViewsBitmapBytes(1024, 1024);
+        assertEquals(WidgetImageCache.MAX_DIM_PX * WidgetImageCache.MAX_DIM_PX * 2, singleMax);
+        assertEquals(0, WidgetImageCache.estimateRemoteViewsBitmapBytes(0, 100));
+
+        // Combined STANDARD + EXPANDED inline thumbnails must remain safely under 1 MB Binder limit
+        long combinedResponsiveBytes = (long) singleMax * WidgetImageCache.MAX_INLINE_THUMBNAILS_PER_LAYOUT * 2L;
+        assertTrue(combinedResponsiveBytes < 750_000L);
+    }
 }

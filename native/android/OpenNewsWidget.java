@@ -74,12 +74,7 @@ public class OpenNewsWidget extends AppWidgetProvider {
                 if (id != AppWidgetManager.INVALID_APPWIDGET_ID && !ownsWidget(manager, id)) return;
                 SharedPreferences store = store(context);
                 if (WidgetRefreshService.readFeeds(store).length() > 0) {
-                    final PendingResult pending = goAsync();
-                    WidgetRefreshService.refreshNowAsync(context.getApplicationContext(), () -> {
-                        try {
-                            pending.finish();
-                        } catch (Exception ignored) {}
-                    });
+                    WidgetRefreshService.triggerManualRefreshJob(context.getApplicationContext());
                 }
             }
         } catch (Throwable error) {

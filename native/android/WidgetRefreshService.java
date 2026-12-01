@@ -137,8 +137,34 @@ public class WidgetRefreshService extends JobService {
 
     static void cancel(Context context) {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
-        if (scheduler != null) scheduler.cancel(JOB_ID);
+        if (scheduler != null) {
+            scheduler.cancel(JOB_ID);
+            scheduler.cancel(MANUAL_JOB_ID);
+        }
         OpenNewsWidget.store(context).edit().remove(PREF_SCHEDULED_INTERVAL).apply();
+    }
+
+    private static final int MANUAL_JOB_ID = 4109;
+
+    static void triggerManualRefreshJob(Context context) {
+        Context appContext = context.getApplicationContext();
+        SharedPreferences store = OpenNewsWidget.store(appContext);
+        if (readFeeds(store).length() == 0) return;
+        store.edit().putBoolean(PREF_REFRESHING, true).apply();
+        notifyWidgetsUpdated(appContext);
+
+        JobScheduler scheduler = appContext.getSystemService(JobScheduler.class);
+        if (scheduler != null) {
+            JobInfo job = new JobInfo.Builder(MANUAL_JOB_ID, new ComponentName(appContext, WidgetRefreshService.class))
+                .setMinimumLatency(0L)
+                .setOverrideDeadline(0L)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .build();
+            if (scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS) {
+                return;
+            }
+        }
+        refreshNowAsync(appContext, null);
     }
 
     static void refreshNowAsync(Context context, Runnable onComplete) {

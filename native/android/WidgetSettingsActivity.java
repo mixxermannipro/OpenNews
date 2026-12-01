@@ -167,7 +167,11 @@ public class WidgetSettingsActivity extends Activity {
                 .putInt(WidgetRefreshService.PREF_REFRESH + id, selectedMinutes)
                 .apply();
             WidgetRefreshService.sync(this);
-            new OpenNewsWidget().updateWidgets(this, manager, new int[]{id}, filterChanged);
+            try {
+                new OpenNewsWidget().updateWidgets(this, manager, new int[]{id}, filterChanged);
+            } catch (Throwable error) {
+                NativeDiagnostics.record(this, "widget_settings_update", error);
+            }
             setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id));
             finish();
         });
