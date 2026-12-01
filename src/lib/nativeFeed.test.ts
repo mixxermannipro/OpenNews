@@ -92,4 +92,89 @@ test('extractNativeArticle enforces opt-out domains, X-Robots-Tag noarchive/noai
   );
   assert.deepEqual(paywall.paragraphs, []);
   assert.equal(paywall.blockedWall, true);
+
+  // Invalid URL & empty body guards
+  const invalid = await extractNativeArticle('http://localhost/private');
+  assert.equal(invalid.unavailable, true);
+  const empty = await extractNativeArticle('https://news.example.org/empty', 'Titel', undefined, async () => ({ status: 200, text: '', headers: {} }));
+  assert.equal(empty.unavailable, true);
+
+  // Happy path HTML extraction with jsdom DOMParser
+  const { JSDOM } = await import('jsdom');
+  const prevDOMParser = globalThis.DOMParser;
+  globalThis.DOMParser = new JSDOM('').window.DOMParser;
+  try {
+    const ok = await extractNativeArticle(
+      'https://news.example.org/story',
+      'Klima Gipfel',
+      undefined,
+      async () => ({
+        status: 200,
+        text: '<html><body><article><h1>Klima Gipfel</h1><p>Dies ist ein ausreichend langer erster Absatz über europäische Klimapolitik und erneuerbare Energien im Jahr 2026.</p><p>Ein zweiter ausführlicher Absatz liefert zusätzliche Hintergründe zu Stromnetzen, Investitionen und den Beschlüssen der Minister.</p></article></body></html>',
+        headers: {},
+      }),
+    );
+    assert.ok(ok.paragraphs.length >= 2);
+    assert.equal(ok.unavailable, undefined);
+  } finally {
+    globalThis.DOMParser = prevDOMParser;
+  }
+});
+
+test('discoverNativeFeeds detects direct RSS/Atom/JSON feeds, HTML alternates, and rejects invalid queries', async () => {
+  const { discoverNativeFeeds } = await import('./nativeFeed');
+  const { JSDOM } = await import('jsdom');
+
+  assert.deepEqual(await discoverNativeFeeds('not a url'), []);
+  assert.deepEqual(await discoverNativeFeeds('http://localhost/feed'), []);
+
+  const originalFetch = globalThis.fetch;
+  const prevDOMParser = globalThis.DOMParser;
+  globalThis.DOMParser = new JSDOM('').window.DOMParser;
+
+  let cachedHits = 0;
+  globalThis.fetch = (async (input, init) => {
+    const url = String(input);
+    if (url.includes('direct-atom')) {
+      return new Response('<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"></feed>', {
+        status: 200,
+        headers: { ETag: '"v1"', 'Content-Type': 'application/atom+xml' },
+      });
+    }
+    if (url.includes('cached-304')) {
+      cachedHits++;
+      if (cachedHits === 1) {
+        return new Response('<rss version="2.0"><channel></channel></rss>', {
+          status: 200,
+          headers: { ETag: '"etag-304"', 'Content-Type': 'application/rss+xml' },
+        });
+      }
+      const headers = new Headers(init?.headers);
+      assert.equal(headers.get('if-none-match'), '"etag-304"');
+      return new Response(null, { status: 304 });
+    }
+    return new Response(
+      '<html><head><link rel="alternate" type="application/rss+xml" title="Hauptfeed" href="/rss.xml"><link rel="alternate" type="application/feed+json" href="https://news.example.org/feed.json"></head></html>',
+      { status: 200, headers: { 'Content-Type': 'text/html' } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const atom = await discoverNativeFeeds('https://direct-atom.example.org/atom.xml');
+    assert.equal(atom[0]?.format, 'atom');
+
+    const first304 = await discoverNativeFeeds('https://cached-304.example.org/rss.xml');
+    const second304 = await discoverNativeFeeds('https://cached-304.example.org/rss.xml');
+    assert.equal(first304[0]?.format, 'rss');
+    assert.equal(second304[0]?.format, 'rss');
+    assert.equal(cachedHits, 2);
+
+    const htmlLinks = await discoverNativeFeeds('news.example.org');
+    assert.equal(htmlLinks.length, 2);
+    assert.equal(htmlLinks[0]?.name, 'Hauptfeed');
+    assert.equal(htmlLinks[1]?.format, 'json');
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.DOMParser = prevDOMParser;
+  }
 });

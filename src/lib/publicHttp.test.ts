@@ -49,3 +49,31 @@ test('decodes ISO-8859-1 payloads via Content-Type header or XML encoding withou
   ]);
   assert.equal(decodeBytesWithCharset(xmlLatin1, 'application/xml'), '<?xml version="1.0" encoding="ISO-8859-1"?><title>Straße</title>');
 });
+
+test('fetchPublic rejects unsafe URLs and enforces httpsOnly before network access', async () => {
+  const { fetchPublic } = await import('./publicHttp.ts');
+  await assert.rejects(() => fetchPublic('http://localhost:8080/secret'), /Invalid public URL/);
+  await assert.rejects(() => fetchPublic('http://127.0.0.1/admin'), /Invalid public URL/);
+  await assert.rejects(() => fetchPublic('http://example.com/feed.xml', { httpsOnly: true }), /HTTPS required/);
+});
+
+test('readPublicText streams chunks, enforces size limits, supports truncation, and handles empty bodies', async () => {
+  const { readPublicText } = await import('./publicHttp.ts');
+  const makeStreamResponse = (parts: string[], contentType = 'text/plain; charset=utf-8') => {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const p of parts) controller.enqueue(encoder.encode(p));
+        controller.close();
+      },
+    });
+    return new Response(stream, { headers: { 'content-type': contentType } }) as unknown as Awaited<ReturnType<typeof import('./publicHttp.ts').fetchPublic>>;
+  };
+
+  assert.equal(await readPublicText(makeStreamResponse(['Hello ', 'World']), 64), 'Hello World');
+  await assert.rejects(() => readPublicText(makeStreamResponse(['123456', '7890']), 8), /size limit/i);
+  assert.equal(await readPublicText(makeStreamResponse(['123456', '7890']), 8, { truncateOnLimit: true }), '12345678');
+
+  const emptyResp = new Response(null) as unknown as Awaited<ReturnType<typeof import('./publicHttp.ts').fetchPublic>>;
+  assert.equal(await readPublicText(emptyResp), '');
+});

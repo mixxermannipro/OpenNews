@@ -301,4 +301,54 @@ describe('storage, migrations, backups, and featureFlags', () => {
     const toggled = merged.map(s => (s.id === missingSource.id ? { ...s, subscribed: true } : s));
     assert.equal(toggled.find(s => s.id === missingSource.id)?.subscribed, true);
   });
+
+  it('covers storage edge branches (quota codes, null storage, malformed JSON, non-quota errors)', async () => {
+    const { isQuotaExceededError } = await import('./storage.ts');
+    assert.equal(isQuotaExceededError(null), false);
+    assert.equal(isQuotaExceededError('err'), false);
+    assert.equal(isQuotaExceededError({ name: 'NS_ERROR_DOM_QUOTA_REACHED' }), true);
+    assert.equal(isQuotaExceededError({ code: 22 }), true);
+    assert.equal(isQuotaExceededError({ code: 1014 }), true);
+    assert.equal(isQuotaExceededError({ name: 'SecurityError', code: 18 }), false);
+
+    assert.deepEqual(safeStorageGet('missing', { a: 1 }, null), { a: 1 });
+    assert.deepEqual(safeStorageSet('k', { a: 1 }, null), { ok: false, recovered: false, quotaExceeded: false });
+
+    const { storage, data } = createQuotaStorage(0);
+    data.set('bad_json', '{not-json');
+    assert.deepEqual(safeStorageGet('bad_json', { fallback: true }, storage), { fallback: true });
+
+    const throwingStorage: Storage = {
+      ...storage,
+      setItem() {
+        throw new Error('SecurityError');
+      },
+    };
+    assert.deepEqual(safeStorageSet('k', { a: 1 }, throwingStorage), { ok: false, recovered: false, quotaExceeded: false });
+  });
+
+  it('covers storageMigrations branches (null storage, already-migrated, persistOptIn, isNative, malformed JSON)', () => {
+    assert.equal(runStorageMigrations(null, null), STORAGE_SCHEMA_VERSION);
+
+    const { storage: localAlready } = createQuotaStorage(0);
+    localAlready.setItem(STORAGE_SCHEMA_KEY, String(STORAGE_SCHEMA_VERSION));
+    assert.equal(runStorageMigrations(localAlready, null), STORAGE_SCHEMA_VERSION);
+
+    // persistOptIn = true keeps secret in localStorage web secret key
+    const { storage: localPersist } = createQuotaStorage(0);
+    const { storage: sessionPersist } = createQuotaStorage(0);
+    localPersist.setItem('opennews_persist_web_keys', 'true');
+    localPersist.setItem('opennews_ai_config', JSON.stringify({ provider: 'openai', model: 'gpt-4.1-mini', apiKey: 'sk-persist' }));
+    localPersist.setItem('opennews_tts_config', '{broken-json');
+    runStorageMigrations(localPersist, sessionPersist, { isNative: false });
+    assert.equal(localPersist.getItem('opennews_web_secret_ai_api_key'), 'sk-persist');
+    assert.equal(sessionPersist.getItem('opennews_web_secret_ai_api_key'), 'sk-persist');
+
+    // isNative = true skips moving web secrets out of localStorage
+    const { storage: localNative } = createQuotaStorage(0);
+    localNative.setItem('opennews_ai_config', JSON.stringify({ provider: 'google', model: 'gemini-flash-latest', apiKey: 'AIza-native' }));
+    runStorageMigrations(localNative, null, { isNative: true });
+    assert.equal(localNative.getItem('opennews_web_secret_ai_api_key'), null);
+    assert.equal(JSON.parse(localNative.getItem('opennews_ai_config') || '{}').apiKey, 'AIza-native');
+  });
 });

@@ -80,3 +80,43 @@ test('buildAndroidAutoPayload populates queue with HTTPS audio episodes and dedu
   assert.equal(payload.queue[0]?.durationSec, 900);
   assert.equal(payload.queue[0]?.newsUpdate, true);
 });
+
+test('TypeScript radio & podcast catalogs stay in strict parity with native/android/AutoAudioCatalog.java', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { RADIO_STATIONS } = await import('./radioCatalog.ts');
+
+  const javaSource = readFileSync(new URL('../../native/android/AutoAudioCatalog.java', import.meta.url), 'utf8');
+
+  // 1. Parse all RadioSpec entries: new RadioSpec("id", "name", "subtitle", "streamUrl", ...)
+  const javaRadioRe = /new\s+RadioSpec\(\s*"([^"]+)"\s*,\s*"[^"]*"\s*,\s*"[^"]*"\s*,\s*"([^"]+)"/g;
+  const javaRadios = new Map<string, string>();
+  for (const match of javaSource.matchAll(javaRadioRe)) {
+    javaRadios.set(match[1], match[2]);
+  }
+
+  assert.equal(
+    javaRadios.size,
+    RADIO_STATIONS.length,
+    `AutoAudioCatalog.java has ${javaRadios.size} radio stations, but radioCatalog.ts has ${RADIO_STATIONS.length}`,
+  );
+  for (const station of RADIO_STATIONS) {
+    assert.equal(
+      javaRadios.get(station.id),
+      station.streamUrl,
+      `Radio stream mismatch for "${station.id}" between radioCatalog.ts and AutoAudioCatalog.java`,
+    );
+  }
+
+  // 2. Parse all FeedSpec entries: new FeedSpec("id", "name", "url", ...)
+  const javaFeedRe = /new\s+FeedSpec\(\s*"([^"]+)"\s*,\s*"[^"]*"\s*,\s*"([^"]+)"/g;
+  const catalogById = new Map(DEFAULT_SOURCES.map((s) => [s.id, s]));
+  let javaFeedCount = 0;
+  for (const match of javaSource.matchAll(javaFeedRe)) {
+    javaFeedCount++;
+    const [, id, url] = match;
+    const tsSource = catalogById.get(id);
+    assert.ok(tsSource, `AutoAudioCatalog.java feed "${id}" missing from catalog.ts`);
+    assert.equal(tsSource.url, url, `Feed URL mismatch for "${id}" between catalog.ts and AutoAudioCatalog.java`);
+  }
+  assert.ok(javaFeedCount >= 20, `Expected at least 20 builtin Android Auto feeds, got ${javaFeedCount}`);
+});

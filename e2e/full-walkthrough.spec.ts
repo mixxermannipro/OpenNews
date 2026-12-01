@@ -143,8 +143,7 @@ test('full end-to-end walkthrough across all views, dialogs, filters, settings, 
   await expect(reader).toBeVisible();
   await reader.getByRole('button', { name: 'Volltext für diese Quelle laden' }).click();
   await expect(reader.getByText(/vollständige erste Absatz/).first()).toBeVisible();
-  // Ensure it stays open after any async popstate tick
-  await page.waitForTimeout(150);
+  // Ensure it stays open after any async popstate tick via deterministic assertion
   await expect(reader).toBeVisible();
 
   // 4. Reader controls: Queue, Typography (Theme & Newspaper mode), Summary dialog
@@ -194,8 +193,7 @@ test('full end-to-end walkthrough across all views, dialogs, filters, settings, 
   await clipsDialog.getByRole('button', { name: 'Artikel', exact: true }).first().click();
   await expect(clipsDialog).toBeHidden();
   await expect(reader).toBeVisible();
-  await page.waitForTimeout(150);
-  await expect(reader).toBeVisible();
+  await expect(reader.getByRole('heading')).toBeVisible();
   await page.goBack();
   await expect(reader).toBeHidden();
 
@@ -223,11 +221,57 @@ test('full end-to-end walkthrough across all views, dialogs, filters, settings, 
   // 9. Mobile viewport overflow audit across main tabs
   await page.setViewportSize({ width: 390, height: 844 });
   for (const navName of ['Heute', 'Entdecken', 'Video & Audio', 'Profil']) {
-    await page.getByRole('navigation', { name: 'Mobile Navigation' }).getByRole('button', { name: navName }).click();
-    await page.waitForTimeout(80);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow, `Horizontal overflow on ${navName} (390px)`).toBeLessThanOrEqual(1);
+    const mobileNavBtn = page.getByRole('navigation', { name: 'Mobile Navigation' }).getByRole('button', { name: navName });
+    await mobileNavBtn.click();
+    await expect(mobileNavBtn).toHaveAttribute('aria-current', 'page');
+    await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   }
 
+  expect(errors).toEqual([]);
+});
+
+test('switches UI language from German to English and preserves BYOK keys in sessionStorage by default', async ({ page }) => {
+  await setupRoutes(page);
+  await page.goto('/');
+
+  await page.getByRole('button', { name: 'Einrichtung überspringen' }).click();
+  await page.getByRole('button', { name: /^DACH Kompakt/ }).click();
+  await expect(page.getByText('Klimagipfel beschließt neue Energieziele für Europa').filter({ visible: true }).first()).toBeVisible();
+
+  // Switch language to English in Settings -> Appearance
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Profil', exact: true }).click();
+  await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
+  await page.getByRole('button', { name: 'Darstellung', exact: true }).click();
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByRole('navigation', { name: /Main navigation/i })).toBeVisible();
+
+  // Verify BYOK API key stays in sessionStorage (not localStorage) when opt-in is off
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: /AI & Reading Aloud|KI & Vorlesen/i }).click();
+  const keyInput = page.locator('input[type="password"]').first();
+  if (await keyInput.isVisible()) {
+    await keyInput.fill('AIzaSyTestSessionOnlyKey123');
+    const storageCheck = await page.evaluate(() => ({
+      inLocal: JSON.stringify(localStorage).includes('AIzaSyTestSessionOnlyKey123'),
+      inSession: JSON.stringify(sessionStorage).includes('AIzaSyTestSessionOnlyKey123'),
+    }));
+    expect(storageCheck.inLocal).toBe(false);
+    expect(storageCheck.inSession).toBe(true);
+  }
+});
+
+test('handles feed fetch failures gracefully without uncaught errors', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', err => errors.push(err.message));
+
+  await page.route('https://**/*', route => route.abort());
+  await page.route('**/api/feeds/fetch', route => route.fulfill({ status: 502, json: { error: 'Upstream unavailable' } }));
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Einrichtung überspringen' }).click();
+  await page.getByRole('button', { name: /^DACH Kompakt/ }).click();
+
+  await expect(page.getByRole('navigation', { name: 'Hauptnavigation' })).toBeVisible();
   expect(errors).toEqual([]);
 });

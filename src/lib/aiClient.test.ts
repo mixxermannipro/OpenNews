@@ -131,3 +131,129 @@ test('handleAiProxy forwards JSON mode, omits temperature for o4-mini, and reads
   assert.equal(anthropicRes.status, 200);
   assert.deepEqual(anthropicRes.body, { text: '{"ok":true}' });
 });
+
+test('hasCloudAI, analyzeArticleWithBYOK, testAIConnection, and grounded AI helpers work with mocked fetch', async () => {
+  const {
+    analyzeArticleWithBYOK,
+    askArticleQuestion,
+    comparePerspectives,
+    createArticleContext,
+    createAudioBriefing,
+    createWeeklyReview,
+    hasCloudAI,
+    summarizeMediaTranscript,
+    testAIConnection,
+  } = await import('./aiClient');
+
+  assert.equal(hasCloudAI({ ...DEFAULT_AI_CONFIG, provider: 'device', apiKey: 'x' }), false);
+  assert.equal(hasCloudAI({ ...DEFAULT_AI_CONFIG, provider: 'google', apiKey: '' }), false);
+  assert.equal(hasCloudAI({ ...DEFAULT_AI_CONFIG, provider: 'google', apiKey: 'AIza-test' }), true);
+  assert.equal(hasCloudAI({ ...DEFAULT_AI_CONFIG, provider: 'custom', apiKey: '' }), true);
+
+  const sampleArticle = {
+    id: 'art-1',
+    sourceId: 'tagesschau',
+    sourceName: 'Tagesschau',
+    sourceShortCode: 'TS',
+    sourceColor: '#0f4c81',
+    title: 'Europäische Energiepolitik',
+    summary: 'Die EU beschließt neue Stromnetze bis 2035.',
+    paragraphs: ['Die EU beschließt neue Stromnetze bis 2035. Ministerin Meyer bestätigte den Plan in Brüssel.'],
+    link: 'https://example.org/energy',
+    category: 'Politik' as const,
+    publishedAt: new Date().toISOString(),
+    readingTimeMin: 2,
+    keywords: ['eu', 'energie'],
+  };
+  const secondArticle = { ...sampleArticle, id: 'art-2', sourceName: 'Handelsblatt', title: 'Wirtschaft begrüßt Netzausbau' };
+
+  const originalFetch = globalThis.fetch;
+  let nextHandler: (url: string, init?: RequestInit) => Promise<Response> | Response = async () =>
+    new Response(JSON.stringify({ text: '{"bullets":["Punkt 1"]}' }), { status: 200 });
+
+  globalThis.fetch = (async (input, init) => nextHandler(String(input), init)) as typeof fetch;
+
+  try {
+    const googleCfg = { ...DEFAULT_AI_CONFIG, provider: 'google' as const, apiKey: 'AIza-123', model: 'models/gemini-flash-latest' };
+
+    // 1. Proxy success for summary
+    const summary = await analyzeArticleWithBYOK(sampleArticle, googleCfg, 'de');
+    assert.deepEqual(summary.bullets, ['Punkt 1']);
+    assert.equal(summary.mode, 'ai');
+
+    // 2. Proxy 404 -> direct Google fallback
+    nextHandler = async (url) => {
+      if (url === '/api/ai/proxy') return new Response('', { status: 404 });
+      assert.match(url, /generativelanguage\.googleapis\.com/);
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"bullets":["Direkt Google"]}' }] } }] }), { status: 200 });
+    };
+    const directGoogle = await analyzeArticleWithBYOK(sampleArticle, { ...googleCfg, summaryStyle: 'plain' }, 'de');
+    assert.deepEqual(directGoogle.bullets, ['Direkt Google']);
+
+    // 3. Proxy 404 -> direct Anthropic fallback
+    nextHandler = async (url) => {
+      if (url === '/api/ai/proxy') return new Response('', { status: 404 });
+      assert.equal(url, 'https://api.anthropic.com/v1/messages');
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: '{"bullets":["Direkt Anthropic"]}' }] }), { status: 200 });
+    };
+    const anthropicSummary = await analyzeArticleWithBYOK(
+      sampleArticle,
+      { ...DEFAULT_AI_CONFIG, provider: 'anthropic', apiKey: 'sk-ant-1', model: 'claude-sonnet-4-5' },
+      'de',
+    );
+    assert.deepEqual(anthropicSummary.bullets, ['Direkt Anthropic']);
+
+    // 4. Keyless custom endpoint -> direct OpenAI-compatible call
+    nextHandler = async (url, init) => {
+      assert.equal(url, 'https://llm.example.org/v1/chat/completions');
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      assert.equal(body.temperature, 0.3);
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }), { status: 200 });
+    };
+    const connOk = await testAIConnection({
+      ...DEFAULT_AI_CONFIG,
+      provider: 'custom',
+      apiKey: '',
+      model: 'qwen2.5:7b',
+      customEndpoint: 'https://llm.example.org/v1/chat/completions',
+    });
+    assert.equal(connOk.ok, true);
+
+    // 5. testAIConnection missing key & error path
+    const missingKey = await testAIConnection({ ...DEFAULT_AI_CONFIG, provider: 'openai', apiKey: '' });
+    assert.equal(missingKey.ok, false);
+    nextHandler = async () => new Response(JSON.stringify({ error: 'Invalid key' }), { status: 401 });
+    const connFail = await testAIConnection({ ...DEFAULT_AI_CONFIG, provider: 'openai', apiKey: 'sk-bad', model: 'gpt-4.1-mini' });
+    assert.equal(connFail.ok, false);
+
+    // 6. Audio briefing, Q&A, perspectives, context, weekly review, transcript summary
+    nextHandler = async () =>
+      new Response(JSON.stringify({ text: '{"text":"Laut Tagesschau beschließt die EU neue Stromnetze."}' }), { status: 200 });
+    const briefing = await createAudioBriefing(googleCfg, [sampleArticle], 'de');
+    assert.match(briefing, /Tagesschau/);
+
+    await assert.rejects(() => askArticleQuestion(sampleArticle, googleCfg, '   '));
+    nextHandler = async () =>
+      new Response(JSON.stringify({ text: '{"answer":"Bis 2035.","quote":"neue Stromnetze bis 2035"}' }), { status: 200 });
+    const qa = await askArticleQuestion(sampleArticle, googleCfg, 'Bis wann?');
+    assert.equal(qa.answer, 'Bis 2035.');
+
+    nextHandler = async () =>
+      new Response(JSON.stringify({ text: '{"sections":[{"text":"Fokus Energie","sources":[1]},{"text":"Wirtschaft","sources":[2]}]}' }), { status: 200 });
+    const compared = await comparePerspectives([sampleArticle, secondArticle], googleCfg, 'en');
+    assert.equal(compared.length, 2);
+
+    const weekly = await createWeeklyReview([sampleArticle, secondArticle], googleCfg, 'KW 48', 'de');
+    assert.equal(weekly.length, 2);
+
+    nextHandler = async () =>
+      new Response(JSON.stringify({ text: '{"bullets":["Hintergrund 1","Hintergrund 2"]}' }), { status: 200 });
+    const ctx = await createArticleContext(sampleArticle, googleCfg, 'de');
+    assert.deepEqual(ctx, ['Hintergrund 1', 'Hintergrund 2']);
+
+    const transcriptSummary = await summarizeMediaTranscript(sampleArticle, 'Gesprochener Text zum Energieplan.', googleCfg, 'de');
+    assert.deepEqual(transcriptSummary, ['Hintergrund 1', 'Hintergrund 2']);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
