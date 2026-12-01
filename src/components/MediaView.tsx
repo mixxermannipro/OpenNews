@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { collectDistinctMedia, type PlayableMedia } from '../lib/articleMedia';
+import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
 import { STARTER_PACKS } from '../lib/catalog';
 import {
   buildClipsPlaylist,
@@ -268,6 +269,9 @@ export function MediaView({
   };
 
   const openClipTheater = (url?: string) => {
+    claimAudioChannel('video-clips', () => {
+      setPlayingUrl(undefined);
+    });
     setPlayingUrl(undefined);
     setStartClipUrl(url);
     setFilter('clips');
@@ -317,7 +321,10 @@ export function MediaView({
             </span>
             <button
               type="button"
-              onClick={() => setPlayingUrl(undefined)}
+              onClick={() => {
+                releaseAudioChannel('video-clips');
+                setPlayingUrl(undefined);
+              }}
               aria-label={copy.closePlayer}
               className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
             >
@@ -341,7 +348,12 @@ export function MediaView({
             <button
               type="button"
               aria-label={article.title}
-              onClick={() => setPlayingUrl(media.url)}
+              onClick={() => {
+                claimAudioChannel('video-clips', () => {
+                  setPlayingUrl(undefined);
+                });
+                setPlayingUrl(media.url);
+              }}
               className="relative block h-full w-full text-white"
             >
               {artwork ? (
