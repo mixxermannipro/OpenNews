@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import type { NewsArticle } from '../types/news';
-import { readOfflineArticle, storeOfflineArticle } from './offlineArticle';
+import { extractNativeArticle } from './nativeFeed';
+import { isOfflineStorageSupported, readOfflineArticle, storeOfflineArticle } from './offlineArticle';
 import { selectArticlesToPreload, shouldPreloadOffline, type ConnectionLike } from './readerExtras';
 
 const preloadedSessionLinks = new Set<string>();
@@ -8,7 +9,7 @@ const SESSION_PRELOAD_BUDGET = 3;
 let sessionPreloadAttempts = 0;
 
 /**
- * Gently preloads a small budget of saved/queued or top Today text articles into CacheStorage
+ * Gently preloads a small budget of saved/queued or top Today text articles into IndexedDB
  * in the background when online and not on Save-Data / slow cellular connections.
  */
 export async function runIntelligentOfflinePreload(
@@ -16,7 +17,7 @@ export async function runIntelligentOfflinePreload(
   savedArticles: NewsArticle[],
   options: { maxCount?: number; signal?: AbortSignal } = {},
 ): Promise<number> {
-  if (Capacitor.isNativePlatform() || typeof window === 'undefined' || !('caches' in window)) return 0;
+  if (typeof window === 'undefined' || !isOfflineStorageSupported()) return 0;
 
   const remainingBudget = Math.max(0, SESSION_PRELOAD_BUDGET - sessionPreloadAttempts);
   if (remainingBudget === 0) return 0;
@@ -45,17 +46,22 @@ export async function runIntelligentOfflinePreload(
       if (existing) continue;
 
       sessionPreloadAttempts++;
-      const response = await fetch(`/api/article/extract?url=${encodeURIComponent(article.link)}&preload=1`, {
-        signal: options.signal,
-      });
-      if (!response.ok) continue;
-
-      const data = (await response.json()) as {
+      let data: {
         paragraphs?: string[];
         headingIndexes?: number[];
         ogImage?: string;
         unavailable?: boolean;
       };
+      if (Capacitor.isNativePlatform()) {
+        data = await extractNativeArticle(article.link, article.title);
+      } else {
+        const response = await fetch(
+          `/api/article/extract?url=${encodeURIComponent(article.link)}&title=${encodeURIComponent(article.title.slice(0, 200))}&preload=1`,
+          { signal: options.signal },
+        );
+        if (!response.ok) continue;
+        data = (await response.json()) as typeof data;
+      }
       if (data.unavailable && !article.paragraphs.length && !article.summary) continue;
       const paragraphs = data.paragraphs?.length ? data.paragraphs : article.paragraphs.length ? article.paragraphs : [article.summary];
       if (!paragraphs.filter(Boolean).length) continue;
@@ -65,6 +71,7 @@ export async function runIntelligentOfflinePreload(
         paragraphs,
         data.headingIndexes ?? [],
         article.imageUrl || data.ogImage,
+        { manual: false },
       );
       storedCount++;
     } catch {

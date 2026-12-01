@@ -1,48 +1,267 @@
-type OfflineArticle = { paragraphs: string[]; headingIndexes: number[]; image?: Blob };
-const CACHE = 'opennews-offline-reader-v1';
-const MAX_ARTICLES = 30;
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 
-function cacheKey(link: string) {
-  const url = new URL('/opennews-offline-reader', location.origin);
+export interface OfflineArticle {
+  paragraphs: string[];
+  headingIndexes: number[];
+  image?: Blob;
+  manual?: boolean;
+  savedAt?: number;
+}
+
+export interface OfflineArticleRecord {
+  link: string;
+  paragraphs: string[];
+  headingIndexes: number[];
+  manual: boolean;
+  savedAt: number;
+  image?: Blob;
+}
+
+export interface OfflineStoreAdapter {
+  get(link: string): Promise<OfflineArticleRecord | undefined>;
+  put(record: OfflineArticleRecord): Promise<void>;
+  delete(link: string): Promise<void>;
+  getAll(): Promise<OfflineArticleRecord[]>;
+}
+
+const DB_NAME = 'opennews-offline-reader';
+const DB_VERSION = 1;
+const STORE_NAME = 'articles';
+const LEGACY_CACHE = 'opennews-offline-reader-v1';
+const IMAGE_CACHE = 'opennews-offline-images-v1';
+
+export const MAX_MANUAL_OFFLINE_ARTICLES = 60;
+export const MAX_PRELOAD_OFFLINE_ARTICLES = 25;
+export const MAX_OFFLINE_IMAGE_BYTES = 2 * 1024 * 1024;
+
+const IMAGE_MIME_RE = /^image\/(jpeg|jpg|png|webp|gif|avif)(;|$)/i;
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+function openOfflineDb(): Promise<IDBDatabase> {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME, { keyPath: 'link' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error ?? new Error('Failed to open offline IndexedDB'));
+    };
+  });
+  return dbPromise;
+}
+
+function idbRequest<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
+  });
+}
+
+const indexedDbAdapter: OfflineStoreAdapter = {
+  async get(link) {
+    const db = await openOfflineDb();
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    return idbRequest<OfflineArticleRecord | undefined>(tx.objectStore(STORE_NAME).get(link));
+  },
+  async put(record) {
+    const db = await openOfflineDb();
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    await idbRequest(tx.objectStore(STORE_NAME).put(record));
+  },
+  async delete(link) {
+    const db = await openOfflineDb();
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    await idbRequest(tx.objectStore(STORE_NAME).delete(link));
+  },
+  async getAll() {
+    const db = await openOfflineDb();
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    return idbRequest<OfflineArticleRecord[]>(tx.objectStore(STORE_NAME).getAll());
+  },
+};
+
+let activeAdapter: OfflineStoreAdapter = indexedDbAdapter;
+
+export function setOfflineStoreAdapterForTests(adapter: OfflineStoreAdapter | null): void {
+  activeAdapter = adapter ?? indexedDbAdapter;
+}
+
+export function isOfflineStorageSupported(): boolean {
+  return typeof indexedDB !== 'undefined' || activeAdapter !== indexedDbAdapter;
+}
+
+function legacyCacheKey(link: string): string {
+  const origin = typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+    ? location.origin
+    : 'https://opennews.local';
+  const url = new URL('/opennews-offline-reader', origin);
   url.searchParams.set('article', link);
   return url.href;
 }
 
-export async function readOfflineArticle(link: string): Promise<OfflineArticle | undefined> {
-  const cache = await caches.open(CACHE);
-  const response = await cache.match(cacheKey(link));
-  if (!response) return undefined;
-  const data = await response.formData();
-  const image = data.get('image');
-  const text = JSON.parse(String(data.get('text'))) as Pick<OfflineArticle, 'paragraphs' | 'headingIndexes'>;
-  return { ...text, image: image instanceof Blob ? image : undefined };
+function base64ToBlob(base64: string, mimeType: string): Blob {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: mimeType });
 }
 
-export async function storeOfflineArticle(link: string, paragraphs: string[], headingIndexes: number[], imageUrl?: string) {
-  const data = new FormData();
-  data.set('text', JSON.stringify({ paragraphs, headingIndexes }));
-  if (imageUrl) {
+async function fetchOfflineImageBlob(imageUrl: string): Promise<Blob | undefined> {
+  try {
+    const baseOrigin = typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+      ? location.origin
+      : 'https://opennews.local';
+    const resolved = new URL(imageUrl, baseOrigin);
+    if (resolved.protocol !== 'https:' && resolved.protocol !== 'http:') return undefined;
+
+    if (Capacitor.isNativePlatform()) {
+      const resp = await CapacitorHttp.get({
+        url: resolved.href,
+        connectTimeout: 4000,
+        readTimeout: 5000,
+        responseType: 'blob',
+      });
+      if (resp.status < 200 || resp.status >= 300 || typeof resp.data !== 'string') return undefined;
+      const contentType = Object.entries(resp.headers ?? {}).find(([k]) => k.toLowerCase() === 'content-type')?.[1] ?? '';
+      const mime = String(contentType).split(';')[0].trim().toLowerCase() || 'image/jpeg';
+      if (!IMAGE_MIME_RE.test(mime)) return undefined;
+      const blob = base64ToBlob(resp.data, mime);
+      return blob.size > 0 && blob.size <= MAX_OFFLINE_IMAGE_BYTES ? blob : undefined;
+    }
+
+    // Web: try direct CORS fetch first so we can persist the Blob in IndexedDB
     try {
-      const resolvedImageUrl = new URL(imageUrl, location.origin);
-      if (resolvedImageUrl.origin === location.origin) {
-        const response = await fetch(resolvedImageUrl.href, { signal: AbortSignal.timeout(4000), credentials: 'omit' });
-        if (response.ok && /^image\/(jpeg|png|webp|gif|avif)(;|$)/i.test(response.headers.get('content-type') ?? '')) {
-          const image = await response.blob();
-          if (image.size <= 2 * 1024 * 1024) data.set('image', image);
-        }
+      const response = await fetch(resolved.href, {
+        signal: AbortSignal.timeout(4000),
+        credentials: 'omit',
+      });
+      if (response.ok && IMAGE_MIME_RE.test(response.headers.get('content-type') ?? '')) {
+        const blob = await response.blob();
+        if (blob.size > 0 && blob.size <= MAX_OFFLINE_IMAGE_BYTES) return blob;
       }
     } catch {
-      // Non-fatal: the article text stays readable offline even without an image.
+      // Fall through to best-effort opaque CacheStorage caching for third-party CDNs without CORS headers
     }
+
+    if (typeof caches !== 'undefined') {
+      try {
+        const opaqueResp = await fetch(resolved.href, {
+          mode: 'no-cors',
+          credentials: 'omit',
+          signal: AbortSignal.timeout(4000),
+        });
+        if (opaqueResp.type === 'opaque' || opaqueResp.ok) {
+          const cache = await caches.open(IMAGE_CACHE);
+          await cache.put(resolved.href, opaqueResp);
+        }
+      } catch {
+        // Non-fatal: article text remains readable offline
+      }
+    }
+  } catch {
+    // Non-fatal: invalid URL or network failure
   }
-  const cache = await caches.open(CACHE);
-  await cache.put(cacheKey(link), new Response(data));
-  const keys = await cache.keys();
-  await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_ARTICLES)).map(key => cache.delete(key)));
-  return data.has('image');
+  return undefined;
 }
 
-export async function removeOfflineArticle(link: string) {
-  const cache = await caches.open(CACHE);
-  await cache.delete(cacheKey(link));
+async function pruneOfflineBudget(adapter: OfflineStoreAdapter): Promise<void> {
+  const all = await adapter.getAll();
+  const manual = all.filter(item => item.manual).sort((a, b) => a.savedAt - b.savedAt);
+  const preloaded = all.filter(item => !item.manual).sort((a, b) => a.savedAt - b.savedAt);
+
+  const toDelete: string[] = [];
+  if (manual.length > MAX_MANUAL_OFFLINE_ARTICLES) {
+    for (const item of manual.slice(0, manual.length - MAX_MANUAL_OFFLINE_ARTICLES)) {
+      toDelete.push(item.link);
+    }
+  }
+  if (preloaded.length > MAX_PRELOAD_OFFLINE_ARTICLES) {
+    for (const item of preloaded.slice(0, preloaded.length - MAX_PRELOAD_OFFLINE_ARTICLES)) {
+      toDelete.push(item.link);
+    }
+  }
+  await Promise.all(toDelete.map(link => adapter.delete(link)));
+}
+
+export async function readOfflineArticle(link: string): Promise<OfflineArticle | undefined> {
+  if (isOfflineStorageSupported()) {
+    try {
+      const record = await activeAdapter.get(link);
+      if (record) {
+        return {
+          paragraphs: record.paragraphs,
+          headingIndexes: record.headingIndexes,
+          image: record.image,
+          manual: record.manual,
+          savedAt: record.savedAt,
+        };
+      }
+    } catch {
+      // Fall through to legacy CacheStorage if IndexedDB is temporarily unavailable
+    }
+  }
+
+  // Backwards compatibility for articles saved before IndexedDB migration
+  if (typeof caches !== 'undefined') {
+    try {
+      const cache = await caches.open(LEGACY_CACHE);
+      const response = await cache.match(legacyCacheKey(link));
+      if (!response) return undefined;
+      const data = await response.formData();
+      const image = data.get('image');
+      const text = JSON.parse(String(data.get('text'))) as Pick<OfflineArticle, 'paragraphs' | 'headingIndexes'>;
+      return { ...text, image: image instanceof Blob ? image : undefined, manual: true };
+    } catch {
+      return undefined;
+    }
+  }
+
+  return undefined;
+}
+
+export async function storeOfflineArticle(
+  link: string,
+  paragraphs: string[],
+  headingIndexes: number[],
+  imageUrl?: string,
+  options: { manual?: boolean; now?: number } = {},
+): Promise<boolean> {
+  if (!isOfflineStorageSupported()) {
+    throw new Error('Offline storage unavailable');
+  }
+  const existing = await activeAdapter.get(link).catch(() => undefined);
+  const manual = options.manual ?? existing?.manual ?? true;
+  const image = imageUrl ? await fetchOfflineImageBlob(imageUrl) : existing?.image;
+  const record: OfflineArticleRecord = {
+    link,
+    paragraphs,
+    headingIndexes,
+    manual: existing?.manual ? true : manual,
+    savedAt: options.now ?? Date.now(),
+    ...(image ? { image } : {}),
+  };
+  await activeAdapter.put(record);
+  await pruneOfflineBudget(activeAdapter);
+  return Boolean(image);
+}
+
+export async function removeOfflineArticle(link: string): Promise<void> {
+  if (isOfflineStorageSupported()) {
+    await activeAdapter.delete(link).catch(() => {});
+  }
+  if (typeof caches !== 'undefined') {
+    try {
+      const cache = await caches.open(LEGACY_CACHE);
+      await cache.delete(legacyCacheKey(link));
+    } catch {
+      // Ignore legacy cache cleanup errors
+    }
+  }
 }

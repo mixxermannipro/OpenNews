@@ -724,7 +724,7 @@ export default function App() {
       if (idleId !== undefined && typeof cic === 'function') cic(idleId);
       controller.abort();
     };
-  }, [onboarded, cachedStorageReady, isLoadingFeeds, homeSections.Heute, readingQueueIds, savedArticles]);
+  }, [onboarded, cachedStorageReady, isLoadingFeeds, homeSections.Heute, readingQueueIds, savedArticles, preferences.fullTextSourceIds]);
 
   useEffect(() => {
     const platform = Capacitor.getPlatform();
