@@ -368,3 +368,50 @@ const PUSH_SOURCE_IDS = new Set([
 ]);
 
 export const pushSources = DEFAULT_SOURCES.filter(source => PUSH_SOURCE_IDS.has(source.id));
+
+function normalizeFeedUrl(rawUrl: string): string {
+  try {
+    return new URL(rawUrl.trim()).href;
+  } catch {
+    return rawUrl.trim();
+  }
+}
+
+/**
+ * Merges imported OPML or backup sources into existing sources without creating
+ * duplicates for known legacy catalog URLs, preserving custom source metadata.
+ */
+export function mergeImportedSources(previous: NewsSource[], imported: NewsSource[]): NewsSource[] {
+  const incoming = new Map<string, NewsSource>();
+  for (const source of imported) {
+    incoming.set(normalizeFeedUrl(source.url), source);
+  }
+
+  const merged = previous.map((source) => {
+    const currentKey = normalizeFeedUrl(source.url);
+    const legacyUrl = legacyCatalogUrls[source.id];
+    const legacyKey = legacyUrl ? normalizeFeedUrl(legacyUrl) : undefined;
+
+    const matched = incoming.get(currentKey) ?? (legacyKey ? incoming.get(legacyKey) : undefined);
+    if (matched) {
+      incoming.delete(currentKey);
+      if (legacyKey) incoming.delete(legacyKey);
+      if (source.isCustom) {
+        return {
+          ...source,
+          subscribed: true,
+          category: matched.category || source.category,
+          language: matched.language || source.language,
+          region: matched.region ?? source.region,
+          description: matched.description && matched.description !== 'Importierte Quelle' ? matched.description : source.description,
+          shortCode: matched.shortCode || source.shortCode,
+          accentColor: matched.accentColor || source.accentColor,
+        };
+      }
+      return { ...source, subscribed: true };
+    }
+    return source;
+  });
+
+  return [...merged, ...incoming.values()];
+}

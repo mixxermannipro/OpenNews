@@ -26,6 +26,7 @@ import {
   toggleArticleLike,
 } from './lib/personalization';
 import { articleIdentity, buildHomeSections, distinctArticles, hydrateArticles, mergeFeedArticles, pruneFeedArticles } from './lib/newsFeed';
+import { DEFAULT_SOURCES, mergeImportedSources } from './lib/catalog';
 import { planFeedBatches, runWithConcurrency } from './lib/feedRefresh';
 import { trackNavigationScroll } from './lib/scrollNavigation';
 import { useArticleStorage } from './hooks/useArticleStorage';
@@ -227,7 +228,9 @@ export default function App() {
     readingQueueIds,
     setReadingQueueIds,
     readingProgress,
+    setReadingProgress,
     audioPositions,
+    setAudioPositions,
     saveReadingProgress,
     saveAudioPosition,
   } = useReaderSettings();
@@ -1042,7 +1045,16 @@ export default function App() {
   const [backupStatus, setBackupStatus] = useState('');
   const exportBackup = async () => {
     const { createDeviceBackup } = await import('./lib/deviceBackup');
-    const backup = createDeviceBackup(sources, normalizedProfile, savedArticles);
+    const backup = createDeviceBackup(sources, normalizedProfile, savedArticles, {
+      highlights,
+      readingQueueIds,
+      mutedKeywords,
+      trackedKeywords,
+      preferences,
+      radioFavorites,
+      readingProgress,
+      audioPositions,
+    });
     const url = URL.createObjectURL(new Blob([backup], { type: 'application/json' }));
     const download = document.createElement('a');
     download.href = url;
@@ -1055,18 +1067,66 @@ export default function App() {
       if (file.size > 5_000_000) throw new Error('Datei zu groß');
       const { parseDeviceBackup } = await import('./lib/deviceBackup');
       const backup = parseDeviceBackup(await file.text());
-      setSources(previous => {
-        const incoming = new Map(backup.sources.map(source => [source.url, source]));
-        const merged = previous.map(source => incoming.delete(source.url) ? { ...source, subscribed: true } : source);
-        return [...merged, ...incoming.values()];
-      });
+      setSources(previous => mergeImportedSources(previous, backup.sources));
       setProfile(previous => {
-        const bookmarks = [...new Set([...previous.bookmarkedIds, ...backup.reactions.bookmarkedIds])];
-        const disliked = [...new Set([...previous.dislikedIds, ...backup.reactions.dislikedIds])];
-        const liked = [...new Set([...previous.likedIds, ...backup.reactions.likedIds])].filter(id => !disliked.includes(id));
-        return { ...previous, bookmarkedIds: bookmarks, dislikedIds: disliked, likedIds: liked };
+        const mergeWeights = (cur: Record<string, number>, inc: Record<string, number>) => {
+          const out = { ...cur };
+          for (const [k, v] of Object.entries(inc)) out[k] = out[k] !== undefined ? Math.max(out[k], v) : v;
+          return out;
+        };
+        const bookmarks = [...new Set([...previous.bookmarkedIds, ...backup.profile.bookmarkedIds])];
+        const disliked = [...new Set([...previous.dislikedIds, ...backup.profile.dislikedIds])];
+        const liked = [...new Set([...previous.likedIds, ...backup.profile.likedIds])].filter(id => !disliked.includes(id));
+        const readIds = [...new Set([...previous.readIds, ...backup.profile.readIds])].slice(0, 600);
+        return {
+          ...previous,
+          bookmarkedIds: bookmarks,
+          dislikedIds: disliked,
+          likedIds: liked,
+          readIds,
+          topicWeights: mergeWeights(previous.topicWeights, backup.profile.topicWeights),
+          sourceWeights: mergeWeights(previous.sourceWeights, backup.profile.sourceWeights),
+          keywordWeights: mergeWeights(previous.keywordWeights, backup.profile.keywordWeights),
+          readingSecondsByTopic: mergeWeights(previous.readingSecondsByTopic, backup.profile.readingSecondsByTopic),
+          readingSecondsBySource: mergeWeights(previous.readingSecondsBySource, backup.profile.readingSecondsBySource),
+          totalReadingSeconds: Math.max(previous.totalReadingSeconds, backup.profile.totalReadingSeconds),
+        };
       });
-      setSavedArticles(previous => ({ ...Object.fromEntries(backup.bookmarks.map(article => [article.id, article])), ...previous }));
+      setSavedArticles(previous => ({ ...previous, ...Object.fromEntries(backup.bookmarks.map(article => [article.id, article])) }));
+      if (backup.highlights.length) {
+        setHighlights(previous => {
+          const existing = new Set(previous.map(h => h.id));
+          return [...previous, ...backup.highlights.filter(h => !existing.has(h.id))];
+        });
+      }
+      if (backup.readingQueueIds.length) {
+        setReadingQueueIds(previous => [...new Set([...previous, ...backup.readingQueueIds])]);
+      }
+      if (backup.mutedKeywords.length) {
+        setMutedKeywords(previous => {
+          const existing = new Set(previous.map(m => m.id));
+          return [...previous, ...backup.mutedKeywords.filter(m => !existing.has(m.id))];
+        });
+      }
+      if (backup.trackedKeywords.length) {
+        setTrackedKeywords(previous => [...new Set([...previous, ...backup.trackedKeywords])]);
+      }
+      if (backup.preferences) {
+        const importedPrefs = backup.preferences;
+        setPreferences(previous => ({
+          ...importedPrefs,
+          fullTextSourceIds: [...new Set([...(previous.fullTextSourceIds ?? []), ...(importedPrefs.fullTextSourceIds ?? [])])],
+        }));
+      }
+      if (backup.radioFavorites.length) {
+        setRadioFavorites(previous => [...new Set([...previous, ...backup.radioFavorites])]);
+      }
+      if (Object.keys(backup.readingProgress).length) {
+        setReadingProgress(previous => ({ ...previous, ...backup.readingProgress }));
+      }
+      if (Object.keys(backup.audioPositions).length) {
+        setAudioPositions(previous => ({ ...previous, ...backup.audioPositions }));
+      }
       setBackupStatus('Sicherung übernommen.');
     } catch {
       setBackupStatus('Sicherung konnte nicht gelesen werden. Wähle eine OpenNews-Sicherung bis 5 MB.');
@@ -1371,13 +1431,7 @@ export default function App() {
             onBriefingSettings={setBriefingSettings}
             onAdvancedSources={() => openSettings('overview')}
             onImportSources={imported => {
-              const normalized = (url: string) => { try { return new URL(url).href; } catch { return url; } };
-              const incoming = new Map(imported.map(source => [normalized(source.url), source]));
-              const merged = sources.map(source => {
-                if (!incoming.delete(normalized(source.url))) return source;
-                return { ...source, subscribed: true };
-              });
-              setSources([...merged, ...incoming.values()]);
+              setSources(previous => mergeImportedSources(previous, imported));
             }}
             onToggleSource={toggleSubscribe}
             onSetSourceSubscriptions={setSourceSubscriptions}

@@ -134,6 +134,122 @@ describe('storage, migrations, backups, and featureFlags', () => {
     assert.throws(() => parseDeviceBackup('x'.repeat(5_000_001)), /5 MB/);
   });
 
+  it('round-trips full v2 backup without data loss and strictly excludes API keys', () => {
+    const customSource = {
+      id: 'custom-science',
+      name: 'Science Custom',
+      url: 'https://science.example.org/feed.xml',
+      format: 'atom' as const,
+      category: 'Wissenschaft' as const,
+      description: 'Custom science feed',
+      language: 'en' as const,
+      region: 'UK',
+      shortCode: 'SCI',
+      accentColor: '#10B981',
+      subscribed: true,
+      isCustom: true,
+    };
+    const profile = {
+      likedIds: ['a1'],
+      dislikedIds: ['d1'],
+      bookmarkedIds: ['b1'],
+      readIds: ['a1', 'b1'],
+      topicWeights: { Wissenschaft: 2.5 },
+      sourceWeights: { 'custom-science': 1.8 },
+      keywordWeights: { quantum: 1.2 },
+      readingSecondsByTopic: { Wissenschaft: 180 },
+      readingSecondsBySource: { 'custom-science': 180 },
+      totalReadingSeconds: 180,
+      weightsUpdatedAt: 1700000000000,
+    };
+    const saved = {
+      b1: {
+        id: 'b1',
+        sourceId: 'custom-science',
+        sourceName: 'Science Custom',
+        sourceShortCode: 'SCI',
+        sourceColor: '#10B981',
+        title: 'Quantum Breakthrough',
+        summary: 'Detailed summary of the experiment.',
+        paragraphs: ['Paragraph one with full content.', 'Paragraph two with methods.'],
+        link: 'https://science.example.org/articles/1',
+        author: 'Dr. Ada',
+        category: 'Wissenschaft' as const,
+        publishedAt: '2026-11-26T10:00:00Z',
+        readingTimeMin: 4,
+        imageUrl: 'https://science.example.org/img.jpg',
+        keywords: ['quantum', 'physics'],
+      },
+    };
+    const backup = createDeviceBackup([customSource], profile, saved, {
+      highlights: [{
+        id: 'hl-1',
+        articleId: 'b1',
+        articleTitle: 'Quantum Breakthrough',
+        articleLink: 'https://science.example.org/articles/1',
+        sourceName: 'Science Custom',
+        quote: 'Important finding.',
+        note: 'Follow up',
+        createdAt: '2026-11-26T11:00:00Z',
+      }],
+      readingQueueIds: ['b1'],
+      mutedKeywords: [{ id: 'm1', keyword: 'spoiler', createdAt: 1700000000000 }],
+      trackedKeywords: ['quantum'],
+      preferences: {
+        language: 'en',
+        accent: 'green',
+        glass: 'clear',
+        corners: 'round',
+        cards: 'compact',
+        textScale: 'large',
+        motion: 'reduced',
+        home: 'Für dich',
+        retention: '14',
+        edition: 'technology',
+        hero: false,
+        images: true,
+        topics: ['Wissenschaft'],
+        fullTextSourceIds: ['custom-science'],
+      },
+      radioFavorites: ['dlf'],
+      readingProgress: { b1: { articleId: 'b1', ratio: 0.65, updatedAt: 1700000000000 } },
+      audioPositions: { 'https://cdn.example.org/ep1.mp3': { url: 'https://cdn.example.org/ep1.mp3', seconds: 42, duration: 300, updatedAt: 1700000000000 } },
+    });
+
+    assert.equal(/apiKey|ai_api_key|tts_api_key|AIzaSy/i.test(backup), false);
+
+    const parsed = parseDeviceBackup(backup);
+    assert.equal(parsed.version, 2);
+    assert.equal(parsed.sources[0].category, 'Wissenschaft');
+    assert.equal(parsed.sources[0].language, 'en');
+    assert.equal(parsed.sources[0].region, 'UK');
+    assert.equal(parsed.sources[0].accentColor, '#10B981');
+    assert.deepEqual(parsed.profile.topicWeights, { Wissenschaft: 2.5 });
+    assert.deepEqual(parsed.profile.readIds, ['a1', 'b1']);
+    assert.equal(parsed.bookmarks[0].summary, 'Detailed summary of the experiment.');
+    assert.deepEqual(parsed.bookmarks[0].paragraphs, ['Paragraph one with full content.', 'Paragraph two with methods.']);
+    assert.equal(parsed.bookmarks[0].imageUrl, 'https://science.example.org/img.jpg');
+    assert.equal(parsed.bookmarks[0].author, 'Dr. Ada');
+    assert.equal(parsed.highlights[0].note, 'Follow up');
+    assert.deepEqual(parsed.readingQueueIds, ['b1']);
+    assert.equal(parsed.mutedKeywords[0].keyword, 'spoiler');
+    assert.deepEqual(parsed.trackedKeywords, ['quantum']);
+    assert.deepEqual(parsed.preferences?.fullTextSourceIds, ['custom-science']);
+    assert.deepEqual(parsed.radioFavorites, ['dlf']);
+    assert.equal(parsed.readingProgress.b1.ratio, 0.65);
+    assert.equal(parsed.audioPositions['https://cdn.example.org/ep1.mp3'].seconds, 42);
+
+    const v1Parsed = parseDeviceBackup(JSON.stringify({
+      version: 1,
+      sources: '<opml><body><outline text="Legacy" xmlUrl="https://legacy.example.org/rss"/></body></opml>',
+      reactions: { likedIds: ['x1'], dislikedIds: [], bookmarkedIds: [] },
+      bookmarks: [{ id: 'x1', title: 'Old', link: 'https://legacy.example.org/1', sourceName: 'Legacy', publishedAt: '2026-11-26T10:00:00Z' }],
+    }));
+    assert.equal(v1Parsed.version, 1);
+    assert.deepEqual(v1Parsed.profile.likedIds, ['x1']);
+    assert.deepEqual(v1Parsed.highlights, []);
+  });
+
   it('resolves feature flags with safe defaults enabled', () => {
     assert.deepEqual(resolveFeatureFlags(null), DEFAULT_FEATURE_FLAGS);
     const custom = resolveFeatureFlags({ liveRadio: false, clips: false });

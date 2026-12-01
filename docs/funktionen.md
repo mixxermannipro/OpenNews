@@ -18,7 +18,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | **Optionale KI & Briefings** | Lokale Artikeltyp-Erkennung, Clickbait-Filter, Story-Radar, Tagesüberblick ohne API-Key, optionales BYOK für Zusammenfassungsstile, „Frag den Artikel“, Perspektivenvergleich, Medientranskripte & Wochenrückblick |
 | **Feature-Flags** | Optionale Module (`dailyBriefing`, `liveRadio`, `clips`, `weeklyReview`, `cloudTts`, `pushMonitor`, `androidAuto`) über `src/lib/featureFlags.ts` in den Einstellungen schaltbar |
 | **Android & Widget** | Capacitor-8-WebView, `SecureSecrets` (Android Keystore AES-256-GCM), scrollbares Homescreen-Widget mit LRU-Thumbnail-Cache, Android Auto (`OpenNewsAutoMediaService`) und stromsparender Push-Monitor (`30`/`60` Min.) |
-| **Speicher & Sicherung** | Schema-Version `2` mit automatischer Migration (`storageMigrations.ts`), Quota-Bereinigung bei vollem Browser-Speicher (`storage.ts`) und JSON-Export/-Import bis 5 MB |
+| **Speicher & Sicherung** | Speicher- & Backup-Schema `2` (`storageMigrations.ts`, `deviceBackup.ts`): Quota-Bereinigung (`storage.ts`) sowie JSON-Export/-Import bis 5 MB inkl. Profilgewichten, Lesezeichen-Snapshots, Highlights, Leseliste & Einstellungen (streng ohne API-Schlüssel) |
 
 **Aufbewahrung:** 2, 4, 7, 14, 30 oder 90 Tage (Standard **4**), maximal **420** Beiträge im Speicher.
 
