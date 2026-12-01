@@ -282,4 +282,30 @@ public class OpenNewsAndroidUnitTests {
         long combinedResponsiveBytes = (long) singleMax * WidgetImageCache.MAX_INLINE_THUMBNAILS_PER_LAYOUT * 2L;
         assertTrue(combinedResponsiveBytes < 750_000L);
     }
+
+    @Test
+    public void safeHttpBlocksUlaCgnatUserinfoAndInfraPorts() {
+        assertFalse(SafeHttp.isPublicHost("100.64.0.1"));
+        assertFalse(SafeHttp.isPublicHost("198.18.0.1"));
+        assertFalse(SafeHttp.isPublicHost("fc00::1"));
+        assertFalse(SafeHttp.isPublicHost("fd12:3456:789a::1"));
+        assertFalse(SafeHttp.isPublicHost("::ffff:127.0.0.1"));
+        assertFalse(SafeHttp.isPublicHost("::ffff:10.0.0.1"));
+        assertTrue(SafeHttp.isPublicHost("1.1.1.1"));
+
+        assertFalse(SafeHttp.isSafeHttpsUrl("http://1.1.1.1/feed"));
+        assertFalse(SafeHttp.isSafeHttpsUrl("https://user:pass@1.1.1.1/feed"));
+        assertFalse(SafeHttp.isSafeHttpsUrl("https://1.1.1.1:6379/feed"));
+        assertTrue(SafeHttp.isSafeHttpsUrl("https://1.1.1.1/feed"));
+        assertTrue(SafeHttp.isSafeAudioStreamUrl("https://1.1.1.1:8443/stream.mp3"));
+    }
+
+    @Test
+    public void feedTextUtilsSanitizesEntitiesAndDatesStrictly() {
+        assertEquals("Überblick & „News“", FeedTextUtils.cleanText("<p>&Uuml;berblick &amp; &bdquo;News&ldquo;</p>"));
+        assertEquals("A", FeedTextUtils.decodeEntities("&#65;"));
+        assertEquals(32, FeedTextUtils.sha256Prefix("https://example.org/test", 32).length());
+        assertEquals(0L, FeedTextUtils.parseDateMillis("2026-99-99T12:00:00Z"));
+        assertTrue(FeedTextUtils.parseDateMillis("2026-11-26T12:00:00Z") > 0L);
+    }
 }

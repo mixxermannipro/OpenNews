@@ -118,9 +118,13 @@ public final class AutoArtworkProvider extends ContentProvider {
             fos.flush();
             if (tmp.renameTo(outFile) && outFile.exists()) return;
         } catch (IOException ignored) {
-            if (tmp.exists()) tmp.delete();
+            // Best-effort artwork generation
         } finally {
             bitmap.recycle();
+            if (tmp.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
         }
     }
 
