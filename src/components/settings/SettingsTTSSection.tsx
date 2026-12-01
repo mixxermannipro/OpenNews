@@ -16,17 +16,21 @@ import { getSettingsCopy } from '../../lib/settingsCopy';
 interface SettingsTTSSectionProps {
   ttsConfig: TTSProviderConfig;
   aiConfig: AIProviderConfig;
+  cloudTtsEnabled?: boolean;
   onUpdateTTSConfig: (config: TTSProviderConfig) => void;
 }
 
 export const SettingsTTSSection: React.FC<SettingsTTSSectionProps> = ({
   ttsConfig,
   aiConfig,
+  cloudTtsEnabled = true,
   onUpdateTTSConfig,
 }) => {
   const { lang, locale, t } = useI18n();
   const normalizedTTS = normalizeTTSConfig(ttsConfig);
-  const activeTTSMeta = getTTSProviderMeta(normalizedTTS.provider);
+  const effectiveProvider: TTSProviderId = cloudTtsEnabled ? normalizedTTS.provider : 'system';
+  const activeTTSMeta = getTTSProviderMeta(effectiveProvider);
+  const availableProviders = cloudTtsEnabled ? TTS_PROVIDERS : TTS_PROVIDERS.filter(p => p.id === 'system');
   const [ttsScenario, setTtsScenario] = useState<TTSScenarioId>('article');
   const [showTTSKey, setShowTTSKey] = useState(false);
   const [testingTTS, setTestingTTS] = useState(false);
@@ -68,7 +72,7 @@ export const SettingsTTSSection: React.FC<SettingsTTSSectionProps> = ({
     setTtsTestStatus(null);
     const sample = getTTSSampleText(lang, ttsScenario);
     try {
-      if (normalizedTTS.provider === 'system') {
+      if (!cloudTtsEnabled || normalizedTTS.provider === 'system') {
         if (!('speechSynthesis' in window)) {
           setTtsTestStatus({ ok: false, message: copy.ttsSystemUnsupported });
           return;
@@ -117,18 +121,23 @@ export const SettingsTTSSection: React.FC<SettingsTTSSectionProps> = ({
           </label>
           <select
             id="tts-provider"
-            value={normalizedTTS.provider}
+            value={effectiveProvider}
             onChange={e => handleTTSProviderChange(e.target.value as TTSProviderId)}
-            className="w-full min-h-[44px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-3.5 text-sm font-medium text-[var(--ink)]"
+            disabled={!cloudTtsEnabled}
+            className="w-full min-h-[44px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-3.5 text-sm font-medium text-[var(--ink)] disabled:opacity-60"
           >
-            {TTS_PROVIDERS.map(p => (
+            {availableProviders.map(p => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
           </select>
-          <p className="mt-1 text-xs text-[var(--muted)]">{activeTTSMeta.freeTierHint}</p>
+          <p className="mt-1 text-xs text-[var(--muted)]">
+            {cloudTtsEnabled
+              ? activeTTSMeta.freeTierHint
+              : 'Cloud-Vorlesestimmen sind unter „Optionale Module“ deaktiviert — es wird die Systemstimme verwendet.'}
+          </p>
         </div>
 
-        {normalizedTTS.provider !== 'system' && (
+        {cloudTtsEnabled && normalizedTTS.provider !== 'system' && (
           <>
             <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] p-3.5">
               <div

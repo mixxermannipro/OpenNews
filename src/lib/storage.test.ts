@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDeviceBackup, parseDeviceBackup } from './deviceBackup.ts';
-import { DEFAULT_FEATURE_FLAGS, resolveFeatureFlags } from './featureFlags.ts';
+import { DEFAULT_FEATURE_FLAGS, FEATURE_FLAG_KEYS, getVisibleMediaFilterKeys, resolveFeatureFlags } from './featureFlags.ts';
 import { DEFAULT_SOURCES } from './catalog.ts';
 import { mergeCatalogSources } from './sourceCatalogMerge.ts';
 import { recoverStorageSpace, safeStorageGet, safeStorageSet, STORAGE_SCHEMA_KEY, STORAGE_SCHEMA_VERSION } from './storage.ts';
@@ -252,12 +252,27 @@ describe('storage, migrations, backups, and featureFlags', () => {
     assert.deepEqual(v1Parsed.highlights, []);
   });
 
-  it('resolves feature flags with safe defaults enabled', () => {
+  it('resolves all 7 feature flags independently with safe defaults enabled', () => {
     assert.deepEqual(resolveFeatureFlags(null), DEFAULT_FEATURE_FLAGS);
-    const custom = resolveFeatureFlags({ liveRadio: false, clips: false });
-    assert.equal(custom.liveRadio, false);
-    assert.equal(custom.clips, false);
-    assert.equal(custom.dailyBriefing, true);
+    assert.equal(FEATURE_FLAG_KEYS.length, 7);
+    for (const key of FEATURE_FLAG_KEYS) {
+      const toggled = resolveFeatureFlags({ [key]: false });
+      assert.equal(toggled[key], false);
+      for (const other of FEATURE_FLAG_KEYS) {
+        if (other !== key) assert.equal(toggled[other], true);
+      }
+      const malformed = resolveFeatureFlags({ [key]: 'false' });
+      assert.equal(malformed[key], true);
+    }
+
+    assert.deepEqual(
+      getVisibleMediaFilterKeys(['all', 'video', 'audio', 'radio', 'clips'], resolveFeatureFlags({ liveRadio: false, clips: false })),
+      ['all', 'video', 'audio'],
+    );
+    assert.deepEqual(
+      getVisibleMediaFilterKeys(['all', 'video', 'audio', 'radio', 'clips'], resolveFeatureFlags({ liveRadio: true, clips: false })),
+      ['all', 'video', 'audio', 'radio'],
+    );
   });
 
   it('removes legacy IndexedDB-migrated localStorage keys during recoverStorageSpace', () => {

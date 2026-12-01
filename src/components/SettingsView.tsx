@@ -215,13 +215,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          {onUpdateFeatureFlags && (
-            <SettingsFeatureFlagsCard
-              featureFlags={featureFlags}
-              onUpdateFeatureFlags={onUpdateFeatureFlags}
-            />
-          )}
-
         </div>
       )}
 
@@ -251,6 +244,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <SettingsTTSSection
             ttsConfig={ttsConfig}
             aiConfig={aiConfig}
+            cloudTtsEnabled={featureFlags.cloudTts}
             onUpdateTTSConfig={onUpdateTTSConfig}
           />
         </>
@@ -292,12 +286,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {section === 'app' && (
         <div className="space-y-4">
-          {Capacitor.getPlatform() === 'android' && <DailyBriefingSettings settings={briefingSettings} onChange={onBriefingSettings} />}
+          {Capacitor.getPlatform() === 'android' && featureFlags.dailyBriefing && (
+            <DailyBriefingSettings settings={briefingSettings} onChange={onBriefingSettings} />
+          )}
           <SettingsNotificationsSection
             notifications={notifications}
             pushStatus={pushStatus}
             pushPermissionDenied={pushPermissionDenied}
             requestingPushPermission={requestingPushPermission}
+            pushMonitorEnabled={featureFlags.pushMonitor}
             onUpdateNotifications={onUpdateNotifications}
             onSendTestNotification={onSendTestNotification}
           />

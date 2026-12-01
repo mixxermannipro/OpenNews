@@ -30,6 +30,7 @@ interface SavedViewProps {
   onRemoveHighlight: (id: string) => void;
   onClearHistory: () => Promise<void>;
   onBack?: () => void;
+  weeklyReviewEnabled?: boolean;
 }
 
 const SAVED_TAB_IDS = ['bookmarks', 'queue', 'quotes', 'likes', 'history', 'algorithm'] as const;
@@ -54,6 +55,7 @@ export const SavedView: React.FC<SavedViewProps> = ({
   onRemoveHighlight,
   onClearHistory,
   onBack,
+  weeklyReviewEnabled = true,
 }) => {
   const { t, categoryLabel } = useI18n();
   const bookmarkedSet = useMemo(() => new Set(profile.bookmarkedIds), [profile.bookmarkedIds]);
@@ -187,7 +189,7 @@ export const SavedView: React.FC<SavedViewProps> = ({
       </div>
 
       <div className="feed-content space-y-5" key={subTab}>
-        {(subTab === 'bookmarks' || subTab === 'likes') && hasCloudAI(aiConfig) &&
+        {weeklyReviewEnabled && (subTab === 'bookmarks' || subTab === 'likes') && hasCloudAI(aiConfig) &&
           weeklyArticles.length >= 2 && (
             <WeeklyReview
               key={JSON.stringify([week, weeklyArticles.map(article => article.id), aiConfig.provider, aiConfig.model])}

@@ -18,6 +18,16 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
   androidAuto: true,
 };
 
+export const FEATURE_FLAG_KEYS: ReadonlyArray<keyof FeatureFlags> = [
+  'dailyBriefing',
+  'liveRadio',
+  'clips',
+  'weeklyReview',
+  'cloudTts',
+  'pushMonitor',
+  'androidAuto',
+];
+
 export function resolveFeatureFlags(raw: unknown): FeatureFlags {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_FEATURE_FLAGS };
   const input = raw as Record<string, unknown>;
@@ -30,4 +40,11 @@ export function resolveFeatureFlags(raw: unknown): FeatureFlags {
     pushMonitor: typeof input.pushMonitor === 'boolean' ? input.pushMonitor : DEFAULT_FEATURE_FLAGS.pushMonitor,
     androidAuto: typeof input.androidAuto === 'boolean' ? input.androidAuto : DEFAULT_FEATURE_FLAGS.androidAuto,
   };
+}
+
+export function getVisibleMediaFilterKeys<T extends 'all' | 'video' | 'audio' | 'radio' | 'clips'>(
+  keys: readonly T[],
+  flags: FeatureFlags,
+): T[] {
+  return keys.filter(key => (key !== 'radio' || flags.liveRadio) && (key !== 'clips' || flags.clips));
 }

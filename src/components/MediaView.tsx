@@ -29,6 +29,7 @@ import {
   type MediaEntry,
   type MediaTabFilter,
 } from '../lib/clipsEngine';
+import { DEFAULT_FEATURE_FLAGS, getVisibleMediaFilterKeys, type FeatureFlags } from '../lib/featureFlags';
 import { safeHref } from '../lib/contentIdentity';
 import { useI18n } from '../lib/i18n';
 import { getMediaCopy } from '../lib/mediaCopy';
@@ -84,6 +85,7 @@ export function MediaView({
   onEngaged,
   liked,
   saved,
+  featureFlags = DEFAULT_FEATURE_FLAGS,
 }: {
   aiConfig: AIProviderConfig;
   articles: NewsArticle[];
@@ -108,10 +110,15 @@ export function MediaView({
   onEngaged: (article: NewsArticle, seconds: number) => void;
   liked: string[];
   saved: string[];
+  featureFlags?: FeatureFlags;
 }) {
   const { lang, t, categoryLabel, formatRelative } = useI18n();
   const copy = getMediaCopy(lang);
-  const [filter, setFilter] = useState<MediaTabFilter>(initialClipUrl ? 'clips' : 'all');
+  const visibleFilterKeys = useMemo(
+    () => getVisibleMediaFilterKeys(FILTER_KEYS, featureFlags),
+    [featureFlags],
+  );
+  const [filter, setFilter] = useState<MediaTabFilter>(initialClipUrl && featureFlags.clips ? 'clips' : 'all');
   const [radioGroup, setRadioGroup] = useState<RadioFilterGroup>('all');
   const [selectedChannel, setSelectedChannel] = useState<string | null>(null);
   const [mediaQuery, setMediaQuery] = useState('');
@@ -130,11 +137,20 @@ export function MediaView({
 
   useEffect(() => {
     if (initialClipUrl) {
-      setStartClipUrl(initialClipUrl);
-      setFilter('clips');
+      if (featureFlags.clips) {
+        setStartClipUrl(initialClipUrl);
+        setFilter('clips');
+      }
       onClearInitialClip?.();
     }
-  }, [initialClipUrl, onClearInitialClip]);
+  }, [initialClipUrl, featureFlags.clips, onClearInitialClip]);
+
+  useEffect(() => {
+    if ((filter === 'radio' && !featureFlags.liveRadio) || (filter === 'clips' && !featureFlags.clips)) {
+      setFilter('all');
+      setPlayingUrl(undefined);
+    }
+  }, [filter, featureFlags.liveRadio, featureFlags.clips]);
 
   const allEntries = useMemo(() => collectDistinctMedia(articles), [articles]);
   const searchedEntries = useMemo(
@@ -674,11 +690,11 @@ export function MediaView({
 
   const hasAnyMedia = allEntries.length > 0;
   const hasSearchQuery = mediaQuery.trim().length > 0;
-  const showClipsDialog = filter === 'clips' && clipsPlaylist.length > 0;
-  const showEmptyClipsInline = filter === 'clips' && clipsPlaylist.length === 0;
-  const showRadioHub = filter === 'radio';
-  const showRadioQuickStrip = (filter === 'all' || filter === 'audio') && !hasSearchQuery;
-  const showShortsShelf = (filter === 'all' || filter === 'video') && clipsPreview.length > 0;
+  const showClipsDialog = featureFlags.clips && filter === 'clips' && clipsPlaylist.length > 0;
+  const showEmptyClipsInline = featureFlags.clips && filter === 'clips' && clipsPlaylist.length === 0;
+  const showRadioHub = featureFlags.liveRadio && filter === 'radio';
+  const showRadioQuickStrip = featureFlags.liveRadio && (filter === 'all' || filter === 'audio') && !hasSearchQuery;
+  const showShortsShelf = featureFlags.clips && (filter === 'all' || filter === 'video') && clipsPreview.length > 0;
   const showVideos = (filter === 'all' || filter === 'video') && videoItems.length > 0;
   const showAudio = (filter === 'all' || filter === 'audio') && audioItems.length > 0;
   const showContinueListening = (filter === 'all' || filter === 'audio') && continueListening.length > 0;
@@ -724,12 +740,15 @@ export function MediaView({
           className="segmented-control sliding-tabs media-tabs"
           role="group"
           aria-label={t('mediaTitle')}
-          style={{ '--tab-count': FILTER_KEYS.length, '--tab-index': FILTER_KEYS.indexOf(filter) } as React.CSSProperties}
+          style={{
+            '--tab-count': visibleFilterKeys.length,
+            '--tab-index': Math.max(0, visibleFilterKeys.indexOf(filter)),
+          } as React.CSSProperties}
         >
           <span className="tab-track" aria-hidden="true">
             <span className="tab-selection" />
           </span>
-          {FILTER_KEYS.map(key => {
+          {visibleFilterKeys.map(key => {
             const count = filterCounts[key];
             return (
               <button

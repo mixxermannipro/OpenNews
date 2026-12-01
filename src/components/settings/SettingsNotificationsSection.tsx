@@ -10,6 +10,7 @@ interface SettingsNotificationsSectionProps {
   pushStatus: string;
   pushPermissionDenied: boolean;
   requestingPushPermission: boolean;
+  pushMonitorEnabled?: boolean;
   onUpdateNotifications: (next: NotificationSettings) => void;
   onSendTestNotification: () => void;
 }
@@ -19,6 +20,7 @@ export const SettingsNotificationsSection: React.FC<SettingsNotificationsSection
   pushStatus,
   pushPermissionDenied,
   requestingPushPermission,
+  pushMonitorEnabled = true,
   onUpdateNotifications,
   onSendTestNotification,
 }) => {
@@ -34,39 +36,41 @@ export const SettingsNotificationsSection: React.FC<SettingsNotificationsSection
               Eilmeldungen &amp; Benachrichtigungen
             </h2>
             <p className="text-xs text-[var(--muted)]">
-              {Capacitor.getPlatform() === 'android'
-                ? 'Meldungen aus unterstützten Quellen auch bei geschlossener App.'
-                : 'Im Browser erscheinen Hinweise nur beim Aktualisieren in der geöffneten App.'}
+              {!pushMonitorEnabled
+                ? 'Hintergrund-Benachrichtigungen sind unter „Optionale Module“ deaktiviert.'
+                : Capacitor.getPlatform() === 'android'
+                  ? 'Meldungen aus unterstützten Quellen auch bei geschlossener App.'
+                  : 'Im Browser erscheinen Hinweise nur beim Aktualisieren in der geöffneten App.'}
             </p>
           </div>
         </div>
         <button
           type="button"
           role="switch"
-          aria-checked={notifications.enabled}
+          aria-checked={pushMonitorEnabled && notifications.enabled}
           aria-label="Benachrichtigungen umschalten"
-          disabled={requestingPushPermission}
+          disabled={!pushMonitorEnabled || requestingPushPermission}
           onClick={() => onUpdateNotifications({ ...notifications, enabled: !notifications.enabled })}
-          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-            notifications.enabled ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-[var(--control)] ring-1 ring-inset ring-[var(--line)]'
+          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+            pushMonitorEnabled && notifications.enabled ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-[var(--control)] ring-1 ring-inset ring-[var(--line)]'
           }`}
         >
           <span
             className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-              notifications.enabled ? 'translate-x-6' : 'translate-x-1'
+              pushMonitorEnabled && notifications.enabled ? 'translate-x-6' : 'translate-x-1'
             }`}
           />
         </button>
       </div>
 
-      {(pushStatus || (pushPermissionDenied && androidSettingsUnavailable)) && (
+      {pushMonitorEnabled && (pushStatus || (pushPermissionDenied && androidSettingsUnavailable)) && (
         <p role="status" className="text-sm">
           {pushPermissionDenied && androidSettingsUnavailable
             ? 'Öffne in Android die App-Infos für OpenNews und wähle Benachrichtigungen.'
             : pushStatus}
         </p>
       )}
-      {pushPermissionDenied && (
+      {pushMonitorEnabled && pushPermissionDenied && (
         <button
           type="button"
           className="choice-pill"
@@ -78,7 +82,7 @@ export const SettingsNotificationsSection: React.FC<SettingsNotificationsSection
           Android-Einstellungen öffnen
         </button>
       )}
-      {notifications.enabled && (
+      {pushMonitorEnabled && notifications.enabled && (
         <div className="space-y-4 border-t border-[var(--line)] pt-3">
           <label className="preference-row px-0">
             Nur als Eilmeldung markierte Artikel
