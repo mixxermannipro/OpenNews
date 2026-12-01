@@ -27,14 +27,13 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { createServer as createViteServer } from 'vite';
-import type { NewsArticle, NewsSource } from './src/types/news.ts';
 
 const gzipAsync = promisify(gzip);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 
 interface CachedFeedEntry {
-  articles: NewsArticle[];
+  rawText: string;
   fetchedAt: number;
 }
 
@@ -126,12 +125,32 @@ export function createApp(options: ServerAppOptions = {}) {
     app.set('trust proxy', trustedProxies);
   }
 
+  const isProd = process.env.NODE_ENV === 'production';
   // CSP stays disabled in dev so Vite's inline preamble/module scripts can run;
-  // in production (`start()` when NODE_ENV=production) strict Helmet CSP is attached before static serving.
+  // in production strict Helmet CSP is attached before both `/api/*` and static serving.
   app.use(helmet({
-    contentSecurityPolicy: false,
+    contentSecurityPolicy: isProd
+      ? {
+          useDefaults: false,
+          directives: {
+            defaultSrc: ["'self'"],
+            objectSrc: ["'none'"],
+            baseUri: ["'self'"],
+            formAction: ["'self'"],
+            scriptSrc: ["'self'"],
+            styleSrc: ["'self'", "'unsafe-inline'"],
+            imgSrc: ["'self'", 'https:', 'data:', 'blob:'],
+            fontSrc: ["'self'", 'https:', 'data:'],
+            mediaSrc: ["'self'", 'https:', 'blob:'],
+            frameSrc: ['https://www.youtube.com', 'https://www.youtube-nocookie.com'],
+            frameAncestors: ["'self'"],
+            connectSrc: ["'self'", 'https:'],
+            workerSrc: ["'self'", 'blob:'],
+          },
+        }
+      : false,
     crossOriginEmbedderPolicy: false,
-    strictTransportSecurity: process.env.NODE_ENV === 'production',
+    strictTransportSecurity: isProd,
     referrerPolicy: { policy: 'no-referrer' },
   }));
   app.use((_req, res, next) => {
@@ -257,13 +276,13 @@ export function createApp(options: ServerAppOptions = {}) {
     const forceRefresh = body.force === true;
     const now = Date.now();
     const result = await handleFeedsFetch(body, runtimeDeps, {
-      getCached: (source: NewsSource) => {
+      getCachedRaw: (normalizedUrl: string) => {
         if (forceRefresh) return undefined;
-        const cached = feedCache.get(`${source.id}|${source.url}`);
-        return cached && now - cached.fetchedAt < FEED_CACHE_TTL_MS ? cached.articles : undefined;
+        const cached = feedCache.get(normalizedUrl);
+        return cached && now - cached.fetchedAt < FEED_CACHE_TTL_MS ? cached.rawText : undefined;
       },
-      onSourceResult: (source, _resp, articles) => {
-        touchFeedCache(`${source.id}|${source.url}`, { articles, fetchedAt: Date.now() });
+      onRawFeed: (normalizedUrl, rawText) => {
+        touchFeedCache(normalizedUrl, { rawText, fetchedAt: Date.now() });
       },
     });
     await sendApiResult(req, res, result);
@@ -297,6 +316,12 @@ export function createApp(options: ServerAppOptions = {}) {
     await sendApiResult(req, res, await handleTtsProxy(body, runtimeDeps));
   });
 
+  app.use('/api', (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    void err;
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(500).json({ error: 'Interner Serverfehler.' });
+  });
+
   return app;
 }
 
@@ -304,26 +329,6 @@ export async function start() {
   const isProd = process.env.NODE_ENV === 'production';
   const app = createApp();
   const httpServer = http.createServer(app);
-
-  if (isProd) {
-    app.use(helmet.contentSecurityPolicy({
-      useDefaults: false,
-      directives: {
-        defaultSrc: ["'self'"],
-        objectSrc: ["'none'"],
-        baseUri: ["'self'"],
-        scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'https:', 'data:', 'blob:'],
-        fontSrc: ["'self'", 'https:', 'data:'],
-        mediaSrc: ["'self'", 'https:', 'blob:'],
-        frameSrc: ['https://www.youtube.com', 'https://www.youtube-nocookie.com'],
-        frameAncestors: ["'self'"],
-        connectSrc: ["'self'", 'https:'],
-        workerSrc: ["'self'", 'blob:'],
-      },
-    }));
-  }
 
   if (!isProd) {
     const vite = await createViteServer({

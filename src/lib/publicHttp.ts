@@ -50,19 +50,34 @@ function sanitizeRedirectHeaders(
   return Object.fromEntries(normalized.entries());
 }
 
-export async function fetchPublic(rawUrl: string, options: NonNullable<Parameters<typeof fetch>[1]> = {}) {
+export interface PublicNodeFetchOptions extends NonNullable<Parameters<typeof fetch>[1]> {
+  httpsOnly?: boolean;
+  onRedirect?: (nextUrl: string) => void;
+}
+
+export async function fetchPublic(rawUrl: string, options: PublicNodeFetchOptions = {}) {
+  const { httpsOnly, onRedirect, ...fetchOptions } = options;
   let url = rawUrl;
-  let currentHeaders = options.headers;
-  const signal = options.signal ?? AbortSignal.timeout(10_000);
+  let currentHeaders = fetchOptions.headers;
+  const signal = fetchOptions.signal ?? AbortSignal.timeout(10_000);
   for (let redirects = 0; redirects <= 5; redirects++) {
     if (!isSafeHttpUrl(url)) throw new Error('Invalid public URL');
-    const response = await fetch(url, { ...options, headers: currentHeaders, dispatcher, redirect: 'manual', signal });
+    if (httpsOnly && !url.startsWith('https://')) throw new Error('HTTPS required');
+    const response = await fetch(url, { ...fetchOptions, headers: currentHeaders, dispatcher, redirect: 'manual', signal });
     const location = response.headers.get('location');
-    if (options.method === 'POST' || !location || ![301, 302, 303, 307, 308].includes(response.status)) {
+    if (fetchOptions.method === 'POST' || !location || ![301, 302, 303, 307, 308].includes(response.status)) {
+      if (!response.url) {
+        try {
+          Object.defineProperty(response, 'url', { value: url, configurable: true });
+        } catch {
+          // Ignore read-only Response.url
+        }
+      }
       return response;
     }
     await response.body?.cancel();
     const nextUrl = new URL(location, url).href;
+    onRedirect?.(nextUrl);
     currentHeaders = sanitizeRedirectHeaders(currentHeaders, url, nextUrl);
     url = nextUrl;
   }

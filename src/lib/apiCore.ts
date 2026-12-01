@@ -39,8 +39,13 @@ export interface ApiResult {
   kind: 'json' | 'text' | 'bytes' | 'empty';
 }
 
+export interface PublicFetchOptions extends RequestInit {
+  httpsOnly?: boolean;
+  onRedirect?: (nextUrl: string) => void;
+}
+
 export interface ApiRuntimeDeps {
-  fetchPublic: (url: string, init?: RequestInit) => Promise<Response>;
+  fetchPublic: (url: string, init?: PublicFetchOptions) => Promise<Response>;
   readPublicText: (
     response: Response,
     maxBytes?: number,
@@ -113,13 +118,20 @@ export function createSlidingWindowLimiter(options: {
   };
 }
 
-export function redactSecrets(input: string): string {
+export function redactSecrets(input: string, apiKey?: string): string {
   if (!input) return '';
-  return input
+  let redacted = input
     .replace(/\bAIza[A-Za-z0-9_-]{10,}\b/g, '[REDACTED]')
     .replace(/\bsk-(?:proj-|ant-|or-|live-|test-)?[A-Za-z0-9_-]{10,}\b/g, '[REDACTED]')
+    .replace(/\bsk_[A-Za-z0-9_-]{10,}\b/g, '[REDACTED]')
+    .replace(/\bgsk_[A-Za-z0-9_-]{10,}\b/g, '[REDACTED]')
     .replace(/\bmistral-[A-Za-z0-9_-]{8,}\b/g, '[REDACTED]')
     .replace(/\bBearer\s+[A-Za-z0-9._:/+=-]{8,}/gi, 'Bearer [REDACTED]');
+  const trimmedKey = apiKey?.trim();
+  if (trimmedKey && trimmedKey.length >= 6) {
+    redacted = redacted.split(trimmedKey).join('[REDACTED]');
+  }
+  return redacted;
 }
 
 function readHeaderValue(
@@ -150,7 +162,12 @@ export function checkApiOrigin(
   configuredOrigin?: string,
   pathnameOverride?: string,
 ): { status: 403; error: string } | null {
-  const parsedUrl = new URL(requestUrl);
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(requestUrl);
+  } catch {
+    return { status: 403, error: 'Diese Herkunft ist nicht erlaubt.' };
+  }
   const pathname = pathnameOverride ?? parsedUrl.pathname;
   const origin = readHeaderValue(headers, 'origin').trim();
   const site = readHeaderValue(headers, 'sec-fetch-site').trim().toLowerCase();
@@ -224,26 +241,36 @@ export function sanitizeRedirectHeaders(
 
 export async function fetchPublicWithRedirects(
   rawUrl: string,
-  options: RequestInit = {},
+  options: PublicFetchOptions = {},
   fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
+  const { httpsOnly, onRedirect, ...fetchInit } = options;
   let url = rawUrl;
-  let requestHeaders = new Headers(options.headers);
-  const signal = options.signal ?? AbortSignal.timeout(10_000);
+  let requestHeaders = new Headers(fetchInit.headers);
+  const signal = fetchInit.signal ?? AbortSignal.timeout(10_000);
   for (let redirects = 0; redirects <= 5; redirects++) {
     if (!isSafeHttpUrl(url)) throw new Error('Invalid public URL');
+    if (httpsOnly && !url.startsWith('https://')) throw new Error('HTTPS required');
     const response = await fetchImpl(url, {
-      ...options,
+      ...fetchInit,
       headers: requestHeaders,
       redirect: 'manual',
       signal,
     });
     const location = response.headers.get('location');
-    if (options.method === 'POST' || !location || ![301, 302, 303, 307, 308].includes(response.status)) {
+    if (fetchInit.method === 'POST' || !location || ![301, 302, 303, 307, 308].includes(response.status)) {
+      if (!response.url) {
+        try {
+          Object.defineProperty(response, 'url', { value: url, configurable: true });
+        } catch {
+          // Ignore read-only Response.url
+        }
+      }
       return response;
     }
     await response.body?.cancel();
     const nextUrl = new URL(location, url).href;
+    onRedirect?.(nextUrl);
     requestHeaders = sanitizeRedirectHeaders(requestHeaders, url, nextUrl);
     url = nextUrl;
   }
@@ -350,6 +377,7 @@ function base64ToUint8Array(base64: string): Uint8Array {
 async function safeParseJson<T extends Record<string, unknown>>(
   resp: Response,
   readText: ApiRuntimeDeps['readPublicText'],
+  apiKey?: string,
 ): Promise<T> {
   const raw = await readText(resp);
   if (!raw.trim()) return {} as T;
@@ -359,7 +387,7 @@ async function safeParseJson<T extends Record<string, unknown>>(
   } catch {
     return {
       error: {
-        message: redactSecrets(raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)),
+        message: redactSecrets(raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200), apiKey),
       },
     } as unknown as T;
   }
@@ -380,6 +408,8 @@ export async function handleFeedsFetch(
   options: {
     onSourceResult?: (source: NewsSource, response: Response, articles: NewsArticle[]) => void;
     getCached?: (source: NewsSource) => NewsArticle[] | undefined;
+    getCachedRaw?: (normalizedUrl: string) => string | undefined;
+    onRawFeed?: (normalizedUrl: string, rawText: string) => void;
   } = {},
 ): Promise<ApiResult> {
   const feeds = Array.isArray(body?.feeds) ? (body.feeds as NewsSource[]) : [];
@@ -404,6 +434,12 @@ export async function handleFeedsFetch(
           articles: [] as NewsArticle[],
         };
       }
+      const normalizedUrl = new URL(source.url).href;
+      const cachedRaw = options.getCachedRaw?.(normalizedUrl);
+      if (cachedRaw !== undefined) {
+        const articles = parseFeedPayload(cachedRaw, source).map(slimFeedArticle);
+        return { sourceId: source.id, ok: true, count: articles.length, articles };
+      }
       const cached = options.getCached?.(source);
       if (cached) {
         return { sourceId: source.id, ok: true, count: cached.length, articles: cached };
@@ -427,6 +463,7 @@ export async function handleFeedsFetch(
         const rawText = repairTruncatedFeedXml(
           await deps.readPublicText(response, 1_800_000, { truncateOnLimit: true }),
         );
+        options.onRawFeed?.(normalizedUrl, rawText);
         const articles = parseFeedPayload(rawText, source).map(slimFeedArticle);
         options.onSourceResult?.(source, response, articles);
         return { sourceId: source.id, ok: true, count: articles.length, articles };
@@ -526,7 +563,10 @@ export async function handleMediaTranscript(targetUrl: string, deps: ApiRuntimeD
     return { status: 400, body: null, kind: 'empty' };
   }
   try {
-    const response = await deps.fetchPublic(targetUrl, { signal: AbortSignal.timeout(6000) });
+    const response = await deps.fetchPublic(targetUrl, {
+      signal: AbortSignal.timeout(6000),
+      httpsOnly: true,
+    });
     const type = response.headers.get('content-type') || '';
     const finalUrl = response.url || targetUrl;
     if (
@@ -571,15 +611,32 @@ export async function handleArticleExtract(
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 7000);
+  let optedOut = false;
   try {
     const resp = await deps.fetchPublic(targetUrl, {
       signal: controller.signal,
+      onRedirect: (nextUrl) => {
+        if (isPublisherOptedOut(nextUrl, deps.optOutDomainsCsv)) {
+          optedOut = true;
+          throw new Error('PUBLISHER_OPTOUT');
+        }
+      },
       headers: {
         'User-Agent': OPENNEWS_USER_AGENT,
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7',
       },
     });
+    const finalUrl = resp.url || targetUrl;
+    if (optedOut || isPublisherOptedOut(finalUrl, deps.optOutDomainsCsv)) {
+      await resp.body?.cancel();
+      return {
+        status: 200,
+        headers: { 'Cache-Control': 'no-store' },
+        body: { paragraphs: [], headingIndexes: [], unavailable: true, optOut: true },
+        kind: 'json',
+      };
+    }
     const contentType = resp.headers.get('content-type') || '';
     if (!resp.ok || (contentType && !/^(?:text\/(?:html|plain)|application\/xhtml\+xml)\b/i.test(contentType))) {
       await resp.body?.cancel();
@@ -600,7 +657,6 @@ export async function handleArticleExtract(
       };
     }
 
-    const finalUrl = resp.url || targetUrl;
     if (deps.extractArticle) {
       const extracted = await deps.extractArticle(resp, finalUrl, articleTitle);
       return {
@@ -636,6 +692,14 @@ export async function handleArticleExtract(
       kind: 'json',
     };
   } catch {
+    if (optedOut) {
+      return {
+        status: 200,
+        headers: { 'Cache-Control': 'no-store' },
+        body: { paragraphs: [], headingIndexes: [], unavailable: true, optOut: true },
+        kind: 'json',
+      };
+    }
     return {
       status: 200,
       headers: { 'Cache-Control': 'no-store' },
@@ -710,12 +774,12 @@ export async function handleAiProxy(
       const json = await safeParseJson<{
         error?: { message?: string };
         candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      }>(resp, deps.readPublicText);
+      }>(resp, deps.readPublicText, apiKey);
       if (!resp.ok) {
         return {
           status: resp.status,
           headers: noStore,
-          body: { error: redactSecrets(json.error?.message || 'Google AI Studio Fehler') },
+          body: { error: redactSecrets(json.error?.message || 'Google AI Studio Fehler', apiKey) },
           kind: 'json',
         };
       }
@@ -745,12 +809,12 @@ export async function handleAiProxy(
       const json = await safeParseJson<{
         error?: { message?: string };
         content?: Array<{ text?: string }>;
-      }>(resp, deps.readPublicText);
+      }>(resp, deps.readPublicText, apiKey);
       if (!resp.ok) {
         return {
           status: resp.status,
           headers: noStore,
-          body: { error: redactSecrets(json.error?.message || 'Anthropic Fehler') },
+          body: { error: redactSecrets(json.error?.message || 'Anthropic Fehler', apiKey) },
           kind: 'json',
         };
       }
@@ -785,12 +849,12 @@ export async function handleAiProxy(
     const json = await safeParseJson<{
       error?: { message?: string };
       choices?: Array<{ message?: { content?: string } }>;
-    }>(resp, deps.readPublicText);
+    }>(resp, deps.readPublicText, apiKey);
     if (!resp.ok) {
       return {
         status: resp.status,
         headers: noStore,
-        body: { error: redactSecrets(json.error?.message || 'KI-Provider Fehler') },
+        body: { error: redactSecrets(json.error?.message || 'KI-Provider Fehler', apiKey) },
         kind: 'json',
       };
     }
