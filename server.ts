@@ -35,6 +35,8 @@ const PORT = Number(process.env.PORT || 3000);
 interface CachedFeedEntry {
   rawText: string;
   fetchedAt: number;
+  etag?: string;
+  lastModified?: string;
 }
 
 const FEED_CACHE_TTL_MS = 90_000;
@@ -275,17 +277,43 @@ export function createApp(options: ServerAppOptions = {}) {
     if (!body) return;
     const forceRefresh = body.force === true;
     const now = Date.now();
-    const result = await handleFeedsFetch(body, runtimeDeps, {
-      getCachedRaw: (normalizedUrl: string) => {
-        if (forceRefresh) return undefined;
-        const cached = feedCache.get(normalizedUrl);
-        return cached && now - cached.fetchedAt < FEED_CACHE_TTL_MS ? cached.rawText : undefined;
-      },
-      onRawFeed: (normalizedUrl, rawText) => {
-        touchFeedCache(normalizedUrl, { rawText, fetchedAt: Date.now() });
-      },
-    });
-    await sendApiResult(req, res, result);
+    const abortController = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) abortController.abort();
+    };
+    req.on('close', onClose);
+    try {
+      const result = await handleFeedsFetch(body, runtimeDeps, {
+        signal: abortController.signal,
+        getCachedEntry: (normalizedUrl: string) => {
+          const cached = feedCache.get(normalizedUrl);
+          if (!cached) return undefined;
+          return {
+            rawText: cached.rawText,
+            etag: cached.etag,
+            lastModified: cached.lastModified,
+            fresh: !forceRefresh && now - cached.fetchedAt < FEED_CACHE_TTL_MS,
+          };
+        },
+        onRawFeed: (normalizedUrl, rawText, validators) => {
+          touchFeedCache(normalizedUrl, {
+            rawText,
+            fetchedAt: Date.now(),
+            etag: validators?.etag,
+            lastModified: validators?.lastModified,
+          });
+        },
+        onNotModified: (normalizedUrl) => {
+          const existing = feedCache.get(normalizedUrl);
+          if (existing) {
+            touchFeedCache(normalizedUrl, { ...existing, fetchedAt: Date.now() });
+          }
+        },
+      });
+      await sendApiResult(req, res, result);
+    } finally {
+      req.off('close', onClose);
+    }
   });
 
   app.get('/api/feeds/discover', async (req, res) => {

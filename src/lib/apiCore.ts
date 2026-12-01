@@ -402,24 +402,65 @@ export function handleDiagnosticsPost(body: Record<string, unknown> | null, enab
   return { status: 204, body: null, kind: 'empty' };
 }
 
+export async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.max(1, Math.min(limit, items.length));
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < items.length) {
+        const current = nextIndex++;
+        results[current] = await worker(items[current], current);
+      }
+    }),
+  );
+  return results;
+}
+
+export interface FeedCacheEntry {
+  rawText: string;
+  etag?: string;
+  lastModified?: string;
+  fresh: boolean;
+}
+
 export async function handleFeedsFetch(
   body: Record<string, unknown> | null,
   deps: ApiRuntimeDeps,
   options: {
+    signal?: AbortSignal;
+    concurrency?: number;
     onSourceResult?: (source: NewsSource, response: Response, articles: NewsArticle[]) => void;
     getCached?: (source: NewsSource) => NewsArticle[] | undefined;
     getCachedRaw?: (normalizedUrl: string) => string | undefined;
-    onRawFeed?: (normalizedUrl: string, rawText: string) => void;
+    getCachedEntry?: (normalizedUrl: string) => FeedCacheEntry | undefined;
+    onRawFeed?: (normalizedUrl: string, rawText: string, validators?: { etag?: string; lastModified?: string }) => void;
+    onNotModified?: (normalizedUrl: string) => void;
   } = {},
 ): Promise<ApiResult> {
-  const feeds = Array.isArray(body?.feeds) ? (body.feeds as NewsSource[]) : [];
+  const feeds = Array.isArray(body?.feeds) ? (body.feeds as Array<NewsSource & { etag?: string; lastModified?: string }>) : [];
   if (feeds.length === 0) {
     return { status: 200, body: { articles: [], feedStatuses: [] }, kind: 'json' };
   }
 
   const limitedFeeds = feeds.slice(0, 20);
-  const results = await Promise.all(
-    limitedFeeds.map(async (source) => {
+  const concurrency = Math.max(1, Math.min(options.concurrency ?? 5, 5));
+  const results = await runWithConcurrency(
+    limitedFeeds,
+    concurrency,
+    async (source) => {
+      if (options.signal?.aborted) {
+        return {
+          sourceId: typeof source?.id === 'string' ? source.id : 'unknown',
+          ok: false,
+          count: 0,
+          articles: [] as NewsArticle[],
+        };
+      }
       if (
         !source
         || typeof source !== 'object'
@@ -435,6 +476,18 @@ export async function handleFeedsFetch(
         };
       }
       const normalizedUrl = new URL(source.url).href;
+      const cachedEntry = options.getCachedEntry?.(normalizedUrl);
+      if (cachedEntry?.fresh) {
+        const articles = parseFeedPayload(cachedEntry.rawText, source).map(slimFeedArticle);
+        return {
+          sourceId: source.id,
+          ok: true,
+          count: articles.length,
+          etag: cachedEntry.etag,
+          lastModified: cachedEntry.lastModified,
+          articles,
+        };
+      }
       const cachedRaw = options.getCachedRaw?.(normalizedUrl);
       if (cachedRaw !== undefined) {
         const articles = parseFeedPayload(cachedRaw, source).map(slimFeedArticle);
@@ -447,15 +500,48 @@ export async function handleFeedsFetch(
 
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 5500);
+      const onOuterAbort = () => controller.abort();
+      options.signal?.addEventListener('abort', onOuterAbort, { once: true });
       try {
+        const headers: Record<string, string> = {
+          'User-Agent': OPENNEWS_USER_AGENT,
+          Accept: 'application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml, */*',
+          'Accept-Language': 'de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7',
+        };
+        const ifNoneMatch = cachedEntry?.etag || (typeof source.etag === 'string' ? source.etag.trim() : '');
+        const ifModifiedSince = cachedEntry?.lastModified || (typeof source.lastModified === 'string' ? source.lastModified.trim() : '');
+        if (ifNoneMatch) headers['If-None-Match'] = ifNoneMatch;
+        if (ifModifiedSince) headers['If-Modified-Since'] = ifModifiedSince;
+
         const response = await deps.fetchPublic(source.url, {
           signal: controller.signal,
-          headers: {
-            'User-Agent': OPENNEWS_USER_AGENT,
-            Accept: 'application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml, */*',
-            'Accept-Language': 'de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7',
-          },
+          headers,
         });
+        if (response.status === 304) {
+          await response.body?.cancel();
+          options.onNotModified?.(normalizedUrl);
+          if (cachedEntry?.rawText !== undefined) {
+            const articles = parseFeedPayload(cachedEntry.rawText, source).map(slimFeedArticle);
+            return {
+              sourceId: source.id,
+              ok: true,
+              count: articles.length,
+              notModified: true,
+              etag: response.headers.get('etag') || cachedEntry.etag,
+              lastModified: response.headers.get('last-modified') || cachedEntry.lastModified,
+              articles,
+            };
+          }
+          return {
+            sourceId: source.id,
+            ok: true,
+            count: 0,
+            notModified: true,
+            etag: response.headers.get('etag') || ifNoneMatch || undefined,
+            lastModified: response.headers.get('last-modified') || ifModifiedSince || undefined,
+            articles: [] as NewsArticle[],
+          };
+        }
         if (!response.ok) {
           await response.body?.cancel();
           return { sourceId: source.id, ok: false, count: 0, articles: [] as NewsArticle[] };
@@ -463,20 +549,37 @@ export async function handleFeedsFetch(
         const rawText = repairTruncatedFeedXml(
           await deps.readPublicText(response, 1_800_000, { truncateOnLimit: true }),
         );
-        options.onRawFeed?.(normalizedUrl, rawText);
+        const etag = response.headers.get('etag')?.trim() || undefined;
+        const lastModified = response.headers.get('last-modified')?.trim() || undefined;
+        options.onRawFeed?.(normalizedUrl, rawText, { etag, lastModified });
         const articles = parseFeedPayload(rawText, source).map(slimFeedArticle);
         options.onSourceResult?.(source, response, articles);
-        return { sourceId: source.id, ok: true, count: articles.length, articles };
+        return {
+          sourceId: source.id,
+          ok: true,
+          count: articles.length,
+          etag,
+          lastModified,
+          articles,
+        };
       } catch {
         return { sourceId: source.id, ok: false, count: 0, articles: [] as NewsArticle[] };
       } finally {
         clearTimeout(timeout);
+        options.signal?.removeEventListener('abort', onOuterAbort);
       }
-    }),
+    },
   );
 
   const allArticles = results.flatMap((r) => r.articles);
-  const feedStatuses = results.map(({ sourceId, ok, count }) => ({ sourceId, ok, count }));
+  const feedStatuses = results.map(({ sourceId, ok, count, notModified, etag, lastModified }) => ({
+    sourceId,
+    ok,
+    count,
+    ...(notModified ? { notModified: true } : {}),
+    ...(etag ? { etag } : {}),
+    ...(lastModified ? { lastModified } : {}),
+  }));
   return {
     status: 200,
     headers: { 'Cache-Control': 'no-store' },

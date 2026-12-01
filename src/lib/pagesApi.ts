@@ -58,6 +58,27 @@ const defaultGeneralLimiter = createSlidingWindowLimiter(RATE_LIMIT_GENERAL);
 const defaultAiLimiter = createSlidingWindowLimiter(RATE_LIMIT_AI);
 const defaultTtsLimiter = createSlidingWindowLimiter(RATE_LIMIT_TTS);
 
+const PAGES_FEED_CACHE_TTL_MS = 3 * 60_000;
+const MAX_PAGES_FEED_CACHE_ENTRIES = 120;
+const pagesFeedCache = new Map<string, { rawText: string; fetchedAt: number; etag?: string; lastModified?: string }>();
+
+function touchPagesFeedCache(
+  key: string,
+  entry: { rawText: string; fetchedAt: number; etag?: string; lastModified?: string },
+): void {
+  if (pagesFeedCache.has(key)) pagesFeedCache.delete(key);
+  pagesFeedCache.set(key, entry);
+  while (pagesFeedCache.size > MAX_PAGES_FEED_CACHE_ENTRIES) {
+    const oldest = pagesFeedCache.keys().next().value;
+    if (oldest !== undefined) pagesFeedCache.delete(oldest);
+    else break;
+  }
+}
+
+export function clearPagesFeedCache(): void {
+  pagesFeedCache.clear();
+}
+
 function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -284,7 +305,38 @@ export async function handlePagesApiRequest(
   if (path === '/api/feeds/fetch' && method === 'POST') {
     const parsed = await readJsonBody(request);
     if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status, limitHeaders);
-    return toResponse(await handleFeedsFetch(parsed.value, runtimeDeps), limitHeaders);
+    const forceRefresh = parsed.value.force === true;
+    const now = Date.now();
+    return toResponse(
+      await handleFeedsFetch(parsed.value, runtimeDeps, {
+        signal: request.signal,
+        getCachedEntry: (normalizedUrl) => {
+          const cached = pagesFeedCache.get(normalizedUrl);
+          if (!cached) return undefined;
+          return {
+            rawText: cached.rawText,
+            etag: cached.etag,
+            lastModified: cached.lastModified,
+            fresh: !forceRefresh && now - cached.fetchedAt < PAGES_FEED_CACHE_TTL_MS,
+          };
+        },
+        onRawFeed: (normalizedUrl, rawText, validators) => {
+          touchPagesFeedCache(normalizedUrl, {
+            rawText,
+            fetchedAt: Date.now(),
+            etag: validators?.etag,
+            lastModified: validators?.lastModified,
+          });
+        },
+        onNotModified: (normalizedUrl) => {
+          const existing = pagesFeedCache.get(normalizedUrl);
+          if (existing) {
+            touchPagesFeedCache(normalizedUrl, { ...existing, fetchedAt: Date.now() });
+          }
+        },
+      }),
+      limitHeaders,
+    );
   }
 
   if (path === '/api/feeds/discover' && method === 'GET') {
