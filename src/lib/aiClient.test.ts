@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AI_PROVIDERS, buildSummaryPrompt, DEFAULT_AI_CONFIG, migrateAIConfig } from './aiClient';
+import { AI_PROVIDERS, buildSummaryPrompt, DEFAULT_AI_CONFIG, isReasoningModel, migrateAIConfig } from './aiClient';
+import { handleAiProxy } from './apiCore';
 
-import { buildGroundedPrompt, parseArticleAnswer, parseBriefingText, parseSourcedReport, parseSummaryBullets } from './aiResponse';
+import { buildGroundedPrompt, parseArticleAnswer, parseBriefingText, parseModelObject, parseSourcedReport, parseSummaryBullets } from './aiResponse';
 test('Google offers moving aliases and migrates the previous Flash defaults', () => {
   assert.deepEqual(AI_PROVIDERS.find(provider => provider.id === 'google')?.models.map(model => model.id), [
     'gemini-flash-latest', 'gemini-flash-lite-latest',
@@ -56,4 +57,77 @@ test('summary styles select distinct instructions and allow five answers for the
   assert.match(buildSummaryPrompt(input, 'five-w'), /Wer, Was, Wann, Wo und Warum/);
   assert.notEqual(buildSummaryPrompt(input, 'highlights'), buildSummaryPrompt(input, 'plain'));
   assert.equal(parseSummaryBullets(JSON.stringify({ bullets: ['1','2','3','4','5'] }), 5).length, 5);
+});
+
+test('parseModelObject, parseSummaryBullets, parseArticleAnswer, parseBriefingText, and parseSourcedReport handle realistic LLM quirks safely', () => {
+  // Prose before fenced JSON block
+  assert.deepEqual(parseModelObject('Hier ist die Antwort:\n```json\n{"ok":true}\n```'), { ok: true });
+  // Truncates extra bullet cleanly instead of rejecting
+  assert.deepEqual(parseSummaryBullets(JSON.stringify({ bullets: ['A', 'B', 'C'] }), 2), ['A', 'B']);
+  // Typographic quotes / spacing normalized without relaxing anti-hallucination
+  const article = 'Die Ministerin sagte: „Wir investieren  mehr“ — besonders im Norden.';
+  assert.deepEqual(
+    parseArticleAnswer('{"answer":"Investitionen.","quote":"„Wir investieren mehr“ — besonders"}', article),
+    { answer: 'Investitionen.', quote: '„Wir investieren mehr“ — besonders' },
+  );
+  // Case-insensitive source comparison
+  assert.equal(
+    parseBriefingText('{"text":"Laut tagesschau beginnt heute der Gipfel."}', ['Tagesschau']),
+    'Laut tagesschau beginnt heute der Gipfel.',
+  );
+  // Multi-article report (>= 4 sources) tolerates 1 missing citation while still rejecting fabrications
+  const weekly = JSON.stringify({
+    sections: [
+      { text: 'Politik', sources: [1, 2, 3, 4] },
+      { text: 'Wirtschaft', sources: [5, 6, 7] },
+    ],
+  });
+  assert.equal(parseSourcedReport(weekly, 8).length, 2);
+  assert.throws(() => parseSourcedReport(JSON.stringify({
+    sections: [
+      { text: 'Politik', sources: [1, 2] },
+      { text: 'Wirtschaft', sources: [3] },
+    ],
+  }), 8));
+});
+
+test('handleAiProxy forwards JSON mode, omits temperature for o4-mini, and reads Anthropic text past thinking blocks', async () => {
+  assert.equal(isReasoningModel('o4-mini'), true);
+  assert.equal(isReasoningModel('gpt-4.1-mini'), false);
+
+  const captured: Array<{ url: string; payload: Record<string, unknown> }> = [];
+  const makeDeps = (responseBody: unknown) => ({
+    fetchPublic: async (url: string, init?: RequestInit) => {
+      captured.push({ url, payload: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown> });
+      return new Response(JSON.stringify(responseBody), { status: 200 });
+    },
+    readPublicText: async (resp: Response) => resp.text(),
+  });
+
+  const googleRes = await handleAiProxy(
+    { provider: 'google', apiKey: 'test-key-1', model: 'gemini-flash-latest', prompt: 'Hi', expectJson: true },
+    makeDeps({ candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }] }),
+  );
+  assert.equal(googleRes.status, 200);
+  assert.equal((captured[0].payload.generationConfig as Record<string, unknown>).responseMimeType, 'application/json');
+
+  const openaiRes = await handleAiProxy(
+    { provider: 'openai', apiKey: 'test-key-2', model: 'o4-mini', prompt: 'Hi', expectJson: true },
+    makeDeps({ choices: [{ message: { content: '{"ok":true}' } }] }),
+  );
+  assert.equal(openaiRes.status, 200);
+  assert.equal('temperature' in captured[1].payload, false);
+  assert.deepEqual(captured[1].payload.response_format, { type: 'json_object' });
+
+  const anthropicRes = await handleAiProxy(
+    { provider: 'anthropic', apiKey: 'test-key-3', model: 'claude-sonnet-4-5', prompt: 'Hi', expectJson: true },
+    makeDeps({
+      content: [
+        { type: 'thinking', thinking: 'internal' },
+        { type: 'text', text: '{"ok":true}' },
+      ],
+    }),
+  );
+  assert.equal(anthropicRes.status, 200);
+  assert.deepEqual(anthropicRes.body, { text: '{"ok":true}' });
 });

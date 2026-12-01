@@ -10,32 +10,56 @@ export function buildGroundedPrompt(instructions: string, data: object): string 
 
 const invalidResponse = () => new Error('Die KI-Antwort hat ein ungültiges Format.');
 
+function normalizeQuotesAndSpace(value: string): string {
+  return value
+    .replace(/[„“”»«]/g, '"')
+    .replace(/[‚‘’]/g, "'")
+    .replace(/[–—]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function parseModelObject(raw: string): Record<string, unknown> {
   if (raw.length > 24_000) throw invalidResponse();
-  const cleaned = raw.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1');
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(cleaned);
-  } catch {
-    throw invalidResponse();
+  const trimmed = raw.trim();
+  const candidates: string[] = [trimmed];
+  const fenceMatch = trimmed.match(/```(?:json)?\s*\n?([\s\S]*?)\n?\s*```/i);
+  if (fenceMatch?.[1]) candidates.unshift(fenceMatch[1].trim());
+
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    candidates.push(trimmed.slice(firstBrace, lastBrace + 1));
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw invalidResponse();
-  return parsed as Record<string, unknown>;
+
+  for (const candidate of candidates) {
+    try {
+      const parsed: unknown = JSON.parse(candidate);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      // Try next extraction candidate
+    }
+  }
+  throw invalidResponse();
 }
 
 export function parseSummaryBullets(raw: string, maxBullets = 4): string[] {
   const { bullets } = parseModelObject(raw);
-  if (!Array.isArray(bullets) || bullets.length < 1 || bullets.length > maxBullets ||
-    !bullets.every(item => typeof item === 'string' && item.trim().length > 0 && item.length <= 700)) {
+  if (!Array.isArray(bullets) || bullets.length < 1) throw invalidResponse();
+  const limited = bullets.slice(0, maxBullets);
+  if (!limited.every(item => typeof item === 'string' && item.trim().length > 0 && item.length <= 700)) {
     throw invalidResponse();
   }
-  return bullets.map(item => item.trim());
+  return limited.map(item => item.trim());
 }
 
 export function parseBriefingText(raw: string, sources: string[]): string {
   const { text } = parseModelObject(raw);
-  if (typeof text !== 'string' || !text.trim() || text.length > 4_000 ||
-    !sources.some(source => source.trim() && text.includes(source))) {
+  if (typeof text !== 'string' || !text.trim() || text.length > 4_000) throw invalidResponse();
+  const lower = text.toLowerCase();
+  if (!sources.some(source => source.trim() && lower.includes(source.trim().toLowerCase()))) {
     throw invalidResponse();
   }
   return text.trim();
@@ -47,8 +71,12 @@ export function parseArticleAnswer(raw: string, articleText: string): ArticleAns
   const { answer, quote } = parseModelObject(raw);
   if (answer === null && quote === null) return { answer, quote };
   if (typeof answer !== 'string' || !answer.trim() || answer.length > 1200 ||
-    typeof quote !== 'string' || !quote.trim() || quote.length > 450 ||
-    !articleText.includes(quote.trim())) throw invalidResponse();
+    typeof quote !== 'string' || !quote.trim() || quote.length > 450) {
+    throw invalidResponse();
+  }
+  const normalizedQuote = normalizeQuotesAndSpace(quote);
+  const normalizedArticle = normalizeQuotesAndSpace(articleText);
+  if (!normalizedQuote || !normalizedArticle.includes(normalizedQuote)) throw invalidResponse();
   return { answer: answer.trim(), quote: quote.trim() };
 }
 
@@ -67,6 +95,7 @@ export function parseSourcedReport(raw: string, sourceCount: number) {
     ids.forEach(id => cited.add(id));
     return { text: text.trim(), sources: ids };
   });
-  if (cited.size !== sourceCount) throw invalidResponse();
+  const requiredCited = sourceCount >= 4 ? Math.max(sourceCount - 1, Math.ceil(sourceCount * 0.75)) : sourceCount;
+  if (cited.size < requiredCited) throw invalidResponse();
   return report;
 }

@@ -720,6 +720,7 @@ export async function handleAiProxy(
   const model = typeof body?.model === 'string' ? body.model.trim() : '';
   const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
   const customEndpoint = String(body?.customEndpoint || '').trim();
+  const expectJson = body?.expectJson === true;
   const noStore = { 'Cache-Control': 'no-store' };
 
   if (!prompt || !model) {
@@ -768,7 +769,10 @@ export async function handleAiProxy(
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.3 },
+          generationConfig: {
+            temperature: 0.3,
+            ...(expectJson ? { responseMimeType: 'application/json' } : {}),
+          },
         }),
       });
       const json = await safeParseJson<{
@@ -808,7 +812,7 @@ export async function handleAiProxy(
       });
       const json = await safeParseJson<{
         error?: { message?: string };
-        content?: Array<{ text?: string }>;
+        content?: Array<{ type?: string; text?: string }>;
       }>(resp, deps.readPublicText, apiKey);
       if (!resp.ok) {
         return {
@@ -818,10 +822,11 @@ export async function handleAiProxy(
           kind: 'json',
         };
       }
+      const textBlock = json.content?.find(part => part.type === 'text')?.text ?? json.content?.[0]?.text ?? '';
       return {
         status: 200,
         headers: noStore,
-        body: { text: json.content?.[0]?.text || '' },
+        body: { text: textBlock },
         kind: 'json',
       };
     }
@@ -833,6 +838,17 @@ export async function handleAiProxy(
           ? 'https://api.mistral.ai/v1/chat/completions'
           : customEndpoint;
 
+    const openaiPayload: Record<string, unknown> = {
+      model,
+      messages: [{ role: 'user', content: prompt }],
+    };
+    if (!/^(?:o1|o3|o4)(?:$|-)/i.test(model)) {
+      openaiPayload.temperature = 0.3;
+    }
+    if (expectJson && (provider === 'openai' || provider === 'mistral')) {
+      openaiPayload.response_format = { type: 'json_object' };
+    }
+
     const resp = await deps.fetchPublic(endpoint, {
       method: 'POST',
       signal: controller.signal,
@@ -840,11 +856,7 @@ export async function handleAiProxy(
         'Content-Type': 'application/json',
         ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
       },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: 'user', content: prompt }],
-        temperature: 0.3,
-      }),
+      body: JSON.stringify(openaiPayload),
     });
     const json = await safeParseJson<{
       error?: { message?: string };
