@@ -170,10 +170,7 @@ export function ReaderSummaryDialog({
                     <li key={prev.id}>
                       <button
                         type="button"
-                        onClick={() => {
-                          onClose();
-                          onOpenArticle(prev);
-                        }}
+                        onClick={() => onOpenArticle(prev)}
                         className="flex min-h-11 w-full flex-col justify-center py-2 text-left hover:text-[var(--accent)]"
                       >
                         <span className="text-[11px] font-medium text-[var(--muted)]">

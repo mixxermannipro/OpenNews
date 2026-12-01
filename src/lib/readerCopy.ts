@@ -33,6 +33,7 @@ export interface ReaderCopy {
   briefingIntroLabel: string;
   briefingQuickNotesLabel: string;
   briefingAiLabel: string;
+  speechError: string;
 }
 
 const COPY: Record<AppLanguage, ReaderCopy> = {
@@ -69,6 +70,7 @@ const COPY: Record<AppLanguage, ReaderCopy> = {
     briefingIntroLabel: 'Einleitung',
     briefingQuickNotesLabel: 'Kurz notiert',
     briefingAiLabel: 'KI-Tagesüberblick',
+    speechError: 'Vorlesen konnte nicht gestartet werden.',
   },
   en: {
     resumeReading: pct => `Resumed at ${pct}%`,
@@ -103,6 +105,7 @@ const COPY: Record<AppLanguage, ReaderCopy> = {
     briefingIntroLabel: 'Introduction',
     briefingQuickNotesLabel: 'Quick notes',
     briefingAiLabel: 'AI Daily Briefing',
+    speechError: 'Could not start read-aloud playback.',
   },
   fr: {
     resumeReading: pct => `Reprise à ${pct} %`,
@@ -137,6 +140,7 @@ const COPY: Record<AppLanguage, ReaderCopy> = {
     briefingIntroLabel: 'Introduction',
     briefingQuickNotesLabel: 'En bref',
     briefingAiLabel: 'Briefing IA',
+    speechError: 'Impossible de lancer la lecture audio.',
   },
   es: {
     resumeReading: pct => `Continuando en ${pct} %`,
@@ -171,6 +175,7 @@ const COPY: Record<AppLanguage, ReaderCopy> = {
     briefingIntroLabel: 'Introducción',
     briefingQuickNotesLabel: 'En breve',
     briefingAiLabel: 'Resumen IA',
+    speechError: 'No se pudo iniciar la lectura en voz alta.',
   },
   it: {
     resumeReading: pct => `Ripreso al ${pct}%`,
@@ -205,6 +210,7 @@ const COPY: Record<AppLanguage, ReaderCopy> = {
     briefingIntroLabel: 'Introduzione',
     briefingQuickNotesLabel: 'In breve',
     briefingAiLabel: 'Briefing IA',
+    speechError: 'Impossibile avviare la lettura ad alta voce.',
   },
   pt: {
     resumeReading: pct => `Retomado em ${pct}%`,
@@ -239,6 +245,7 @@ const COPY: Record<AppLanguage, ReaderCopy> = {
     briefingIntroLabel: 'Introdução',
     briefingQuickNotesLabel: 'Notas rápidas',
     briefingAiLabel: 'Resumo IA',
+    speechError: 'Não foi possível iniciar a leitura em voz alta.',
   },
 };
 

@@ -254,12 +254,26 @@
   pointer-events: none;
 }
 
+.reader-bottom-dock {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
 @media (width < 48rem) {
-  .reader-actions {
+  .reader-bottom-dock {
     position: absolute;
     bottom: 0;
     inset-inline: 0;
     z-index: 20;
+    pointer-events: none;
+  }
+
+  .reader-bottom-dock > * {
+    pointer-events: auto;
+  }
+
+  .reader-actions {
     background: color-mix(in srgb, var(--canvas) 84%, transparent);
     -webkit-backdrop-filter: blur(20px) saturate(145%);
     backdrop-filter: blur(20px) saturate(145%);
@@ -273,6 +287,10 @@
 
   .reader-body {
     padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  }
+
+  .reader-body[data-audio-active="true"] {
+    padding-bottom: calc(9.5rem + env(safe-area-inset-bottom));
   }
 
   .reader-actions[data-scroll-hidden="true"]:not(:has(:focus-visible, .reader-menu[open])) {

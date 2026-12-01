@@ -46,6 +46,20 @@ export function ReaderHeader({
 }) {
   const { t, formatRelative, formatHeaderDate } = useI18n();
 
+  const translationNotice = translate ? (
+    <div className="mt-3 text-sm" role="status">
+      {translationError
+        ? 'Übersetzung gerade nicht verfügbar. Für den Modell-Download wird WLAN benötigt.'
+        : hasTranslation
+          ? (
+            <button type="button" className="choice-pill" onClick={onToggleOriginal}>
+              {showOriginal ? 'Deutsch anzeigen' : 'Original anzeigen'}
+            </button>
+          )
+          : 'Übersetzung wird vorbereitet …'}
+    </div>
+  ) : null;
+
   return (
     <>
       {newspaperMode ? (
@@ -71,6 +85,7 @@ export function ReaderHeader({
           >
             {title}
           </h1>
+          {translationNotice}
           <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--muted)] tabular-nums">
             {article.author && (
               <>
@@ -104,19 +119,7 @@ export function ReaderHeader({
             {title}
           </h1>
 
-          {translate && (
-            <div className="mt-3 text-sm" role="status">
-              {translationError
-                ? 'Übersetzung gerade nicht verfügbar. Für den Modell-Download wird WLAN benötigt.'
-                : hasTranslation
-                  ? (
-                    <button type="button" className="choice-pill" onClick={onToggleOriginal}>
-                      {showOriginal ? 'Deutsch anzeigen' : 'Original anzeigen'}
-                    </button>
-                  )
-                  : 'Übersetzung wird vorbereitet …'}
-            </div>
-          )}
+          {translationNotice}
 
           <div className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-[var(--line)] pb-4 text-xs text-[var(--muted)] tabular-nums">
             <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink)]">
