@@ -11,6 +11,8 @@ export type DiscoverSourceTab = 'discover' | 'international' | 'media';
 const CATEGORY_STOP_FOLD = new Set([
   'alle', 'politik', 'wirtschaft', 'technologie', 'wissenschaft', 'europa', 'gesellschaft', 'kultur', 'sport',
   'all', 'politics', 'business', 'economy', 'technology', 'science', 'europe', 'society', 'culture', 'sports',
+  'politique', 'economie', 'sciences', 'societe', 'politica', 'economia', 'tecnologia', 'ciencia', 'sociedad',
+  'cultura', 'deportes', 'scienza', 'societa', 'desporto', 'esportes', 'sociedade', 'ciencias',
 ]);
 
 const ENTITY_STOPWORDS = new Set([
@@ -33,6 +35,15 @@ const ENTITY_STOPWORDS = new Set([
   'neben', 'dabei', 'damit', 'dazu', 'dafuer', 'dagegen', 'offenbar', 'weiter', 'erneut', 'fast',
   'tagesschau', 'zdfheute', 'deutschlandfunk', 'spiegel', 'zeit', 'sueddeutsche', 'handelsblatt',
   'faz', 'welt', 'ntv', 'heise', 'golem', 'bbc', 'guardian', 'reuters', 'dpa', 'afp', 'apa', 'sda',
+  // FR / ES / IT / PT sentence starters and common function words
+  'les', 'des', 'une', 'pour', 'dans', 'avec', 'sur', 'par', 'plus', 'apres', 'avant', 'comme', 'cette',
+  'sont', 'tout', 'tous', 'sans', 'entre', 'mais', 'chez', 'sous', 'vers', 'comment', 'pourquoi', 'quand',
+  'los', 'las', 'una', 'uno', 'para', 'por', 'con', 'sin', 'tras', 'ante', 'como', 'sobre', 'pero', 'mas',
+  'desde', 'hasta', 'todo', 'todos', 'esta', 'este', 'esto', 'cuando', 'donde', 'como', 'porque',
+  'gli', 'del', 'della', 'dello', 'delle', 'degli', 'nel', 'nella', 'sul', 'sulla', 'dal', 'dalla',
+  'per', 'tra', 'fra', 'dopo', 'prima', 'come', 'questo', 'questa', 'anche', 'tutto', 'sono', 'cosa',
+  'pelo', 'pela', 'pelos', 'pelas', 'uma', 'uns', 'umas', 'com', 'sem', 'sob', 'mais', 'ainda',
+  'depois', 'antes', 'muito', 'esse', 'essa', 'isso', 'quem', 'qual', 'onde', 'quando',
 ]);
 
 const FALLBACK_SUGGESTIONS: Record<AppLanguage, readonly string[]> = {
@@ -267,8 +278,8 @@ export function extractLiveSearchSuggestions(
 
   for (const article of articles.slice(0, 160)) {
     if (isAdvertorial(article)) continue;
-    // Extract capitalized terms / acronyms (e.g. "USA", "KI", "Bundestag", "Ukraine", "Nvidia", "EZB")
-    const words = article.title.match(/\b[A-ZÄÖÜ][A-Za-zÄÖÜäöüß0-9-]{1,22}\b/g) ?? [];
+    // Extract capitalized terms / acronyms including accented Unicode letters (e.g. "USA", "KI", "Sánchez", "Élysée")
+    const words = article.title.match(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}-]{1,22}(?![\p{L}\p{N}])/gu) ?? [];
     const seenInArticle = new Set<string>();
     for (const rawWord of words) {
       const clean = rawWord.replace(/^-+|-+$/g, '');

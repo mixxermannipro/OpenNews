@@ -13,13 +13,31 @@ const xmlParser = new XMLParser({
 });
 
 const STOP_WORDS = new Set([
+  // DE
   'der', 'die', 'das', 'ein', 'eine', 'einer', 'eines', 'und', 'oder', 'aber',
   'mit', 'von', 'für', 'auf', 'ist', 'sind', 'war', 'wird', 'werden', 'hat',
   'haben', 'nach', 'über', 'unter', 'bei', 'aus', 'zum', 'zur', 'dem', 'den',
   'des', 'sich', 'nicht', 'auch', 'noch', 'wie', 'was', 'wer', 'wir', 'ihr',
   'sie', 'man', 'als', 'dass', 'mehr', 'neue', 'neuer', 'neues', 'vor', 'durch',
+  // EN
   'the', 'and', 'for', 'with', 'that', 'this', 'from', 'are', 'was', 'were',
   'has', 'have', 'into', 'over', 'after', 'about', 'will', 'new', 'more',
+  // FR
+  'dans', 'avec', 'pour', 'plus', 'sont', 'cette', 'tout', 'tous', 'mais', 'vous',
+  'nous', 'elle', 'elles', 'comme', 'leur', 'leurs', 'entre', 'aussi', 'sans', 'être',
+  'etre', 'fait', 'après', 'apres', 'avant', 'sous', 'chez', 'dont', 'notre', 'votre',
+  // ES
+  'para', 'como', 'pero', 'todo', 'todos', 'esta', 'este', 'esto', 'sobre', 'cuando',
+  'donde', 'desde', 'hasta', 'también', 'tambien', 'tiene', 'puede', 'fueron', 'sido',
+  'hace', 'entre', 'unas', 'unos', 'tras', 'ante', 'ellos', 'ellas', 'esta', 'estos',
+  // IT
+  'della', 'dello', 'delle', 'degli', 'nella', 'nello', 'nelle', 'negli', 'sulla', 'dalla',
+  'sono', 'stato', 'stata', 'stati', 'essere', 'hanno', 'anche', 'come', 'tutto', 'tutti',
+  'questo', 'questa', 'questi', 'quello', 'quella', 'dopo', 'prima', 'molto', 'verso', 'senza',
+  // PT
+  'pelo', 'pela', 'pelos', 'pelas', 'mais', 'muito', 'esse', 'essa', 'isso', 'isto',
+  'foram', 'seria', 'pode', 'ainda', 'depois', 'antes', 'também', 'tambem', 'você', 'voce',
+  'eles', 'elas', 'seus', 'suas', 'numa', 'numas', 'pela', 'pelas', 'entre', 'sobre',
 ]);
 
 const NAMED_HTML_ENTITIES: Record<string, string> = {
@@ -126,42 +144,42 @@ export function extractKeywords(title: string, summary: string): string[] {
 }
 
 const feedSections = new Map<string, NewsSource['category']>([
-  ['politik', 'Politik'], ['inland', 'Politik'], ['ausland', 'Politik'],
-  ['wirtschaft', 'Wirtschaft'], ['finanzen', 'Wirtschaft'],
-  ['technologie', 'Technologie'], ['digital', 'Technologie'], ['netzwelt', 'Technologie'], ['tech', 'Technologie'],
-  ['wissenschaft', 'Wissenschaft'], ['wissen', 'Wissenschaft'], ['science', 'Wissenschaft'],
-  ['europa', 'Europa'],
-  ['gesellschaft', 'Gesellschaft'], ['panorama', 'Gesellschaft'], ['gesundheit', 'Gesellschaft'],
-  ['kultur', 'Kultur'], ['feuilleton', 'Kultur'], ['medien', 'Kultur'],
-  ['sport', 'Sport'], ['fußball', 'Sport'], ['football', 'Sport'],
+  ['politik', 'Politik'], ['inland', 'Politik'], ['ausland', 'Politik'], ['politics', 'Politik'], ['politique', 'Politik'], ['política', 'Politik'], ['politica', 'Politik'],
+  ['wirtschaft', 'Wirtschaft'], ['finanzen', 'Wirtschaft'], ['business', 'Wirtschaft'], ['economy', 'Wirtschaft'], ['économie', 'Wirtschaft'], ['economie', 'Wirtschaft'], ['economía', 'Wirtschaft'], ['economia', 'Wirtschaft'],
+  ['technologie', 'Technologie'], ['digital', 'Technologie'], ['netzwelt', 'Technologie'], ['tech', 'Technologie'], ['technology', 'Technologie'], ['tecnología', 'Technologie'], ['tecnologia', 'Technologie'],
+  ['wissenschaft', 'Wissenschaft'], ['wissen', 'Wissenschaft'], ['science', 'Wissenschaft'], ['sciences', 'Wissenschaft'], ['ciencia', 'Wissenschaft'], ['scienza', 'Wissenschaft'], ['ciência', 'Wissenschaft'],
+  ['europa', 'Europa'], ['europe', 'Europa'],
+  ['gesellschaft', 'Gesellschaft'], ['panorama', 'Gesellschaft'], ['gesundheit', 'Gesellschaft'], ['society', 'Gesellschaft'], ['société', 'Gesellschaft'], ['sociedad', 'Gesellschaft'], ['società', 'Gesellschaft'], ['sociedade', 'Gesellschaft'],
+  ['kultur', 'Kultur'], ['feuilleton', 'Kultur'], ['medien', 'Kultur'], ['culture', 'Kultur'], ['cultura', 'Kultur'],
+  ['sport', 'Sport'], ['fußball', 'Sport'], ['football', 'Sport'], ['sports', 'Sport'], ['deportes', 'Sport'], ['desporto', 'Sport'], ['esportes', 'Sport'], ['calcio', 'Sport'], ['fútbol', 'Sport'], ['futebol', 'Sport'],
 ]);
 
 function matchCategoryText(hay: string): Exclude<NewsCategory, 'Alle' | 'Für dich'> | undefined {
-  if (/\b(sport|bundesliga|fußball|fussball|champions league|europa league|conference league|wm-star|wm-qualifikation|olympia|formel 1|tennis|handball|eishockey|biathlon|ski-weltcup|weltcup|fc bayern|bvb|borussia|dfb|bundestrainer|torwart|spieltag|transfermarkt|abstiegskampf|meisterschale|nba|nfl|nhl|tour de france|grand slam|champions)\b/u.test(hay)) {
+  if (/\b(sport|sports|deportes|desporto|esportes|bundesliga|fußball|fussball|fútbol|futebol|calcio|ligue 1|la liga|serie a|champions league|europa league|conference league|wm-star|wm-qualifikation|olympia|formel 1|tennis|handball|eishockey|biathlon|ski-weltcup|weltcup|fc bayern|bvb|borussia|dfb|bundestrainer|torwart|spieltag|transfermarkt|abstiegskampf|meisterschale|nba|nfl|nhl|tour de france|grand slam|champions)\b/u.test(hay)) {
     return 'Sport';
   }
-  if (/\b(eu-kommission|eu-parlament|europaparlament|europäische union|europapolitik|eu-gipfel|eu-staaten|brüssel|ezb|eurozone|strasbourg|schengen|eu-)\b/u.test(hay)) {
+  if (/\b(eu-kommission|eu-parlament|europaparlament|europäische union|europapolitik|eu-gipfel|eu-staaten|brüssel|bruxelles|bruselas|ezb|bce|eurozone|strasbourg|schengen|eu-|union européenne|unión europea|unione europea|união europeia)\b/u.test(hay)) {
     return 'Europa';
   }
-  if (/(?:^|[\s\-:„"‚'(/])(?:[\p{L}]*politik|bundestag|bundesrat|bundesregierung|regierung|kanzler(?:amt|in)?|wahl(?:kampf|en)?|partei(?:en)?|koalition|diplomatie|nato|ukraine|gaza|minister(?:ium|in|präsident[\p{L}]*)?|renten(?:streit|paket|reform|alter|kasse|politik)|rente mit 63|respekt-rente|sozialstaat|bundeswehr|sanktion(?:en)?|parlament|senat|kongress|waffenruhe|asyl[\p{L}]*|migration)\b/u.test(hay)) {
+  if (/(?:^|[\s\-:„"‚'(/])(?:[\p{L}]*politik|politique|pol[ií]tica|bundestag|bundesrat|bundesregierung|regierung|gouvernement|gobierno|governo|kanzler(?:amt|in)?|wahl(?:kampf|en)?|[eé]lections?|elecciones|elezioni|elei[cç][oõ]es|partei(?:en)?|koalition|diplomatie|diplomacia|nato|otan|ukraine|ucrania|gaza|minister(?:ium|in|präsident[\p{L}]*)?|ministre|ministro|renten(?:streit|paket|reform|alter|kasse|politik)|rente mit 63|respekt-rente|sozialstaat|bundeswehr|sanktion(?:en)?|parlament|parlamento|parlement|senat|s[eé]nat|senado|kongress|congreso|waffenruhe|asyl[\p{L}]*|migration)\b/u.test(hay)) {
     return 'Politik';
   }
-  if (/\b(europa|europäisch[\p{L}]*)\b/u.test(hay)) {
+  if (/\b(europa|europe|europäisch[\p{L}]*|europ[eé]en(?:ne)?s?|europe[oa]s?)\b/u.test(hay)) {
     return 'Europa';
   }
-  if (/(?:^|[\s\-:„"‚'(/])(?:[\p{L}]*wirtschaft|wirtschafts[\p{L}]*|börse|dax|inflation|aktien|konjunktur|unternehmen|handel(?:sstreit|skrieg)?|zinsen|leitzins|bank(?:en)?|euro|zölle|us-zölle|strafzölle|zollkonflikt|tarifvertr[\p{L}]*|arbeitsmarkt|gewerkschaft|insolvenz|stellenabbau|quartalszahlen|milliarden|autoindustrie|energiepreis|strompreis|gaspreis)\b/u.test(hay)) {
+  if (/(?:^|[\s\-:„"‚'(/])(?:[\p{L}]*wirtschaft|wirtschafts[\p{L}]*|[eé]conomie|econom[ií]a|börse|bourse|bolsa|borsa|dax|cac 40|ibex|inflation|inflaci[oó]n|inflazione|infla[cç][aã]o|aktien|konjunktur|unternehmen|entreprises?|empresas?|handel(?:sstreit|skrieg)?|zinsen|leitzins|bank(?:en)?|banques?|bancos?|euro-?kurs|milliarden euro|millionen euro|zölle|us-zölle|strafzölle|zollkonflikt|aranceles|dazi|tarifas|tarifvertr[\p{L}]*|arbeitsmarkt|gewerkschaft|insolvenz|stellenabbau|quartalszahlen|milliarden|autoindustrie|energiepreis|strompreis|gaspreis)\b/u.test(hay)) {
     return 'Wirtschaft';
   }
-  if (/\b(ki|künstliche intelligenz|ai|software|chip|chips|halbleiter|hardware|apple|google|microsoft|openai|nvidia|linux|android|iphone|smartphone|cyber[\p{L}]*|hacker|ransomware|tech|digital[\p{L}]*|robot(?:er|axi)?|quantencomputer|rechenzentrum|cloud|open source)\b/u.test(hay)) {
+  if (/\b(ki|künstliche intelligenz|ai|ia|intelligence artificielle|inteligencia artificial|intelligenza artificiale|inteligência artificial|software|chip|chips|halbleiter|hardware|apple|google|microsoft|openai|nvidia|linux|android|iphone|smartphone|cyber[\p{L}]*|ciber[\p{L}]*|hacker|ransomware|tech|technologie|tecnolog[ií]a|digital[\p{L}]*|num[eé]rique|robot(?:er|axi)?|quantencomputer|rechenzentrum|cloud|open source)\b/u.test(hay)) {
     return 'Technologie';
   }
-  if (/\b(wissenschaft|forschung|forscher[\p{L}]*|studie|nasa|esa|weltraum|raumfahrt|asteroid[\p{L}]*|krater|einschlagkrater|planet|mars|satellit[\p{L}]*|teleskop|klima(?:wandel|krise|schutz)?|energie|physik|chemie|biologie|medizin|biotech|evolution|neandertaler|homo sapiens|archäolog[\p{L}]*|fossil|genetik|impfstoff|viren|masern[\p{L}]*|gesundheitsbehörde)\b/u.test(hay)) {
+  if (/\b(wissenschaft|science|sciences|ciencia|scienza|ci[eê]ncia|forschung|recherche|investigaci[oó]n|ricerca|pesquisa|forscher[\p{L}]*|studie|[eé]tude|estudio|studio|estudo|nasa|esa|weltraum|raumfahrt|espace|espacio|spazio|espa[cç]o|asteroid[\p{L}]*|krater|einschlagkrater|planet|mars|satellit[\p{L}]*|teleskop|klima(?:wandel|krise|schutz)?|climat|clima|energie|[eé]nergie|energ[ií]a|physik|chemie|biologie|medizin|biotech|evolution|neandertaler|homo sapiens|archäolog[\p{L}]*|fossil|genetik|impfstoff|viren|masern[\p{L}]*|gesundheitsbehörde)\b/u.test(hay)) {
     return 'Wissenschaft';
   }
-  if (/\b(gesellschaft|sturmwarnung|unwetter|hochwasser|erdbeben|waldbrand|großbrand|polizei|ermittlungen|gericht|urteil|prozess|schule|bildung|kita|pflege|krankenhaus|bahnstreik|verbraucher|rückruf|warnung)\b/u.test(hay)) {
+  if (/\b(gesellschaft|soci[eé]t[eé]|sociedad|societ[aà]|sociedade|sturmwarnung|unwetter|hochwasser|erdbeben|waldbrand|großbrand|polizei|police|polic[ií]a|polizia|ermittlungen|gericht|tribunal|urteil|prozess|schule|[eé]cole|escuela|scuola|escola|bildung|kita|pflege|krankenhaus|h[oô]pital|hospital|ospedale|bahnstreik|gr[eè]ve|huelga|sciopero|greve|verbraucher|rückruf|warnung)\b/u.test(hay)) {
     return 'Gesellschaft';
   }
-  if (/\b(kultur|film|kino|serie|musik|album|konzert|buch|roman|literatur|kunst|theater|oper|museum|ausstellung|feuilleton|oscar|berlinale|parade|supermodel|schauspieler(?:in)?|sänger(?:in)?|regisseur(?:in)?|mode)\b/u.test(hay)) {
+  if (/\b(kultur|culture|cultura|film|kino|cin[eé]ma|cine|serie|musik|musique|m[uú]sica|musica|album|konzert|buch|livre|libro|livro|roman|literatur|litt[eé]rature|kunst|theater|th[eé][aâ]tre|teatro|oper|op[eé]ra|museum|mus[eé]e|museo|museu|ausstellung|exposition|feuilleton|oscar|berlinale|parade|supermodel|schauspieler(?:in)?|sänger(?:in)?|regisseur(?:in)?|mode)\b/u.test(hay)) {
     return 'Kultur';
   }
   return undefined;

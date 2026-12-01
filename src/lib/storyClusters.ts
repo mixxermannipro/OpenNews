@@ -11,6 +11,11 @@ const STOP_WORDS = new Set([
   'doch', 'jetzt', 'laut', 'bericht', 'meldet', 'sagt', 'warnt', 'fordert', 'prüft', 'plant',
   'diskutiert', 'streit', 'debatte', 'warum', 'wieso', 'wie', 'what', 'this', 'that', 'with',
   'from', 'after', 'have', 'will', 'more', 'about', 'into', 'over', 'says', 'amid', 'year',
+  // FR / ES / IT / PT
+  'dans', 'avec', 'pour', 'plus', 'sont', 'cette', 'tout', 'mais', 'comme', 'entre', 'apres', 'avant', 'aussi', 'sans', 'etre',
+  'para', 'como', 'pero', 'todo', 'esta', 'este', 'sobre', 'cuando', 'donde', 'desde', 'hasta', 'tambien', 'tiene', 'puede', 'tras',
+  'della', 'dello', 'delle', 'degli', 'nella', 'sulla', 'dalla', 'sono', 'stato', 'stata', 'hanno', 'anche', 'questo', 'questa', 'dopo', 'prima',
+  'pelo', 'pela', 'mais', 'muito', 'esse', 'essa', 'foram', 'pode', 'ainda', 'depois', 'antes', 'tambem',
 ]);
 const SHORT_ENTITIES = new Set([
   'usa', 'ezb', 'spd', 'cdu', 'csu', 'afd', 'fdp', 'who', 'uno', 'fbi', 'cia', 'bmw', 'g7', 'g20', 'co2',
@@ -19,6 +24,7 @@ const SHORT_ENTITIES = new Set([
 const TOKEN_SYNONYMS: Record<string, string> = {
   us: 'usa',
   ki: 'ai',
+  ia: 'ai',
 };
 const COMPOUND_STEM_PREFIXES = [
   'tarif', 'klima', 'preis', 'strom', 'rente', 'streik', 'steuer', 'schul', 'markt', 'sport', 'krieg', 'fried', 'cyber', 'stadt', 'staat',
@@ -38,9 +44,8 @@ interface InternalCluster {
 
 function stemToken(raw: string): string {
   const folded = raw
-    .replace(/ä/g, 'a')
-    .replace(/ö/g, 'o')
-    .replace(/ü/g, 'u')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
     .replace(/ß/g, 'ss');
   if (folded.length < 5 || /\d/.test(folded)) return folded;
   const stripped = folded.replace(/(?:ungen|ung|heiten|keiten|ischer|ische|ischen|isches|ern|en|es|te|ten|s|e)$/, '');

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  extractKeywords,
   inferCategory,
   parseDurationSeconds,
   parseFeedPayload,
@@ -344,4 +345,17 @@ test('detects breaking news across RSS, Atom, JSON and multilingual prefixes, re
     }],
   }), mockSource);
   assert.equal(jsonItem.isBreaking, true);
+});
+
+test('extractKeywords filters FR/ES/IT/PT stopwords and inferCategory handles multilingual categories without bare euro bias', () => {
+  const frKeywords = extractKeywords('Réforme énergétique dans les écoles', 'Pour avec cette mesure tout change');
+  assert.ok(!frKeywords.includes('dans') && !frKeywords.includes('pour') && !frKeywords.includes('avec') && !frKeywords.includes('cette'));
+  assert.ok(frKeywords.includes('réforme') || frKeywords.includes('énergétique'));
+
+  const esKeywords = extractKeywords('Acuerdo climático para Europa', 'Como pero sobre energía limpia');
+  assert.ok(!esKeywords.includes('para') && !esKeywords.includes('como') && !esKeywords.includes('pero'));
+
+  assert.equal(inferCategory('Économie', 'Croissance en hausse', '', 'Politik'), 'Wirtschaft');
+  assert.equal(inferCategory('Deportes', 'Partido decisivo', '', 'Politik'), 'Sport');
+  assert.equal(inferCategory('', 'Euro 2028 Qualifikation startet im Herbst', 'Fußball-Teams bereiten sich vor', 'Politik'), 'Sport');
 });
