@@ -33,6 +33,7 @@ export interface PagesApiEnv {
   OPENNEWS_DIAGNOSTICS?: string;
   OPENNEWS_ORIGIN?: string;
   OPENNEWS_OPTOUT_DOMAINS?: string;
+  OPENNEWS_TRUST_XFF?: string;
   RATE_LIMIT_API?: CloudflareRateLimitBinding;
   RATE_LIMIT_AI?: CloudflareRateLimitBinding;
   RATE_LIMIT_TTS?: CloudflareRateLimitBinding;
@@ -158,11 +159,13 @@ async function readJsonBody(request: Request, maxBytes = MAX_JSON_BODY_BYTES): P
   }
 }
 
-function resolveClientKey(request: Request): string {
+function resolveClientKey(request: Request, trustXff = false): string {
   const cfIp = request.headers.get('cf-connecting-ip')?.trim();
   if (cfIp) return cfIp;
-  const xff = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-  if (xff) return xff;
+  if (trustXff) {
+    const xff = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+    if (xff) return xff;
+  }
   return 'anonymous';
 }
 
@@ -218,7 +221,7 @@ export async function handlePagesApiRequest(
 
   let limitHeaders: Record<string, string> = {};
   if (!deps.disableRateLimit) {
-    const clientKey = resolveClientKey(request);
+    const clientKey = resolveClientKey(request, env.OPENNEWS_TRUST_XFF === '1');
     const generalResult = await enforceLimit(
       env.RATE_LIMIT_API,
       deps.rateLimiters?.general ?? defaultGeneralLimiter,

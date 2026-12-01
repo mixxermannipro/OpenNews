@@ -20,8 +20,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm audit --omit=dev --audit-level=moderate
       - run: npm run lint
-      - run: npm test
-      - run: npm run test:coverage | tee coverage-summary.txt
+      - shell: bash
+        run: set -o pipefail && npm run test:coverage | tee coverage-summary.txt
       - uses: actions/upload-artifact@v7
         if: always()
         continue-on-error: true
@@ -32,6 +32,18 @@ jobs:
           retention-days: 7
       - run: npm run build
       - run: node scripts/check-web-budget.mjs
+      - run: npm run build:pages
+      - name: Verify Pages _headers security rules
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const h = fs.readFileSync('dist-pages/_headers', 'utf8');
+            if (!/^\/\*[\s\S]*?^\s*Content-Security-Policy:/m.test(h)) throw new Error('Missing root CSP on /*');
+            if (!/^\/app\/\*[\s\S]*?^\s*!\s*Content-Security-Policy/m.test(h)) throw new Error('Missing detached CSP under /app/*');
+            if (!/^\/app\/\*[\s\S]*?^\s*!\s*Referrer-Policy/m.test(h)) throw new Error('Missing detached Referrer-Policy under /app/*');
+            if (!/Strict-Transport-Security:/m.test(h)) throw new Error('Missing HSTS header');
+            if (!/form-action 'self'/.test(h)) throw new Error('Missing form-action on /app/*');
+          "
       - run: node scripts/check-docs-metrics.mjs
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e

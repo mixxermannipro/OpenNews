@@ -22,25 +22,35 @@ execSync('npx vite build --outDir dist-pages/app', {
 });
 
 const headersPath = join(outDir, '_headers');
-const existingHeaders = existsSync(headersPath) ? readFileSync(headersPath, 'utf8') : '';
-const websiteCspMatch = existingHeaders.match(/^\s*Content-Security-Policy:.*$/m);
-const websiteCspLine = websiteCspMatch
-  ? websiteCspMatch[0]
-  : "  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
-const baseHeaders = existingHeaders.replace(/^\s*Content-Security-Policy:.*\n?/m, '').trimEnd();
-
-const websiteRoutesCsp = ['/', '/datenschutz/*', '/impressum/*', '/kontakt/*', '/404.html']
-  .map((route) => `${route}\n${websiteCspLine}`)
-  .join('\n\n');
+const existingHeaders = existsSync(headersPath) ? readFileSync(headersPath, 'utf8').trimEnd() : '';
+const hasRootCsp = /^\/\*[\s\S]*?^\s*Content-Security-Policy:/m.test(existingHeaders);
+const baseHeaders = hasRootCsp
+  ? existingHeaders
+  : [
+      '/*',
+      '  X-Content-Type-Options: nosniff',
+      '  X-Frame-Options: DENY',
+      '  Referrer-Policy: strict-origin-when-cross-origin',
+      '  Cross-Origin-Opener-Policy: same-origin',
+      '  Strict-Transport-Security: max-age=31536000; includeSubDomains',
+      '  Permissions-Policy: camera=(), microphone=(), geolocation=()',
+      "  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+      existingHeaders ? `\n${existingHeaders}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
 
 const appHeaders = `
-${websiteRoutesCsp}
-
 /app/*
+  ! Referrer-Policy
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' https: data:; media-src 'self' https: blob:; frame-src https://www.youtube.com https://www.youtube-nocookie.com; frame-ancestors 'self'; connect-src 'self' https:; worker-src 'self' blob:
+  ! X-Frame-Options
+  X-Frame-Options: SAMEORIGIN
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' https: data:; media-src 'self' https: blob:; frame-src https://www.youtube.com https://www.youtube-nocookie.com; frame-ancestors 'self'; connect-src 'self' https:; worker-src 'self' blob:
 `;
-writeFileSync(headersPath, `${baseHeaders}\n${appHeaders}`);
+const finalHeaders = `${baseHeaders}\n${appHeaders}`;
+writeFileSync(headersPath, finalHeaders);
 
 const redirectsPath = join(outDir, '_redirects');
 const existingRedirects = existsSync(redirectsPath) ? readFileSync(redirectsPath, 'utf8') : '';

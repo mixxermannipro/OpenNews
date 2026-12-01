@@ -63,6 +63,24 @@ const androidTestRaw = fs.readFileSync(
 );
 const androidTests = (androidTestRaw.match(/@Test\b/g) || []).length;
 
+const expectedMetrics = [
+  { label: 'catalog sources', pattern: new RegExp(`\\b${counts.sources}\\s+vorkonfigurierte Feeds\\b`), expected: `${counts.sources} vorkonfigurierte Feeds` },
+  { label: 'starter packs', pattern: new RegExp(`\\b${counts.packs}\\s+Starterpakete\\b`), expected: `${counts.packs} Starterpakete` },
+  { label: 'radio stations', pattern: new RegExp(`\\b${counts.radio}\\s+HTTPS-Radiosender\\b`), expected: `${counts.radio} HTTPS-Radiosender` },
+  { label: 'web unit test files', pattern: new RegExp(`Web-Unit-Tests:\\*\\*\\s+\\d+\\s+Tests in ${unitTestFiles} Dateien\\b`), expected: `${unitTestFiles} web unit test files` },
+  { label: 'Android JUnit tests', pattern: new RegExp(`Android-JUnit-Tests:\\*\\*\\s+${androidTests}\\s+Tests in`), expected: `${androidTests} Android JUnit tests` },
+  { label: 'Playwright E2E specs', pattern: new RegExp(`Playwright E2E:\\*\\*\\s+\\d+\\s+Browsertests in ${e2eFiles} Dateien\\b`), expected: `${e2eFiles} Playwright specs` },
+];
+
+const mismatches = expectedMetrics.filter(metric => !metric.pattern.test(readmeText));
+if (mismatches.length > 0) {
+  console.error(
+    `README.md metrics are out of sync with the codebase:\n` +
+      mismatches.map(m => `  - ${m.label}: expected ${m.expected}`).join('\n'),
+  );
+  process.exit(1);
+}
+
 console.log(
   `Docs metrics OK: README ${readmeLines.length} lines (<250), version ${pkg.version}, ` +
     `${counts.sources} catalog sources, ${counts.packs} starter packs, ${counts.radio} radio stations, ` +

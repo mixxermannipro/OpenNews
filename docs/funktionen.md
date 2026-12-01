@@ -57,6 +57,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | `DISABLE_HMR` | nicht gesetzt | `true` deaktiviert Vite-HMR im Entwicklungsmodus |
 | `OPENNEWS_ORIGIN` | Anfrage-Host | Erlaubte Origin für `/api/*` hinter einem Reverse-Proxy |
 | `OPENNEWS_TRUST_PROXY` | nicht gesetzt | Kommagetrennte Reverse-Proxy-IPs/CIDRs |
+| `OPENNEWS_TRUST_XFF` | nicht gesetzt | `1` erlaubt `X-Forwarded-For` als Rate-Limit-Fallback in Cloudflare Pages Functions (nur für lokale Tests/vertraute Proxys; Standard nutzt ausschließlich `CF-Connecting-IP`) |
 | `OPENNEWS_DIAGNOSTICS` | nicht gesetzt | `1` aktiviert den anonymisierten Diagnose-Empfang unter `/api/diagnostics` |
 | `OPENNEWS_OPTOUT_DOMAINS` | nicht gesetzt | Kommagetrennte Verlags-Domains für Volltext-Sperre |
 | `OPENNEWS_FIREBASE_PROJECT` | nicht gesetzt | Firebase-Projekt-ID für `npm run push:worker` |

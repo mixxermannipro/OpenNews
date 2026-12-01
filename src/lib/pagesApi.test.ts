@@ -382,4 +382,52 @@ describe('handlePagesApiRequest', () => {
     const res = toResponse({ status: 200, kind: 'bytes', body: view });
     assert.deepEqual(new Uint8Array(await res.arrayBuffer()), new Uint8Array([1, 2, 3]));
   });
+
+  it('ignores spoofed X-Forwarded-For headers for rate limiting unless OPENNEWS_TRUST_XFF=1', async () => {
+    const general = createSlidingWindowLimiter({ windowMs: 60_000, limit: 1 });
+    const limiters = {
+      general,
+      ai: createSlidingWindowLimiter({ windowMs: 60_000, limit: 10 }),
+      tts: createSlidingWindowLimiter({ windowMs: 60_000, limit: 10 }),
+    };
+
+    const req1 = new Request('https://opennews-app.pages.dev/api/diagnostics', {
+      headers: { ...SAME_ORIGIN, 'x-forwarded-for': '203.0.113.1' },
+    });
+    const req2 = new Request('https://opennews-app.pages.dev/api/diagnostics', {
+      headers: { ...SAME_ORIGIN, 'x-forwarded-for': '203.0.113.2' },
+    });
+
+    assert.equal((await handlePagesApiRequest(req1, {}, { rateLimiters: limiters })).status, 200);
+    // Changing X-Forwarded-For without cf-connecting-ip must still hit the same anonymous bucket.
+    assert.equal((await handlePagesApiRequest(req2, {}, { rateLimiters: limiters })).status, 429);
+
+    // Explicit opt-in honors X-Forwarded-For (for trusted local reverse proxies / tests).
+    const req3 = new Request('https://opennews-app.pages.dev/api/diagnostics', {
+      headers: { ...SAME_ORIGIN, 'x-forwarded-for': '203.0.113.3' },
+    });
+    assert.equal(
+      (await handlePagesApiRequest(req3, { OPENNEWS_TRUST_XFF: '1' }, { rateLimiters: limiters })).status,
+      200,
+    );
+  });
+
+  it('isolates rate-limit buckets by cf-connecting-ip', async () => {
+    const general = createSlidingWindowLimiter({ windowMs: 60_000, limit: 1 });
+    const limiters = {
+      general,
+      ai: createSlidingWindowLimiter({ windowMs: 60_000, limit: 10 }),
+      tts: createSlidingWindowLimiter({ windowMs: 60_000, limit: 10 }),
+    };
+
+    const clientA = new Request('https://opennews-app.pages.dev/api/diagnostics', {
+      headers: { ...SAME_ORIGIN, 'cf-connecting-ip': '198.51.100.10' },
+    });
+    const clientB = new Request('https://opennews-app.pages.dev/api/diagnostics', {
+      headers: { ...SAME_ORIGIN, 'cf-connecting-ip': '198.51.100.11' },
+    });
+
+    assert.equal((await handlePagesApiRequest(clientA, {}, { rateLimiters: limiters })).status, 200);
+    assert.equal((await handlePagesApiRequest(clientB, {}, { rateLimiters: limiters })).status, 200);
+  });
 });

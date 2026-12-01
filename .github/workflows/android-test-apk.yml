@@ -17,12 +17,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   android-debug:
     name: Build Android debug APK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - name: Checkout
@@ -60,7 +60,7 @@ jobs:
         run: npx cap add android
 
       - name: Install icon build tool
-        run: sudo apt-get install -y imagemagick
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
 
       - name: Sync native web assets
         run: npm run android:sync
@@ -101,14 +101,31 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  publish-release:
+    name: Publish Android debug pre-release
+    if: github.event_name == 'workflow_dispatch'
+    needs: android-debug
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download debug APK
+        uses: actions/download-artifact@v5
+        with:
+          name: OpenNews-Android-Debug
+          path: release-artifacts
+
       - name: Publish Android debug pre-release
-        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           pkg_version=$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")
           tag="v${pkg_version}-build.${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" android/app/build/outputs/apk/debug/app-debug.apk#OpenNews-debug.apk \
+          gh release create "$tag" release-artifacts/app-debug.apk#OpenNews-debug.apk \
             --target "$GITHUB_SHA" \
             --title "OpenNews $tag – Android Debug Test" \
             --notes "Public Android debug test build. Signed with the Android debug key; not for Play Store distribution. News feeds are downloaded on-device; some services may be incomplete during alpha testing." \
