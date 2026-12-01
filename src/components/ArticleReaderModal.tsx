@@ -121,6 +121,7 @@ interface ArticleReaderModalProps {
   allowFullText?: boolean;
   onEnableFullText?: (sourceId: string) => void;
   onDisableFullText?: (sourceId: string) => void;
+  cloudTtsEnabled?: boolean;
 }
 
 function renderWithHighlights(text: string, quotes: string[]): React.ReactNode {
@@ -153,6 +154,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   highlights,
   aiConfig,
   ttsConfig,
+  cloudTtsEnabled = true,
   fontSize,
   fontFamily,
   readerTheme,
@@ -367,7 +369,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const speechRateRef = useRef<number>(speechRate);
   speechRateRef.current = speechRate;
   const sleepMinutes = SLEEP_OPTIONS[sleepIdx];
-  const cloudTTSEnabled = hasCloudTTS(ttsConfig, aiConfig);
+  const cloudTTSEnabled = cloudTtsEnabled && hasCloudTTS(ttsConfig, aiConfig);
   const activeScenario = newspaperMode ? 'focus' : 'article';
 
   const cleanupTtsAudio = useCallback(() => {

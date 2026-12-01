@@ -36,6 +36,7 @@ export function AudioBriefing({
   onOpenArticle,
   onBeforeSpeak,
   onPlaybackChange,
+  cloudTtsEnabled = true,
 }: {
   articles: NewsArticle[];
   config: AIProviderConfig;
@@ -47,6 +48,7 @@ export function AudioBriefing({
   onOpenArticle?: (article: NewsArticle, contextList?: readonly NewsArticle[]) => void;
   onBeforeSpeak?: () => void;
   onPlaybackChange?: (active: boolean) => void;
+  cloudTtsEnabled?: boolean;
 }) {
   const { lang, locale, t, categoryLabel, formatHeaderDate } = useI18n();
   const copy = getReaderCopy(lang);
@@ -66,7 +68,7 @@ export function AudioBriefing({
   const speedRef = useRef<number>(speed);
   speedRef.current = speed;
   const cloud = hasCloudAI(config);
-  const cloudTTS = hasCloudTTS(ttsConfig, config);
+  const cloudTTS = cloudTtsEnabled && hasCloudTTS(ttsConfig, config);
   const lastStopSignalRef = useRef(stopSignal);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const restoreFocusRef = useRef(true);

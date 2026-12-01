@@ -12,12 +12,14 @@ export function useNotifications({
   feedHasLoaded,
   initialArticleIds,
   showAlert,
+  pushMonitorEnabled = true,
 }: {
   activeSources: NewsSource[];
   activeMutedRules: MutedKeywordRule[];
   feedHasLoaded: React.MutableRefObject<boolean>;
   initialArticleIds: React.MutableRefObject<Set<string>>;
   showAlert: (title: string, source: string) => void;
+  pushMonitorEnabled?: boolean;
 }) {
   const [notifications, setNotifications] = useLocalStorage<NotificationSettings>('opennews_notifications', {
     enabled: false,
@@ -39,6 +41,7 @@ export function useNotifications({
 
   const configurePush = useCallback(async (settings: NotificationSettings) => {
     if (Capacitor.getPlatform() !== 'android') return;
+    const effectiveSettings = pushMonitorEnabled ? settings : { ...settings, enabled: false };
     const version = ++pushSyncVersion.current;
     try {
       const { NewsPush } = await import('../lib/newsPush');
@@ -55,12 +58,15 @@ export function useNotifications({
         }));
       const mutedKeywords = activeMutedRules.map(rule => rule.keyword);
       const { status, mode } = await NewsPush.configure({
-        ...settings,
+        ...effectiveSettings,
         sources: pushSourceIds,
         feeds,
         mutedKeywords,
       });
-      if (!settings.enabled || version !== pushSyncVersion.current) return;
+      if (!effectiveSettings.enabled || version !== pushSyncVersion.current) {
+        if (!pushMonitorEnabled) setPushStatus('');
+        return;
+      }
       setPushPermissionDenied(status === 'denied');
       setPushStatus(
         status === 'unconfigured'
@@ -80,7 +86,7 @@ export function useNotifications({
         setPushStatus('Push-Anmeldung gerade nicht möglich.');
       }
     }
-  }, [activeMutedRules, activeSources, pushSourceIds]);
+  }, [activeMutedRules, activeSources, pushMonitorEnabled, pushSourceIds]);
 
   useEffect(() => {
     const sync = () => { if (!document.hidden) void configurePush(notifications); };
@@ -94,6 +100,7 @@ export function useNotifications({
   }, [configurePush, notifications]);
 
   const checkForAlert = useCallback((articles: NewsArticle[]) => {
+    if (!pushMonitorEnabled) return;
     const firstLoad = !feedHasLoaded.current;
     const now = new Date();
     const time = now.toTimeString().slice(0, 5);
@@ -141,7 +148,7 @@ export function useNotifications({
           });
       }
     }
-  }, [feedHasLoaded, initialArticleIds, notifications, showAlert]);
+  }, [feedHasLoaded, initialArticleIds, notifications, pushMonitorEnabled, showAlert]);
 
   const handleNotificationSettings = useCallback(async (next: NotificationSettings) => {
     if (Capacitor.getPlatform() === 'android' && next.enabled && !notifications.enabled) {

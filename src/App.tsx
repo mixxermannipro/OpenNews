@@ -373,6 +373,7 @@ export default function App() {
     feedHasLoaded,
     initialArticleIds,
     showAlert,
+    pushMonitorEnabled: featureFlags.pushMonitor,
   });
 
   useEffect(() => {
@@ -721,7 +722,7 @@ export default function App() {
   }, [activeLanguage, activeMutedRules, activeSources, cachedStorageReady, homeSections, isLoadingFeeds, normalizedProfile.bookmarkedIds, theme]);
 
   useEffect(() => {
-    if (Capacitor.getPlatform() !== 'android' || !cachedStorageReady) return;
+    if (Capacitor.getPlatform() !== 'android' || !cachedStorageReady || !featureFlags.androidAuto) return;
     const timer = window.setTimeout(() => {
       void import('./lib/androidAuto').then(({ buildAndroidAutoPayload, syncAndroidAuto }) =>
         syncAndroidAuto(
@@ -737,7 +738,7 @@ export default function App() {
       ).catch(() => {});
     }, 600);
     return () => window.clearTimeout(timer);
-  }, [activeLanguage, allArticles, androidAutoSettings, audioPositions, cachedStorageReady, radioFavorites, sources]);
+  }, [activeLanguage, allArticles, androidAutoSettings, audioPositions, cachedStorageReady, featureFlags.androidAuto, radioFavorites, sources]);
 
   const openSettings = (sec: SettingsSectionTab = 'overview') => {
     navigate({ tab: 'settings', settings: sec });
@@ -1317,6 +1318,7 @@ export default function App() {
         {activeTab === 'saved' && (
           <SavedView
             aiConfig={aiConfig}
+            weeklyReviewEnabled={featureFlags.weeklyReview}
             key={savedPage}
             initialPage={savedPage}
             history={distinctArticles([...readArticles, ...allArticles.filter(article => normalizedProfile.readIds.includes(article.id))])}
@@ -1346,6 +1348,7 @@ export default function App() {
         {activeTab === 'media' && (
           <MediaView
             aiConfig={aiConfig}
+            featureFlags={featureFlags}
             articles={mediaArticles}
             sources={sources}
             hasActiveSources={activeSources.length > 0}
@@ -1397,9 +1400,9 @@ export default function App() {
           }
           autoTranslate={autoTranslate} onAutoTranslate={setAutoTranslate}
           backgroundPlayback={backgroundPlayback} onBackgroundPlayback={setBackgroundPlayback}
-          androidAutoSettings={androidAutoSettings}
-          onAndroidAutoSettings={setAndroidAutoSettings}
-          onRefreshAndroidAuto={async () => {
+          androidAutoSettings={featureFlags.androidAuto ? androidAutoSettings : undefined}
+          onAndroidAutoSettings={featureFlags.androidAuto ? setAndroidAutoSettings : undefined}
+          onRefreshAndroidAuto={featureFlags.androidAuto ? async () => {
             const { buildAndroidAutoPayload, refreshAndroidAutoNow, syncAndroidAuto } = await import('./lib/androidAuto');
             await syncAndroidAuto(
               buildAndroidAutoPayload({
@@ -1412,7 +1415,7 @@ export default function App() {
               }),
             );
             return refreshAndroidAutoNow();
-          }}
+          } : undefined}
           fontSize={fontSize} fontFamily={fontFamily} onFontSize={setFontSize} onFontFamily={setFontFamily}
           readerTheme={readerTheme} onReaderTheme={setReaderTheme}
           newspaperMode={newspaperMode} onNewspaperMode={setNewspaperMode} />}
@@ -1478,12 +1481,13 @@ export default function App() {
       </nav>
 
       {/* Persistent Daily Briefing Dialog + Cross-Tab Mini-Player */}
-      {(Boolean(location.briefing) || briefingActive) && (
+      {featureFlags.dailyBriefing && (Boolean(location.briefing) || briefingActive) && (
         <Suspense fallback={null}>
           <AudioBriefing
             articles={todayLeadArticles}
             config={aiConfig}
             ttsConfig={ttsConfig}
+            cloudTtsEnabled={featureFlags.cloudTts}
             open={Boolean(location.briefing)}
             stopSignal={briefingStopSignal}
             onOpen={() => navigate({ briefing: true })}
@@ -1571,6 +1575,7 @@ export default function App() {
             highlights={highlights}
             aiConfig={aiConfig}
             ttsConfig={ttsConfig}
+            cloudTtsEnabled={featureFlags.cloudTts}
             fontSize={fontSize}
             fontFamily={fontFamily}
             readerTheme={readerTheme}

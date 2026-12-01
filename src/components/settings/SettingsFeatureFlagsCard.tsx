@@ -17,7 +17,7 @@ export const SettingsFeatureFlagsCard: React.FC<{
 }> = ({ featureFlags = DEFAULT_FEATURE_FLAGS, onUpdateFeatureFlags }) => (
   <div className="liquid-glass rounded-[26px] p-5 space-y-3">
     <div>
-      <h2 className="text-sm font-semibold text-[var(--ink)]">Optionale Module (v0.2)</h2>
+      <h2 className="text-sm font-semibold text-[var(--ink)]">Optionale Module</h2>
       <p className="text-xs text-[var(--muted)]">
         Kernfunktionen wie Quellen, Feed, Reader, Widget und Sicherung bleiben immer aktiv. Zusatzmodule lassen sich hier ein- oder ausschalten.
       </p>
