@@ -181,13 +181,30 @@ export function createApp(options: ServerAppOptions = {}) {
 
   app.use(express.json({ limit: '128kb' }));
   app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
-    if (err && typeof err === 'object' && 'type' in err && (err as { type?: string }).type === 'entity.parse.failed') {
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.status(400).json({ error: 'Ungültige JSON-Anfrage.' });
-      return;
+    if (err && typeof err === 'object' && 'type' in err) {
+      const errType = (err as { type?: string }).type;
+      if (errType === 'entity.too.large') {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.status(413).json({ error: 'Anfrage ist zu groß.' });
+        return;
+      }
+      if (errType === 'entity.parse.failed') {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.status(400).json({ error: 'Ungültige JSON-Anfrage.' });
+        return;
+      }
     }
     next(err);
   });
+
+  const requirePlainJsonBody = (req: express.Request, res: express.Response): Record<string, unknown> | null => {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.status(400).json({ error: 'Ungültige JSON-Anfrage.' });
+      return null;
+    }
+    return req.body as Record<string, unknown>;
+  };
 
   const defaultReadText: ApiRuntimeDeps['readPublicText'] = async (resp, maxBytes, opts) =>
     readPublicText(resp as unknown as Awaited<ReturnType<typeof fetchPublic>>, maxBytes, opts);
@@ -225,7 +242,8 @@ export function createApp(options: ServerAppOptions = {}) {
   });
 
   app.post('/api/diagnostics', async (req, res) => {
-    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : null;
+    const body = requirePlainJsonBody(req, res);
+    if (!body) return;
     await sendApiResult(req, res, handleDiagnosticsPost(body, Boolean(runtimeDeps.diagnosticsEnabled)));
   });
 
@@ -234,8 +252,9 @@ export function createApp(options: ServerAppOptions = {}) {
   });
 
   app.post('/api/feeds/fetch', async (req, res) => {
-    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : null;
-    const forceRefresh = body?.force === true;
+    const body = requirePlainJsonBody(req, res);
+    if (!body) return;
+    const forceRefresh = body.force === true;
     const now = Date.now();
     const result = await handleFeedsFetch(body, runtimeDeps, {
       getCached: (source: NewsSource) => {
@@ -267,12 +286,14 @@ export function createApp(options: ServerAppOptions = {}) {
   });
 
   app.post('/api/ai/proxy', async (req, res) => {
-    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : null;
+    const body = requirePlainJsonBody(req, res);
+    if (!body) return;
     await sendApiResult(req, res, await handleAiProxy(body, runtimeDeps));
   });
 
   app.post('/api/tts/proxy', async (req, res) => {
-    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : null;
+    const body = requirePlainJsonBody(req, res);
+    if (!body) return;
     await sendApiResult(req, res, await handleTtsProxy(body, runtimeDeps));
   });
 

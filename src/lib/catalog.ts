@@ -148,7 +148,6 @@ const CATALOG_ENTRIES: readonly SourceTuple[] = [
   ['bbc-sport', 'BBC Sport', 'https://feeds.bbci.co.uk/sport/rss.xml', 'rss', 'Sport', 'Football, Premier League, Formula 1, tennis, and global sport.', 'en', 'UK', 'BBS', '#EAB308', true, ['football', 'sports']],
   ['espn', 'ESPN', 'https://www.espn.com/espn/rss/news', 'rss', 'Sport', 'International and U.S. sports headlines and scores.', 'en', 'US', 'ESP', '#DC2626', false, ['sports', 'nba', 'nfl']],
   ['bbc-global-podcast', 'BBC Global News Podcast', 'https://podcasts.files.bbci.co.uk/p02nq0gn.rss', 'podcast', 'Politik', 'Twice-daily international audio briefing from BBC World Service.', 'en', 'UK', 'BBC', '#DC2626', true, ['audio', 'podcast']],
-  ['nasa-video', 'NASA on YouTube', 'https://www.youtube.com/feeds/videos.xml?channel_id=UCLA_DiR1FfKNvjuUpBHmylQ', 'podcast', 'Wissenschaft', 'Official NASA mission videos, launches, and explainers.', 'en', 'US', 'NSA', '#2563EB', false, ['video', 'youtube']],
   ['dw-news-video', 'DW News on YouTube', 'https://www.youtube.com/feeds/videos.xml?channel_id=UCknLrEdhRCp1aegoMqRaCZg', 'podcast', 'Politik', 'International reports, live briefings, and documentaries.', 'en', 'INT', 'DW', '#2563EB', false, ['video', 'youtube']],
   ['nasa-curious-universe', 'NASA’s Curious Universe', 'https://feeds.megaphone.fm/nationalaeronauticsandspaceadministration8162188566', 'podcast', 'Wissenschaft', 'NASA audio podcast exploring spaceflight and discovery.', 'en', 'US', 'NSA', '#2563EB', false, ['audio', 'podcast']],
 

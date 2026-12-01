@@ -6,7 +6,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 
 | Bereich | Umfang |
 | --- | --- |
-| **Quellen** | 165 vorkonfigurierte Feeds in 6 Sprachen (DACH, UK/US/Global, Frankreich, Spanien/Lateinamerika, Italien, Portugal/Brasilien) inkl. YouTube-Kanälen, Shorts & Podcasts sowie 13 Starterpaketen und beliebig vielen eigenen Feeds; keine Vorauswahl |
+| **Quellen** | 164 vorkonfigurierte Feeds in 6 Sprachen (DACH, UK/US/Global, Frankreich, Spanien/Lateinamerika, Italien, Portugal/Brasilien) inkl. YouTube-Kanälen, Shorts & Podcasts sowie 13 Starterpaketen und beliebig vielen eigenen Feeds; keine Vorauswahl |
 | **Quellensuche & OPML** | Gewichtete Relevanzsuche nach Medium, Domain, Region, Sprache, Thema und Format; Domain-Erkennung (`link rel="alternate"`); OPML-Import & -Export (`src/lib/opml.ts`) |
 | **Mehrsprachigkeit** | 6 App-Sprachen (`de`, `en`, `fr`, `es`, `it`, `pt`) mit automatischer Systemerkennung und lokalisierten Datumsformaten |
 | **Feed-Formate** | RSS 2.0, RSS 1.0/RDF, Atom 1.0, JSON Feed 1.0/1.1, Podcast-Feeds (`src/lib/rssParser.ts`) |

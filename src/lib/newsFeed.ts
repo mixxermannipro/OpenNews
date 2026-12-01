@@ -5,6 +5,7 @@ import { clusterStories } from './storyClusters';
 import type { HomeTab, Retention } from './preferences';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
+const CLOCK_SKEW_MS = 5 * 60_000;
 const CACHE_LIMIT = 420;
 const PUBLIC_NEWS = new Set<NewsArticle['category']>(['Politik', 'Europa', 'Wirtschaft', 'Wissenschaft']);
 const TEASER = /^(?:das (?:glaubst|glauben) (?:du|sie) nie|(?:du wirst|sie werden) nicht glauben|was dann geschah|unglaublich(?:er|e|es)?|schock(?:-|\s)|you won['’]?t believe|what happened next|shocking:|vous n['’]allez pas croire|ce qui s['’]est passé ensuite|no vas a creer|lo que pasó después|non crederai|você não vai acreditar)\b/iu;
@@ -132,7 +133,7 @@ export function mergeFeedArticles(
     byId.set(key, {
       ...article,
       id,
-      paragraphs: article.paragraphs.slice(0, 6).map(paragraph => paragraph.slice(0, 500)),
+      paragraphs: article.paragraphs.slice(0, 24).map(paragraph => paragraph.slice(0, 1200)),
     });
   }
   return pruneFeedArticles([...byId.values()], retention, now).sort(newestFirst).slice(0, CACHE_LIMIT);
@@ -189,9 +190,10 @@ export function buildHomeSections(
     return ts;
   };
 
+  const maxPublishedMs = now + CLOCK_SKEW_MS;
   const latest = distinctArticles(
     articles
-      .filter(article => !podcastIds.has(article.sourceId) && getPublishedMs(article) <= now)
+      .filter(article => !podcastIds.has(article.sourceId) && getPublishedMs(article) <= maxPublishedMs)
       .sort((a, b) => getPublishedMs(b) - getPublishedMs(a) || a.id.localeCompare(b.id))
   );
   const todayStart = new Date(now);
@@ -202,7 +204,7 @@ export function buildHomeSections(
   let todayPool = latest.filter(article => {
     if (dislikedSet.has(article.id) || isAdvertorial(article)) return false;
     const published = getPublishedMs(article);
-    return published >= todayStartMs && published <= now;
+    return published >= todayStartMs && published <= maxPublishedMs;
   });
 
   // Early-morning grace backfill (00:00–06:00 local) so Heute is never barren right after midnight
@@ -211,7 +213,7 @@ export function buildHomeSections(
     todayPool = latest.filter(article => {
       if (dislikedSet.has(article.id) || isAdvertorial(article)) return false;
       const published = getPublishedMs(article);
-      return published >= overnightCutoff && published <= now;
+      return published >= overnightCutoff && published <= maxPublishedMs;
     });
   }
 
@@ -234,7 +236,7 @@ export function buildHomeSections(
   const recent = latest.filter(article => {
     if (isAdvertorial(article)) return false;
     const published = getPublishedMs(article);
-    return published > recentCutoff && published <= now;
+    return published > recentCutoff && published <= maxPublishedMs;
   });
 
   const personal = rankArticlesForYou(recent, profile, sources, now, false, 24);

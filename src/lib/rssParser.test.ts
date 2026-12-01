@@ -272,3 +272,76 @@ test('repairTruncatedFeedXml cleanly closes oversized truncated RSS feeds at the
   assert.equal(parsed[0].title, 'Episode 1');
   assert.equal(parsed[0].durationSec, 1800);
 });
+
+test('parses CET/MEZ/CEST/MESZ and DD.MM.YYYY dates deterministically', () => {
+  const xml = `<rss><channel>
+    <item>
+      <title>Winterzeit Meldung</title>
+      <pubDate>Thu, 12 Nov 2026 10:00:00 CET</pubDate>
+    </item>
+    <item>
+      <title>Sommerzeit Meldung</title>
+      <pubDate>Thu, 12 Jul 2026 10:00:00 MESZ</pubDate>
+    </item>
+    <item>
+      <title>Deutsches Datum</title>
+      <pubDate>12.11.2026 14:30 MEZ</pubDate>
+    </item>
+  </channel></rss>`;
+
+  const articles = parseFeedPayload(xml, mockSource);
+  assert.equal(articles.length, 3);
+  assert.equal(articles[0].publishedAt, '2026-11-12T13:30:00.000Z');
+  assert.equal(articles[1].publishedAt, '2026-11-12T09:00:00.000Z');
+  assert.equal(articles[2].publishedAt, '2026-07-12T08:00:00.000Z');
+});
+
+test('preserves escaped code tags without HTML injection and decodes FR/ES/IT/PT entities', () => {
+  const cleaned = stripHtml('<p>Nutze &lt;code&gt;x &lt; 5&lt;/code&gt; &eacute;l&egrave;ve &agrave; S&atilde;o Paulo, Espa&ntilde;a &amp; &ccedil;a va &oacute;timo.</p>');
+  assert.equal(cleaned, 'Nutze <code>x < 5</code> élève à São Paulo, España & ça va ótimo.');
+});
+
+test('detects breaking news across RSS, Atom, JSON and multilingual prefixes, reads RDF channel image and Atom authors, and sorts before slicing 25', () => {
+  const rdf = `<?xml version="1.0" encoding="UTF-8"?>
+  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <channel>
+      <title>DW</title>
+      <image><url>https://www.dw.com/logo.png</url></image>
+    </channel>
+    <item>
+      <title>+++ Eilmeldung: Gipfel startet</title>
+      <link>https://www.dw.com/de/1</link>
+      <dc:date>2026-11-12T10:00:00Z</dc:date>
+    </item>
+  </rdf:RDF>`;
+  const [rdfItem] = parseFeedPayload(rdf, { ...mockSource, id: 'dw', url: 'https://rss.dw.com/rdf/rss-de-all' });
+  assert.equal(rdfItem.imageUrl, 'https://www.dw.com/logo.png');
+  assert.equal(rdfItem.isBreaking, true);
+
+  const atomEntries = Array.from({ length: 30 }, (_, index) => {
+    const day = String(index + 1).padStart(2, '0');
+    return `<entry>
+      <id>atom-${index + 1}</id>
+      <title>${index === 29 ? 'Alerte: Dernière heure' : `Meldung ${index + 1}`}</title>
+      <updated>2026-11-${day}T08:00:00Z</updated>
+      <link rel="alternate" href="https://example.org/atom/${index + 1}" />
+      <author><name>Alice</name></author>
+      <author><name>Bob</name></author>
+    </entry>`;
+  }).join('');
+  const atomParsed = parseFeedPayload(`<feed xmlns="http://www.w3.org/2005/Atom">${atomEntries}</feed>`, mockSource);
+  assert.equal(atomParsed.length, 25);
+  assert.equal(atomParsed[0].title, 'Alerte: Dernière heure');
+  assert.equal(atomParsed[0].isBreaking, true);
+  assert.equal(atomParsed[0].author, 'Alice, Bob');
+
+  const [jsonItem] = parseFeedPayload(JSON.stringify({
+    items: [{
+      id: 'j1',
+      title: "Ultim'ora: Accordo raggiunto",
+      url: 'https://example.org/json/1',
+      date_published: '2026-11-12T12:00:00Z',
+    }],
+  }), mockSource);
+  assert.equal(jsonItem.isBreaking, true);
+});

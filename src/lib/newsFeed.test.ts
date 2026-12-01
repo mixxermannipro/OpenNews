@@ -77,12 +77,26 @@ test('keeps the newest version of a story on Neueste and omits unusable timestam
   const recent = { ...article, title: 'Bundestag stimmt Reform Klimaschutz Gesetz zu', publishedAt: new Date(now - 1000).toISOString() };
   const related = { ...recent, id: 'b', link: 'https://another.example.org/detail', publishedAt: new Date(now - 2000).toISOString() };
   const older = { ...article, id: 'c', link: 'https://example.org/news/older', publishedAt: new Date(now - 3 * DAY_MS).toISOString() };
-  const future = { ...article, id: 'd', publishedAt: new Date(now + 1000).toISOString() };
+  const future = { ...article, id: 'd', publishedAt: new Date(now + 10 * 60_000).toISOString() };
+  const slightSkew = {
+    ...article, id: 'f', sourceId: 'skew-source', title: 'Eilmeldung mit kleiner Uhrabweichung',
+    link: 'https://example.org/news/skew', isBreaking: true,
+    publishedAt: new Date(now + 2_000).toISOString(),
+  };
   const invalid = { ...article, id: 'e', publishedAt: 'invalid' };
-  const sections = buildHomeSections([future, invalid, older, related, recent], createDefaultProfile(), [], now);
-  assert.deepEqual(sections.Neueste.map(story => story.lead.id), ['a', 'c']);
-  assert.deepEqual(sections.Neueste[0].reports, [recent, related]);
-  assert.equal(sections['Für dich'].length, 1);
+  const sections = buildHomeSections([future, slightSkew, invalid, older, related, recent], createDefaultProfile(), [], now);
+  assert.deepEqual(sections.Neueste.map(story => story.lead.id), ['f', 'a', 'c']);
+  assert.deepEqual(sections.Neueste[1].reports, [recent, related]);
+  assert.equal(sections['Für dich'].length, 2);
+});
+
+test('deduplicates tracking parameters from AT Internet, Matomo, Webtrekk and publisher campaigns', () => {
+  const clean = { ...article, id: 'clean', link: 'https://example.org/news/europe' };
+  const tracked = {
+    ...article, id: 'tracked', sourceId: 'second',
+    link: 'https://www.example.org/news/europe?at_medium=rss&at_campaign=news&xtor=RSS-1&wt_mc=social&ns_mchannel=rss&ocid=bing&cmpid=tw&guccounter=1&pk_campaign=mail&pk_source=nl',
+  };
+  assert.deepEqual(distinctArticles([clean, tracked]), [clean]);
 });
 
 test('uses larger cards sparingly and only when a story merits emphasis', () => {

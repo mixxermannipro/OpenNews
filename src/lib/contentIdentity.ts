@@ -1,4 +1,4 @@
-const trackingParameters = /^(utm_.+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|ref|referrer|s_cid)$/i;
+const trackingParameters = /^(utm_.+|at_(?:medium|campaign|custom\d*|term|content)|pk_(?:campaign|source|medium|kwd|content)|ns_(?:mchannel|source|campaign|linkname|fee)|wt_(?:mc|zmc)|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|xtor|ocid|cmpid|guccounter|ref|referrer|s_cid)$/i;
 const imageSizeParameters = /^(w|h|width|height|dpr|q|quality|crop|resize|fit|auto|format|fm|strip|imwidth|impolicy|fl|scale|zoom|sharpen|blur|bg)$/i;
 
 export function safeHref(value?: string): string | undefined {

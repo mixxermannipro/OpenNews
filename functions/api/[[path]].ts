@@ -26,11 +26,22 @@ declare class HTMLRewriter {
   transform(response: Response): Response;
 }
 
-async function extractArticleWithHtmlRewriter(
+export const MAX_ARTICLE_HTML_BYTES = 2 * 1024 * 1024;
+const MAX_ACTIVE_BLOCK_CHARS = 16_384;
+const MAX_EXTRACTED_BLOCKS = 300;
+
+export async function extractArticleWithHtmlRewriter(
   response: Response,
   finalUrl: string,
   articleTitle?: string,
 ): Promise<ExtractedArticlePayload> {
+  const rawLength = response.headers.get('content-length');
+  const declaredLength = rawLength !== null && /^\d+$/.test(rawLength.trim()) ? Number(rawLength.trim()) : null;
+  if (declaredLength !== null && declaredLength > MAX_ARTICLE_HTML_BYTES) {
+    await response.body?.cancel().catch(() => {});
+    return { paragraphs: [], headingIndexes: [], unavailable: true };
+  }
+
   let ogImage: string | undefined;
   let ignoreDepth = 0;
   let articleDepth = 0;
@@ -57,7 +68,9 @@ async function extractArticleWithHtmlRewriter(
           : activeBlock.scope === 'main'
             ? mainBlocks
             : bodyBlocks;
-      target.push({ text, isHeading });
+      if (target.length < MAX_EXTRACTED_BLOCKS) {
+        target.push({ text, isHeading });
+      }
     }
     activeBlock = null;
   };
@@ -160,11 +173,40 @@ async function extractArticleWithHtmlRewriter(
       },
       text(chunk) {
         if (ignoreDepth > 0 || !activeBlock) return;
-        activeBlock.buffer += chunk.text;
+        if (activeBlock.buffer.length < MAX_ACTIVE_BLOCK_CHARS) {
+          const remaining = MAX_ACTIVE_BLOCK_CHARS - activeBlock.buffer.length;
+          activeBlock.buffer += chunk.text.slice(0, remaining);
+        }
       },
     });
 
-  await rewriter.transform(response).arrayBuffer();
+  let sourceResponse = response;
+  if (response.body) {
+    let totalBytes = 0;
+    const limiter = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        totalBytes += chunk.byteLength;
+        if (totalBytes > MAX_ARTICLE_HTML_BYTES) {
+          controller.error(new Error('Response exceeds size limit'));
+          return;
+        }
+        controller.enqueue(chunk);
+      },
+    });
+    const limitedStream = response.body.pipeThrough(limiter);
+    sourceResponse = new Response(limitedStream, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
+  }
+
+  try {
+    await rewriter.transform(sourceResponse).arrayBuffer();
+  } catch {
+    await sourceResponse.body?.cancel().catch(() => {});
+    return { paragraphs: [], headingIndexes: [], unavailable: true };
+  }
 
   if (robotsBlocked) {
     return { paragraphs: [], headingIndexes: [], unavailable: true };
@@ -177,7 +219,11 @@ async function extractArticleWithHtmlRewriter(
     articleBlocks.length >= 2 ? articleBlocks : mainBlocks.length >= 2 ? mainBlocks : bodyBlocks;
 
   const cleaned = cleanExtractedBlocks(chosen, { title: articleTitle });
-  return { ...cleaned, ogImage };
+  return {
+    ...cleaned,
+    ogImage,
+    ...(cleaned.paragraphs.length === 0 ? { unavailable: true } : {}),
+  };
 }
 
 export async function onRequest(context: PagesContext): Promise<Response> {
