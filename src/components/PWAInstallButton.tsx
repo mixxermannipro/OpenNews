@@ -81,11 +81,11 @@ export const PWAInstallButton: React.FC = () => {
             <div className="space-y-2 text-sm text-[var(--muted)]">
               {isIOS ? (
                 <>
-                  <p>1. Safari → <strong>Share</strong></p>
-                  <p>2. <strong>Add to Home Screen</strong></p>
+                  <p>{t('pwaIosStep1')}</p>
+                  <p>{t('pwaIosStep2')}</p>
                 </>
               ) : (
-                <p>Browser menu → <strong>{t('installApp')}</strong></p>
+                <p>{t('pwaBrowserMenu')} → <strong>{t('installApp')}</strong></p>
               )}
             </div>
             <button

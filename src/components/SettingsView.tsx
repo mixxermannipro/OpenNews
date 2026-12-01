@@ -134,10 +134,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
               <div>
                 <h2 className="text-base font-bold text-[var(--ink)]">
-                  Öffentliche Quellen
+                  {t('publicSourcesTitle')}
                 </h2>
                 <p className="text-xs text-[var(--muted)]">
-                  Offene und frei nutzbare News-Quellen
+                  {t('publicSourcesDesc')}
                 </p>
               </div>
             </div>
@@ -147,28 +147,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {
                   key: 'rssAtom' as const,
                   label: 'RSS/Atom',
-                  desc: 'News-Feeds im Standardformat',
+                  desc: t('formatRssDesc'),
                   iconBg: 'bg-amber-500/15 text-amber-500',
                   icon: <Rss className="h-4 w-4" />,
                 },
                 {
                   key: 'jsonFeed' as const,
                   label: 'JSON Feed',
-                  desc: 'Moderne, strukturierte Feeds',
+                  desc: t('formatJsonDesc'),
                   iconBg: 'bg-indigo-500/15 text-indigo-500',
                   icon: <span className="text-xs font-bold">{'{}'}</span>,
                 },
                 {
                   key: 'openData' as const,
                   label: 'Open Data',
-                  desc: 'Öffentliche Datenquellen (z. B. EU, Bund, Länder)',
+                  desc: t('formatOpenDataDesc'),
                   iconBg: 'bg-blue-500/15 text-blue-500',
                   icon: <Database className="h-4 w-4" />,
                 },
                 {
                   key: 'podcasts' as const,
                   label: 'Podcasts',
-                  desc: 'News- und Hintergrundformate als Audio',
+                  desc: t('formatPodcastsDesc'),
                   iconBg: 'bg-purple-500/15 text-purple-500',
                   icon: <Radio className="h-4 w-4" />,
                 },
@@ -195,7 +195,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       type="button"
                       role="switch"
                       aria-checked={enabled}
-                      aria-label={`${item.label} umschalten`}
+                      aria-label={t('toggleSwitchLabel', { label: item.label })}
                       onClick={() =>
                         onUpdateFormatPrefs({ ...formatPrefs, [item.key]: !enabled })
                       }

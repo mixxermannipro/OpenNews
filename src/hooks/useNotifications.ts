@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { pushSources } from '../lib/catalog';
+import { useI18n } from '../lib/i18n';
 import type { MutedKeywordRule } from '../lib/keywordFilter';
 import { articleIdentity } from '../lib/newsFeed';
 import type { NewsArticle, NewsSource, NotificationSettings } from '../types/news';
@@ -21,6 +22,7 @@ export function useNotifications({
   showAlert: (title: string, source: string) => void;
   pushMonitorEnabled?: boolean;
 }) {
+  const { t } = useI18n();
   const [notifications, setNotifications] = useLocalStorage<NotificationSettings>('opennews_notifications', {
     enabled: false,
     breakingOnly: false,
@@ -70,23 +72,23 @@ export function useNotifications({
       setPushPermissionDenied(status === 'denied');
       setPushStatus(
         status === 'unconfigured'
-          ? 'Dieser Build hat noch keine Benachrichtigungs-Konfiguration.'
+          ? t('notifUnconfigured')
           : status === 'denied'
-            ? 'Erlaube Benachrichtigungen in den Android-Einstellungen.'
+            ? t('briefingPermissionHint')
             : settings.enabled && !feeds.length
-              ? 'Aktiviere mindestens eine Nachrichtenquelle.'
+              ? t('notifNeedSource')
               : settings.enabled && mode === 'local'
-                ? `Hintergrund-Check auf dem Gerät aktiv (alle ${settings.intervalMinutes ?? 30} Min.).`
+                ? t('notifLocalActive', { mins: settings.intervalMinutes ?? 30 })
                 : settings.enabled
-                  ? 'Push & Hintergrund-Check für deine Quellen aktiv.'
+                  ? t('notifPushActive')
                   : '',
       );
     } catch {
       if (settings.enabled && version === pushSyncVersion.current) {
-        setPushStatus('Push-Anmeldung gerade nicht möglich.');
+        setPushStatus(t('notifConnectError'));
       }
     }
-  }, [activeMutedRules, activeSources, pushMonitorEnabled, pushSourceIds]);
+  }, [activeMutedRules, activeSources, pushMonitorEnabled, pushSourceIds, t]);
 
   useEffect(() => {
     const sync = () => { if (!document.hidden) void configurePush(notifications); };
@@ -163,11 +165,11 @@ export function useNotifications({
         const { allowed } = await NewsPush.requestAccess();
         setPushPermissionDenied(!allowed);
         if (!allowed) {
-          setPushStatus('Erlaube Benachrichtigungen in den Android-Einstellungen.');
+          setPushStatus(t('briefingPermissionHint'));
           return;
         }
       } catch {
-        setPushStatus('Die Android-Freigabe konnte nicht abgefragt werden.');
+        setPushStatus(t('notifAndroidRequestError'));
         return;
       } finally {
         setRequestingPushPermission(false);
@@ -183,9 +185,9 @@ export function useNotifications({
       try {
         const perm = await Notification.requestPermission();
         if (perm === 'denied') {
-          setPushStatus('Browser-Benachrichtigungen wurden blockiert — In-App-Hinweise bleiben aktiv.');
+          setPushStatus(t('notifBrowserBlocked'));
         } else if (perm === 'granted') {
-          setPushStatus('Browser-Benachrichtigungen sind aktiviert.');
+          setPushStatus(t('notifBrowserEnabled'));
         }
       } catch {
         // Ignore restricted Notification.requestPermission contexts
@@ -199,24 +201,24 @@ export function useNotifications({
       setPushStatus('');
     }
     setNotifications(next);
-  }, [notifications.enabled, setNotifications]);
+  }, [notifications.enabled, setNotifications, t]);
 
   const handleSendTestNotification = useCallback(() => {
     if (Capacitor.getPlatform() === 'android') {
       void import('../lib/newsPush')
         .then(({ NewsPush }) => NewsPush.test())
-        .catch(() => showAlert('Android hat Benachrichtigungen gesperrt.', 'OpenNews · Test'));
+        .catch(() => showAlert(t('notifAndroidBlockedAlert'), 'OpenNews · Test'));
     } else {
-      showAlert('Benachrichtigungen sind aktiv.', 'OpenNews · Test');
+      showAlert(t('notifActiveAlert'), 'OpenNews · Test');
       if ('Notification' in window && Notification.permission === 'granted') {
         try {
-          new Notification('OpenNews · Test', { body: 'Browser-Benachrichtigungen sind aktiv.', tag: 'opennews-test' });
+          new Notification('OpenNews · Test', { body: t('notifBrowserEnabled'), tag: 'opennews-test' });
         } catch {
           // Ignore Notification constructor errors in headless environments
         }
       }
     }
-  }, [showAlert]);
+  }, [showAlert, t]);
 
   return {
     notifications,

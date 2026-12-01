@@ -6,7 +6,7 @@ import { useI18n } from '../lib/i18n';
 export function WeeklyReview({ articles, config, week }: {
   articles: NewsArticle[]; config: AIProviderConfig; week: string;
 }) {
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [report, setReport] = useState<Awaited<ReturnType<typeof createWeeklyReview>>>();
@@ -24,14 +24,14 @@ export function WeeklyReview({ articles, config, week }: {
   };
 
   return <section className="space-y-2 rounded-2xl border border-black/10 p-4 dark:border-white/10">
-    <h2 className="font-semibold">Dein Wochenrückblick</h2>
-    <p className="text-sm">Die eingestellte KI erhält Überschriften und Kurztexte aus deinen Lesezeichen und Likes der letzten sieben Tage.</p>
+    <h2 className="font-semibold">{t('weeklyReviewTitle')}</h2>
+    <p className="text-sm">{t('weeklyReviewDesc')}</p>
     <button className="choice-pill" type="button" onClick={() => void generate()} disabled={loading}>
-      {loading ? 'Wochenrückblick wird erstellt …' : 'Wochenrückblick erstellen'}
+      {loading ? t('weeklyReviewLoading') : t('weeklyReviewCreate')}
     </button>
     <div role="status" className="space-y-2 text-sm">
-      {error && <p>Der Wochenrückblick konnte nicht erstellt werden.</p>}
-      {report && <p className="font-semibold">KI-Zusammenfassung</p>}
+      {error && <p>{t('weeklyReviewError')}</p>}
+      {report && <p className="font-semibold">{t('aiSummaryLabel')}</p>}
       {report?.map(({ text, sources }, index) => <div key={index}>
         <p>{text}</p>
         <p className="font-medium">{[...new Set(sources.map(id => articles[id - 1].sourceName))].join(' · ')}</p>
