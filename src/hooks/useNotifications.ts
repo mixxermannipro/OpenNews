@@ -112,6 +112,10 @@ export function useNotifications({
       const identity = articleIdentity(article);
       if (announcedArticles.current.has(identity) || initialArticleIds.current.has(identity)) continue;
       announcedArticles.current.add(identity);
+      if (announcedArticles.current.size > 500) {
+        const oldest = announcedArticles.current.values().next().value;
+        if (oldest !== undefined) announcedArticles.current.delete(oldest);
+      }
       const age = now.getTime() - Date.parse(article.publishedAt);
       if (
         !candidate

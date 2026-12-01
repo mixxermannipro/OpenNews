@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_AI_CONFIG, migrateAIConfig } from '../lib/aiConfig';
+import { getSecureSecret, removeSecureSecret, setSecureSecret } from '../lib/secureSecrets';
 import {
   isWebKeyPersistenceEnabled,
   readWebSecret,
@@ -41,7 +42,7 @@ export function useAIConfig() {
   useEffect(() => {
     if (!isAndroidPlatform) return;
     let active = true;
-    void import('../lib/secureSecrets').then(async ({ getSecureSecret, setSecureSecret }) => {
+    void (async () => {
       const legacyAI = storedAIConfig.apiKey?.trim() || '';
       const legacyTTS = storedTTSConfig.apiKey?.trim() || '';
       const storedAI = (await getSecureSecret('ai_api_key')) ?? '';
@@ -75,7 +76,7 @@ export function useAIConfig() {
         if (finalAI) setAndroidAIKey(finalAI);
         if (finalTTS) setAndroidTTSKey(finalTTS);
       }
-    }).catch(() => {
+    })().catch(() => {
       if (active) setSecretStorageError(true);
     });
     return () => { active = false; };
@@ -97,7 +98,7 @@ export function useAIConfig() {
     const trimmedKey = next.apiKey.trim();
     if (isAndroidPlatform) {
       setAndroidAIKey(trimmedKey);
-      void import('../lib/secureSecrets').then(async ({ removeSecureSecret, setSecureSecret }) => {
+      void (async () => {
         if (trimmedKey) {
           const ok = await setSecureSecret('ai_api_key', trimmedKey);
           setSecretStorageError(!ok);
@@ -106,7 +107,7 @@ export function useAIConfig() {
           setSecretStorageError(false);
         }
         setAiConfig({ ...next, apiKey: '' });
-      }).catch(() => {
+      })().catch(() => {
         setSecretStorageError(true);
         setAiConfig({ ...next, apiKey: '' });
       });
@@ -132,7 +133,7 @@ export function useAIConfig() {
     const trimmedKey = next.apiKey.trim();
     if (isAndroidPlatform) {
       setAndroidTTSKey(trimmedKey);
-      void import('../lib/secureSecrets').then(async ({ removeSecureSecret, setSecureSecret }) => {
+      void (async () => {
         if (trimmedKey) {
           const ok = await setSecureSecret('tts_api_key', trimmedKey);
           setSecretStorageError(!ok);
@@ -141,7 +142,7 @@ export function useAIConfig() {
           setSecretStorageError(false);
         }
         setStoredTTSConfig({ ...next, apiKey: '' });
-      }).catch(() => {
+      })().catch(() => {
         setSecretStorageError(true);
         setStoredTTSConfig({ ...next, apiKey: '' });
       });

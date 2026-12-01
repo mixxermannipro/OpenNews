@@ -48,6 +48,7 @@ import type { SettingsSectionTab } from './components/SettingsView';
 import { OfflineIndicator } from './components/PWAInstallButton';
 
 import { resolveHomeTab, type AppPreferences, type HomeTab } from './lib/preferences';
+import { clearAIResults, pruneAIResults } from './lib/aiCache';
 import { I18nProvider, translate, useLanguageDictionary } from './lib/i18n';
 import type { ProfilePage } from './components/Preferences';
 import { createMuteRule, filterMutedArticles, pruneExpiredMutes, type MuteDuration, type MutedKeywordRule } from './lib/keywordFilter';
@@ -163,7 +164,7 @@ export default function App() {
     [activeLanguage, dictVersion],
   );
   useEffect(() => {
-    const prune = () => void import('./lib/aiCache').then(({ pruneAIResults }) => pruneAIResults(retention)).catch(() => {});
+    const prune = () => void pruneAIResults(retention).catch(() => {});
     prune();
     const timer = window.setInterval(prune, 60 * 60 * 1000);
     return () => window.clearInterval(timer);
@@ -171,13 +172,28 @@ export default function App() {
   const latestRetention = useRef(retention);
   useLayoutEffect(() => { latestRetention.current = retention; }, [retention]);
 
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [activeTab, profilePage, settingsSection, savedPage, onboarded, homeCategory]);
-  const [navigationHidden, setNavigationHidden] = useState(false);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const mobileNavRef = useRef<HTMLElement>(null);
+  const tabScrollRef = useRef<Record<string, number>>({});
+  const scrollKey = `${activeTab}:${profilePage ?? ''}:${settingsSection ?? ''}:${savedPage ?? ''}:${homeCategory}`;
+  const prevScrollKeyRef = useRef(scrollKey);
   useLayoutEffect(() => {
-    setNavigationHidden(false);
+    const prevKey = prevScrollKeyRef.current;
+    if (prevKey !== scrollKey) {
+      tabScrollRef.current[prevKey] = window.scrollY;
+      prevScrollKeyRef.current = scrollKey;
+      const savedTop = tabScrollRef.current[scrollKey] ?? 0;
+      window.scrollTo({ top: savedTop, behavior: 'instant' });
+    }
+  }, [scrollKey]);
+
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    const mobileNav = mobileNavRef.current;
+    canvas?.removeAttribute('data-nav-hidden');
+    mobileNav?.setAttribute('data-scroll-hidden', 'false');
     if (!onboarded || activeArticle) return;
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 48rem)').matches) return;
 
     const scroller = document.scrollingElement ?? document.documentElement;
     const trackScroll = trackNavigationScroll(Math.max(0, scroller.scrollTop));
@@ -187,7 +203,9 @@ export default function App() {
       const nextHidden = trackScroll(scroller.scrollTop, scroller.scrollHeight - scroller.clientHeight);
       if (nextHidden === hidden) return;
       hidden = nextHidden;
-      setNavigationHidden(hidden);
+      if (hidden) canvas?.setAttribute('data-nav-hidden', 'true');
+      else canvas?.removeAttribute('data-nav-hidden');
+      mobileNav?.setAttribute('data-scroll-hidden', String(hidden));
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -1202,10 +1220,10 @@ export default function App() {
 
   return (
     <I18nProvider lang={activeLanguage}>
-    <div className={`opennews-canvas ${hasFloatingPlayer ? 'has-mini-player' : ''}`} data-glass={preferences.glass} data-accent={preferences.accent}
+    <div ref={canvasRef} className={`opennews-canvas ${hasFloatingPlayer ? 'has-mini-player' : ''}`} data-glass={preferences.glass} data-accent={preferences.accent}
       data-corners={preferences.corners} data-cards={preferences.cards} data-scale={preferences.textScale}
-      data-feed-images={preferences.images} data-nav-hidden={navigationHidden || undefined}>
-      {!onboarded ? <Suspense fallback={<ViewStatus title={t('loadingView')} />}><Onboarding
+      data-feed-images={preferences.images}>
+      {!onboarded ? <ErrorBoundary inline><Suspense fallback={<ViewStatus title={t('loadingView')} />}><Onboarding
         {...appearance}
         sources={sources}
         onToggleSource={toggleSubscribe}
@@ -1215,7 +1233,7 @@ export default function App() {
           setOnboarded(true);
           openProfile('preferences');
         }}
-      /></Suspense> : <>
+      /></Suspense></ErrorBoundary> : <>
       <a href="#main-content" className="skip-link">
         {activeLanguage === 'de' ? 'Zum Inhalt springen' : 'Skip to content'}
       </a>
@@ -1351,7 +1369,6 @@ export default function App() {
             onRemoveFromQueue={id => setReadingQueueIds(prev => prev.filter(item => item !== id))}
             onRemoveHighlight={id => setHighlights(prev => prev.filter(item => item.id !== id))}
             onClearHistory={async () => {
-              const { clearAIResults } = await import('./lib/aiCache');
               await clearAIResults();
               setReadArticles([]);
               setProfile(previous => ({ ...normalizeProfile(previous), readIds: [] }));
@@ -1478,8 +1495,8 @@ export default function App() {
         </ErrorBoundary>
       </main>
 
-      <nav aria-label={t('navMobileAria')} className="mobile-navigation"
-        data-scroll-hidden={navigationHidden} inert={activeArticle ? true : undefined}>
+      <nav ref={mobileNavRef} aria-label={t('navMobileAria')} className="mobile-navigation"
+        data-scroll-hidden="false" inert={activeArticle ? true : undefined}>
         <div className="liquid-glass-dock">
           {navItems.map(({ id, label, shortLabel, icon: Icon, action }) => {
             const active = navIsActive(id);
@@ -1519,23 +1536,32 @@ export default function App() {
 
       {/* Persistent Mini-Audio-Player across tabs */}
       {activeAudio && (
-        <Suspense fallback={null}>
-          <MiniAudioPlayer
-            track={activeAudio}
-            initialSeconds={activeAudio.isLive ? 0 : (audioPositions[activeAudio.media.url]?.seconds ?? 0)}
-            background={backgroundPlayback}
-            togglePlaySignal={audioToggleSignal}
-            nextTrack={audioQueue[0]}
-            onNextTrack={audioQueue.length > 0 ? handleNextAudioTrack : undefined}
-            onSavePosition={saveAudioPosition}
-            onEngaged={handleRecordReadingDuration}
-            onOpenArticle={handleOpenArticle}
-            onClose={() => {
-              setActiveAudio(null);
-              setAudioQueue([]);
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary
+          inline
+          resetKey={activeAudio.media.url}
+          onDismiss={() => {
+            setActiveAudio(null);
+            setAudioQueue([]);
+          }}
+        >
+          <Suspense fallback={null}>
+            <MiniAudioPlayer
+              track={activeAudio}
+              initialSeconds={activeAudio.isLive ? 0 : (audioPositions[activeAudio.media.url]?.seconds ?? 0)}
+              background={backgroundPlayback}
+              togglePlaySignal={audioToggleSignal}
+              nextTrack={audioQueue[0]}
+              onNextTrack={audioQueue.length > 0 ? handleNextAudioTrack : undefined}
+              onSavePosition={saveAudioPosition}
+              onEngaged={handleRecordReadingDuration}
+              onOpenArticle={handleOpenArticle}
+              onClose={() => {
+                setActiveAudio(null);
+                setAudioQueue([]);
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {/* Floating Undo Toast after Swipe-to-Dismiss ("Weniger davon") */}
