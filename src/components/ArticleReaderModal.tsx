@@ -7,6 +7,7 @@ import { ReaderChapterBar } from './reader/ReaderChapterBar';
 import { ReaderPaywallNotice } from './reader/ReaderPaywallNotice';
 import { ReaderSummaryDialog } from './reader/ReaderSummaryDialog';
 import { Capacitor } from '@capacitor/core';
+import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
 import { readOfflineArticle, removeOfflineArticle, storeOfflineArticle } from '../lib/offlineArticle';
 import { extractNativeArticle } from '../lib/nativeFeed';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -109,6 +110,7 @@ interface ArticleReaderModalProps {
   onRecordReadingDuration: (article: NewsArticle, seconds: number) => void;
   onOpenAISettings: () => void;
   onBeforeSpeak?: () => void;
+  stopSpeechSignal?: number;
   showSummary: boolean;
   onOpenSummary: () => void;
   onClose: () => void;
@@ -174,6 +176,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   onRecordReadingDuration,
   onOpenAISettings,
   onBeforeSpeak,
+  stopSpeechSignal = 0,
   showSummary,
   onOpenSummary,
   onClose,
@@ -368,6 +371,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const speechRate = SPEECH_RATES[speechRateIdx];
   const speechRateRef = useRef<number>(speechRate);
   speechRateRef.current = speechRate;
+  const speechClaimTokenRef = useRef<number | undefined>(undefined);
+  const lastStopSpeechSignalRef = useRef(stopSpeechSignal);
   const sleepMinutes = SLEEP_OPTIONS[sleepIdx];
   const cloudTTSEnabled = cloudTtsEnabled && hasCloudTTS(ttsConfig, aiConfig);
   const activeScenario = newspaperMode ? 'focus' : 'article';
@@ -396,10 +401,18 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+    releaseAudioChannel('reader-tts', speechClaimTokenRef.current);
     setSpeechState('idle');
     setSpeechIndex(-1);
     setSpeechStatus('');
   }, [cleanupTtsAudio]);
+
+  useEffect(() => {
+    if (stopSpeechSignal !== lastStopSpeechSignalRef.current) {
+      lastStopSpeechSignalRef.current = stopSpeechSignal;
+      stopSpeech();
+    }
+  }, [stopSpeechSignal, stopSpeech]);
 
   const speakFromIndex = useCallback((startIndex: number, rateOverride?: number) => {
     if (!speechBlocks.length) return;
@@ -408,6 +421,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     const runId = ++speechRunRef.current;
     cleanupTtsAudio();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    speechClaimTokenRef.current = claimAudioChannel('reader-tts', stopSpeech);
     onBeforeSpeak?.();
     setSpeechError(false);
     setSpeechStatus('');
@@ -500,7 +514,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     }
 
     playSystemStep(bounded);
-  }, [speechBlocks, cloudTTSEnabled, cleanupTtsAudio, onBeforeSpeak, reducedMotion, locale, t, activeScenario, ttsConfig, aiConfig, lang]);
+  }, [speechBlocks, cloudTTSEnabled, cleanupTtsAudio, stopSpeech, onBeforeSpeak, reducedMotion, locale, t, activeScenario, ttsConfig, aiConfig, lang]);
 
   const toggleSpeech = () => {
     if (speechState !== 'idle') {
@@ -516,6 +530,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         ttsAudioRef.current.pause();
         setSpeechState('paused');
       } else if (speechState === 'paused') {
+        speechClaimTokenRef.current = claimAudioChannel('reader-tts', stopSpeech);
         void ttsAudioRef.current.play().catch(() => {});
         setSpeechState('playing');
       }
@@ -526,6 +541,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       window.speechSynthesis.pause();
       setSpeechState('paused');
     } else if (speechState === 'paused') {
+      speechClaimTokenRef.current = claimAudioChannel('reader-tts', stopSpeech);
       window.speechSynthesis.resume();
       setSpeechState('playing');
     }
@@ -589,6 +605,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       window.clearTimeout(sleepTimerRef.current);
       cleanupTtsAudio();
       window.speechSynthesis?.cancel();
+      releaseAudioChannel('reader-tts', speechClaimTokenRef.current);
       requestAnimationFrame(() => { if (document.activeElement === document.body) opener?.focus(); });
     };
   }, [cleanupTtsAudio]);

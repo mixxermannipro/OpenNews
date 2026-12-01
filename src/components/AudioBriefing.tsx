@@ -1,4 +1,5 @@
 import { hasCloudAI } from '../lib/aiClient';
+import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
 import { hasCloudTTS, prefetchSpeechClip, synthesizeSpeechBlob } from '../lib/ttsClient';
 import { synthesizeLocalBriefing } from '../lib/dailyBriefingSynth';
 import { getReaderCopy } from '../lib/readerCopy';
@@ -72,6 +73,7 @@ export function AudioBriefing({
   const lastStopSignalRef = useRef(stopSignal);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const restoreFocusRef = useRef(true);
+  const claimTokenRef = useRef<number | undefined>(undefined);
 
   const localBriefing = useMemo(
     () => synthesizeLocalBriefing(articles, lang, new Date(), 5),
@@ -159,6 +161,7 @@ export function AudioBriefing({
   const stop = useCallback(() => {
     request.current++;
     stopSpeaking();
+    releaseAudioChannel('briefing', claimTokenRef.current);
     setState('idle');
     setActiveSegmentIndex(-1);
     setStatus('');
@@ -178,6 +181,7 @@ export function AudioBriefing({
   useEffect(() => () => {
     request.current++;
     stopSpeaking();
+    releaseAudioChannel('briefing', claimTokenRef.current);
     const target = previousFocusRef.current;
     previousFocusRef.current = null;
     if (restoreFocusRef.current && target && target.isConnected) {
@@ -224,6 +228,9 @@ export function AudioBriefing({
         else window.speechSynthesis.resume();
       }
       if (current !== request.current) return;
+      if (!pause) {
+        claimTokenRef.current = claimAudioChannel('briefing', stop);
+      }
       setState(pause ? 'paused' : 'playing');
       setStatus(pause ? t('briefingPause') : t('briefingTrigger'));
     } catch {
@@ -253,6 +260,7 @@ export function AudioBriefing({
     const current = ++request.current;
     setStatus('');
     stopSpeaking();
+    claimTokenRef.current = claimAudioChannel('briefing', stop);
     onBeforeSpeak?.();
 
     const speakSystemFrom = (idxStart: number) => {
@@ -373,7 +381,7 @@ export function AudioBriefing({
     }
 
     speakSystemFrom(bounded);
-  }, [segments, stopSpeaking, onBeforeSpeak, locale, cloudTTS, cleanupAudio, t, ttsConfig, config, lang]);
+  }, [segments, stopSpeaking, stop, onBeforeSpeak, locale, cloudTTS, cleanupAudio, t, ttsConfig, config, lang]);
 
   const cycleSpeed = () => {
     const nextIdx = (speedIndex + 1) % BRIEFING_SPEEDS.length;

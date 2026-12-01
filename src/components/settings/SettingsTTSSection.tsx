@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Volume2 } from 'lucide-react';
 import type { AIProviderConfig, TTSProviderConfig, TTSProviderId, TTSScenarioId } from '../../types/news';
+import { claimAudioChannel, releaseAudioChannel } from '../../lib/audioCoordinator';
 import {
   buildProviderDefaults,
   getTTSProviderMeta,
@@ -35,6 +36,31 @@ export const SettingsTTSSection: React.FC<SettingsTTSSectionProps> = ({
   const [showTTSKey, setShowTTSKey] = useState(false);
   const [testingTTS, setTestingTTS] = useState(false);
   const [ttsTestStatus, setTtsTestStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
+  const claimTokenRef = useRef<number | undefined>(undefined);
+  const testRunRef = useRef(0);
+
+  const stopPreview = useCallback(() => {
+    testRunRef.current += 1;
+    if (previewAudioRef.current) {
+      previewAudioRef.current.onended = null;
+      previewAudioRef.current.onerror = null;
+      previewAudioRef.current.pause();
+      previewAudioRef.current.src = '';
+      previewAudioRef.current = null;
+    }
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    releaseAudioChannel('tts-preview', claimTokenRef.current);
+  }, []);
+
+  useEffect(() => () => stopPreview(), [stopPreview]);
 
   const handleTTSProviderChange = (providerId: TTSProviderId) => {
     const defaults = buildProviderDefaults(providerId);
@@ -68,12 +94,16 @@ export const SettingsTTSSection: React.FC<SettingsTTSSectionProps> = ({
 
   const handleTestTTS = async () => {
     const copy = getSettingsCopy(lang);
+    stopPreview();
+    const runId = testRunRef.current;
+    claimTokenRef.current = claimAudioChannel('tts-preview', stopPreview);
     setTestingTTS(true);
     setTtsTestStatus(null);
     const sample = getTTSSampleText(lang, ttsScenario);
     try {
       if (!cloudTtsEnabled || normalizedTTS.provider === 'system') {
         if (!('speechSynthesis' in window)) {
+          releaseAudioChannel('tts-preview', claimTokenRef.current);
           setTtsTestStatus({ ok: false, message: copy.ttsSystemUnsupported });
           return;
         }
@@ -81,24 +111,42 @@ export const SettingsTTSSection: React.FC<SettingsTTSSectionProps> = ({
         const u = new SpeechSynthesisUtterance(sample);
         u.lang = locale;
         u.rate = normalizedTTS.scenarios[ttsScenario]?.speed ?? 1;
+        u.onend = () => releaseAudioChannel('tts-preview', claimTokenRef.current);
+        u.onerror = () => releaseAudioChannel('tts-preview', claimTokenRef.current);
         window.speechSynthesis.speak(u);
         setTtsTestStatus({ ok: true, message: copy.ttsSystemPlaying });
         return;
       }
       const blob = await synthesizeSpeechBlob(sample, ttsScenario, normalizedTTS, aiConfig, lang);
+      if (runId !== testRunRef.current) return;
       const url = URL.createObjectURL(blob);
+      previewUrlRef.current = url;
       const audio = new Audio(url);
-      audio.onended = () => URL.revokeObjectURL(url);
-      audio.onerror = () => URL.revokeObjectURL(url);
+      previewAudioRef.current = audio;
+      const cleanup = () => {
+        if (previewAudioRef.current === audio) previewAudioRef.current = null;
+        if (previewUrlRef.current === url) {
+          URL.revokeObjectURL(url);
+          previewUrlRef.current = null;
+        }
+        releaseAudioChannel('tts-preview', claimTokenRef.current);
+      };
+      audio.onended = cleanup;
+      audio.onerror = cleanup;
       await audio.play();
       setTtsTestStatus({ ok: true, message: copy.ttsProviderPlaying(activeTTSMeta.name) });
     } catch (err) {
-      setTtsTestStatus({
-        ok: false,
-        message: err instanceof Error ? err.message : copy.ttsTestFailed,
-      });
+      if (runId === testRunRef.current) {
+        releaseAudioChannel('tts-preview', claimTokenRef.current);
+        setTtsTestStatus({
+          ok: false,
+          message: err instanceof Error ? err.message : copy.ttsTestFailed,
+        });
+      }
     } finally {
-      setTestingTTS(false);
+      if (runId === testRunRef.current) {
+        setTestingTTS(false);
+      }
     }
   };
 
