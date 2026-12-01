@@ -35,6 +35,8 @@ export function recoverStorageSpace(storage: Storage | null = getLocal()): boole
       'opennews_recent_searches',
       'opennews_diagnostics',
       'opennews_diagnostics_reports',
+      'opennews_read_articles',
+      'opennews_cached_articles',
     ]) {
       try {
         if (storage.getItem(expendableKey) !== null) {
@@ -43,23 +45,6 @@ export function recoverStorageSpace(storage: Storage | null = getLocal()): boole
         }
       } catch {
         // Ignore individual removal failures
-      }
-    }
-    try {
-      const rawRead = storage.getItem('opennews_read_articles');
-      if (rawRead) {
-        const parsed = JSON.parse(rawRead);
-        if (Array.isArray(parsed) && parsed.length > 15) {
-          storage.setItem('opennews_read_articles', JSON.stringify(parsed.slice(0, 15)));
-          freed = true;
-        }
-      }
-    } catch {
-      try {
-        storage.removeItem('opennews_read_articles');
-        freed = true;
-      } catch {
-        // Ignore
       }
     }
   }

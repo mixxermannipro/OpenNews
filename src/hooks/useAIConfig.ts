@@ -34,6 +34,7 @@ export function useAIConfig() {
   );
   const isAndroidPlatform = Capacitor.getPlatform() === 'android';
   const [persistWebKeys, setPersistWebKeys] = useState<boolean>(() => isWebKeyPersistenceEnabled());
+  const [secretStorageError, setSecretStorageError] = useState(false);
   const [webAIKey, setWebAIKey] = useState<string>(() => (isAndroidPlatform ? '' : readWebSecret('ai_api_key')));
   const [webTTSKey, setWebTTSKey] = useState<string>(() => (isAndroidPlatform ? '' : readWebSecret('tts_api_key')));
 
@@ -51,6 +52,8 @@ export function useAIConfig() {
         if (await setSecureSecret('ai_api_key', legacyAI)) {
           finalAI = legacyAI;
           setAiConfig(prev => ({ ...prev, apiKey: '' }));
+        } else if (active) {
+          setSecretStorageError(true);
         }
       } else if (storedAI && legacyAI) {
         setAiConfig(prev => ({ ...prev, apiKey: '' }));
@@ -61,6 +64,8 @@ export function useAIConfig() {
         if (await setSecureSecret('tts_api_key', legacyTTS)) {
           finalTTS = legacyTTS;
           setStoredTTSConfig(prev => ({ ...prev, apiKey: '' }));
+        } else if (active) {
+          setSecretStorageError(true);
         }
       } else if (storedTTS && legacyTTS) {
         setStoredTTSConfig(prev => ({ ...prev, apiKey: '' }));
@@ -70,7 +75,9 @@ export function useAIConfig() {
         if (finalAI) setAndroidAIKey(finalAI);
         if (finalTTS) setAndroidTTSKey(finalTTS);
       }
-    }).catch(() => {});
+    }).catch(() => {
+      if (active) setSecretStorageError(true);
+    });
     return () => { active = false; };
   // Intentionally runs on mount to hydrate/migrate Keystore secrets on Android
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -93,19 +100,20 @@ export function useAIConfig() {
       void import('../lib/secureSecrets').then(async ({ removeSecureSecret, setSecureSecret }) => {
         if (trimmedKey) {
           const ok = await setSecureSecret('ai_api_key', trimmedKey);
-          if (ok) {
-            setAiConfig({ ...next, apiKey: '' });
-            return;
-          }
+          setSecretStorageError(!ok);
         } else {
           await removeSecureSecret('ai_api_key');
+          setSecretStorageError(false);
         }
         setAiConfig({ ...next, apiKey: '' });
-      }).catch(() => setAiConfig(next));
+      }).catch(() => {
+        setSecretStorageError(true);
+        setAiConfig({ ...next, apiKey: '' });
+      });
     } else {
       setWebAIKey(trimmedKey);
       writeWebSecret('ai_api_key', trimmedKey, persistWebKeys);
-      setAiConfig(persistWebKeys ? { ...next, apiKey: trimmedKey } : { ...next, apiKey: '' });
+      setAiConfig({ ...next, apiKey: '' });
     }
     setAIConfigMigrated(true);
   }, [isAndroidPlatform, persistWebKeys, setAiConfig, setAIConfigMigrated]);
@@ -127,33 +135,35 @@ export function useAIConfig() {
       void import('../lib/secureSecrets').then(async ({ removeSecureSecret, setSecureSecret }) => {
         if (trimmedKey) {
           const ok = await setSecureSecret('tts_api_key', trimmedKey);
-          if (ok) {
-            setStoredTTSConfig({ ...next, apiKey: '' });
-            return;
-          }
+          setSecretStorageError(!ok);
         } else {
           await removeSecureSecret('tts_api_key');
+          setSecretStorageError(false);
         }
         setStoredTTSConfig({ ...next, apiKey: '' });
-      }).catch(() => setStoredTTSConfig(next));
+      }).catch(() => {
+        setSecretStorageError(true);
+        setStoredTTSConfig({ ...next, apiKey: '' });
+      });
     } else {
       setWebTTSKey(trimmedKey);
       writeWebSecret('tts_api_key', trimmedKey, persistWebKeys);
-      setStoredTTSConfig(persistWebKeys ? { ...next, apiKey: trimmedKey } : { ...next, apiKey: '' });
+      setStoredTTSConfig({ ...next, apiKey: '' });
     }
   }, [isAndroidPlatform, persistWebKeys, setStoredTTSConfig]);
 
   const togglePersistWebKeys = useCallback((persist: boolean) => {
     setPersistWebKeys(persist);
     setWebKeyPersistence(persist, { aiKey: webAIKey, ttsKey: webTTSKey });
-    setAiConfig(prev => ({ ...prev, apiKey: persist ? webAIKey : '' }));
-    setStoredTTSConfig(prev => ({ ...prev, apiKey: persist ? webTTSKey : '' }));
+    setAiConfig(prev => ({ ...prev, apiKey: '' }));
+    setStoredTTSConfig(prev => ({ ...prev, apiKey: '' }));
   }, [webAIKey, webTTSKey, setAiConfig, setStoredTTSConfig]);
 
   return {
     aiConfig,
     ttsConfig,
     persistWebKeys,
+    secretStorageError,
     updateAIConfig,
     updateTTSConfig,
     togglePersistWebKeys,
