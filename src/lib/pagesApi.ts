@@ -68,7 +68,7 @@ function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<string,
   });
 }
 
-function toResponse(result: ApiResult, extraHeaders?: Record<string, string>): Response {
+export function toResponse(result: ApiResult, extraHeaders?: Record<string, string>): Response {
   const headers = { ...extraHeaders, ...result.headers };
   if (result.kind === 'empty') {
     return new Response(null, { status: result.status, headers });
@@ -85,7 +85,7 @@ function toResponse(result: ApiResult, extraHeaders?: Record<string, string>): R
   }
   if (result.kind === 'bytes') {
     const bytes = result.body instanceof Uint8Array ? result.body : new Uint8Array(0);
-    return new Response(bytes.buffer as ArrayBuffer, {
+    return new Response(bytes.slice().buffer, {
       status: result.status,
       headers: {
         'X-Content-Type-Options': 'nosniff',
@@ -96,14 +96,65 @@ function toResponse(result: ApiResult, extraHeaders?: Record<string, string>): R
   return jsonResponse(result.body, result.status, headers);
 }
 
-async function readJsonBody(request: Request, maxBytes = MAX_JSON_BODY_BYTES): Promise<Record<string, unknown> | null> {
+type JsonBodyResult =
+  | { ok: true; value: Record<string, unknown> }
+  | { ok: false; status: 400 | 413; error: string };
+
+async function readJsonBody(request: Request, maxBytes = MAX_JSON_BODY_BYTES): Promise<JsonBodyResult> {
+  const rawLength = request.headers.get('content-length');
+  const declaredLength = rawLength !== null && /^\d+$/.test(rawLength.trim()) ? Number(rawLength.trim()) : null;
+  if (declaredLength !== null && declaredLength > maxBytes) {
+    await request.body?.cancel().catch(() => {});
+    return { ok: false, status: 413, error: 'Anfrage ist zu groß.' };
+  }
+
+  let bytes: Uint8Array;
   try {
-    const raw = await request.text();
-    if (raw.length > maxBytes) return null;
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+    if (request.body) {
+      const reader = request.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          if (total + value.byteLength > maxBytes) {
+            await reader.cancel().catch(() => {});
+            return { ok: false, status: 413, error: 'Anfrage ist zu groß.' };
+          }
+          total += value.byteLength;
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+    } else {
+      const buf = await request.arrayBuffer();
+      if (buf.byteLength > maxBytes) {
+        return { ok: false, status: 413, error: 'Anfrage ist zu groß.' };
+      }
+      bytes = new Uint8Array(buf);
+    }
   } catch {
-    return null;
+    return { ok: false, status: 400, error: 'Ungültige JSON-Anfrage.' };
+  }
+
+  try {
+    const raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, status: 400, error: 'Ungültige JSON-Anfrage.' };
+    }
+    return { ok: true, value: parsed as Record<string, unknown> };
+  } catch {
+    return { ok: false, status: 400, error: 'Ungültige JSON-Anfrage.' };
   }
 }
 
@@ -222,13 +273,15 @@ export async function handlePagesApiRequest(
   }
 
   if (path === '/api/diagnostics' && method === 'POST') {
-    const body = await readJsonBody(request);
-    return toResponse(handleDiagnosticsPost(body, env.OPENNEWS_DIAGNOSTICS === '1'), limitHeaders);
+    const parsed = await readJsonBody(request);
+    if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status, limitHeaders);
+    return toResponse(handleDiagnosticsPost(parsed.value, env.OPENNEWS_DIAGNOSTICS === '1'), limitHeaders);
   }
 
   if (path === '/api/feeds/fetch' && method === 'POST') {
-    const body = await readJsonBody(request);
-    return toResponse(await handleFeedsFetch(body, runtimeDeps), limitHeaders);
+    const parsed = await readJsonBody(request);
+    if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status, limitHeaders);
+    return toResponse(await handleFeedsFetch(parsed.value, runtimeDeps), limitHeaders);
   }
 
   if (path === '/api/feeds/discover' && method === 'GET') {
@@ -246,13 +299,15 @@ export async function handlePagesApiRequest(
   }
 
   if (path === '/api/ai/proxy' && method === 'POST') {
-    const body = await readJsonBody(request);
-    return toResponse(await handleAiProxy(body, runtimeDeps), limitHeaders);
+    const parsed = await readJsonBody(request);
+    if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status, limitHeaders);
+    return toResponse(await handleAiProxy(parsed.value, runtimeDeps), limitHeaders);
   }
 
   if (path === '/api/tts/proxy' && method === 'POST') {
-    const body = await readJsonBody(request);
-    return toResponse(await handleTtsProxy(body, runtimeDeps), limitHeaders);
+    const parsed = await readJsonBody(request);
+    if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status, limitHeaders);
+    return toResponse(await handleTtsProxy(parsed.value, runtimeDeps), limitHeaders);
   }
 
   return jsonResponse({ error: 'Not found' }, 404, limitHeaders);

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSlidingWindowLimiter } from './apiCore.ts';
-import { handlePagesApiRequest } from './pagesApi.ts';
+import { handlePagesApiRequest, toResponse } from './pagesApi.ts';
 
 const SAME_ORIGIN = { 'sec-fetch-site': 'same-origin' };
 const TEST_DEPS = { disableRateLimit: true } as const;
@@ -363,5 +363,23 @@ describe('handlePagesApiRequest', () => {
     assert.equal(res.headers.get('content-type'), 'audio/mpeg');
     assert.equal(res.headers.get('cache-control'), 'no-store');
     assert.deepEqual(new Uint8Array(await res.arrayBuffer()), mp3Stub);
+  });
+
+  it('accepts OPENNEWS_ORIGIN configured with a trailing slash', async () => {
+    const res = await handlePagesApiRequest(
+      new Request('https://opennews-app.pages.dev/api/diagnostics', {
+        headers: { origin: 'https://opennews-app.pages.dev' },
+      }),
+      { OPENNEWS_ORIGIN: 'https://opennews-app.pages.dev/' },
+      TEST_DEPS,
+    );
+    assert.equal(res.status, 200);
+  });
+
+  it('slices Uint8Array subarrays cleanly in toResponse', async () => {
+    const backing = new Uint8Array([99, 1, 2, 3, 99]);
+    const view = backing.subarray(1, 4);
+    const res = toResponse({ status: 200, kind: 'bytes', body: view });
+    assert.deepEqual(new Uint8Array(await res.arrayBuffer()), new Uint8Array([1, 2, 3]));
   });
 });

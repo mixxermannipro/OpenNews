@@ -2,7 +2,8 @@ import http from 'node:http';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../server.ts';
-import { fetchPublicWithRedirects, readPublicTextFromResponse } from './apiCore.ts';
+import { extractArticleWithHtmlRewriter, MAX_ARTICLE_HTML_BYTES } from '../../functions/api/[[path]].ts';
+import { fetchPublicWithRedirects, MAX_JSON_BODY_BYTES, readPublicTextFromResponse } from './apiCore.ts';
 import { handlePagesApiRequest } from './pagesApi.ts';
 
 interface AdapterCallResult {
@@ -125,6 +126,41 @@ for (const adapter of adapters) {
       assert.equal((await res.json()).unavailable, true);
     });
 
+    it('returns 400 for malformed JSON or JSON arrays and 413 for oversized JSON bodies', async () => {
+      const invalidRes = await adapter.call(
+        '/api/feeds/fetch',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+          body: '{"feeds": [',
+        },
+      );
+      assert.equal(invalidRes.status, 400);
+
+      const arrayRes = await adapter.call(
+        '/api/feeds/fetch',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+          body: '[]',
+        },
+      );
+      assert.equal(arrayRes.status, 400);
+
+      // Multibyte UTF-8 characters: 45_000 * 3 bytes = 135_000 > 128 KiB even though .length < 128 * 1024
+      const multiBytePrompt = '€'.repeat(45_000);
+      assert.ok(multiBytePrompt.length < MAX_JSON_BODY_BYTES);
+      const tooLargeRes = await adapter.call(
+        '/api/ai/proxy',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+          body: JSON.stringify({ prompt: multiBytePrompt }),
+        },
+      );
+      assert.equal(tooLargeRes.status, 413);
+    });
+
     it('blocks paywall markup, X-Robots-Tag noarchive/noai, and publisher opt-outs', async () => {
       const optOutRes = await adapter.call(
         '/api/article/extract?url=https%3A%2F%2Fnews.blocked.de%2F1',
@@ -231,3 +267,46 @@ for (const adapter of adapters) {
     });
   });
 }
+
+describe('extractArticleWithHtmlRewriter (Pages HTMLRewriter path)', () => {
+  it('enforces streaming byte limit and sets unavailable when 0 paragraphs are extracted', async () => {
+    const origRewriter = (globalThis as Record<string, unknown>).HTMLRewriter;
+    class MockHTMLRewriter {
+      on() {
+        return this;
+      }
+      transform(response: Response): Response {
+        return response;
+      }
+    }
+    (globalThis as Record<string, unknown>).HTMLRewriter = MockHTMLRewriter;
+
+    try {
+      const hugeStream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(MAX_ARTICLE_HTML_BYTES + 1024));
+          controller.close();
+        },
+      });
+      const hugeRes = await extractArticleWithHtmlRewriter(
+        new Response(hugeStream, { status: 200, headers: { 'Content-Type': 'text/html' } }),
+        'https://example.org/huge',
+      );
+      assert.equal(hugeRes.unavailable, true);
+      assert.deepEqual(hugeRes.paragraphs, []);
+
+      const emptyRes = await extractArticleWithHtmlRewriter(
+        new Response('<html><body></body></html>', { status: 200, headers: { 'Content-Type': 'text/html' } }),
+        'https://example.org/empty',
+      );
+      assert.equal(emptyRes.unavailable, true);
+      assert.deepEqual(emptyRes.paragraphs, []);
+    } finally {
+      if (origRewriter === undefined) {
+        delete (globalThis as Record<string, unknown>).HTMLRewriter;
+      } else {
+        (globalThis as Record<string, unknown>).HTMLRewriter = origRewriter;
+      }
+    }
+  });
+});

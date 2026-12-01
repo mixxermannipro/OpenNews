@@ -154,7 +154,15 @@ export function checkApiOrigin(
   const pathname = pathnameOverride ?? parsedUrl.pathname;
   const origin = readHeaderValue(headers, 'origin').trim();
   const site = readHeaderValue(headers, 'sec-fetch-site').trim().toLowerCase();
-  const expected = (configuredOrigin || parsedUrl.origin).trim();
+  let expected = parsedUrl.origin;
+  if (configuredOrigin?.trim()) {
+    const trimmed = configuredOrigin.trim();
+    try {
+      expected = new URL(trimmed).origin;
+    } catch {
+      expected = trimmed.replace(/\/+$/, '');
+    }
+  }
 
   if (pathname === '/api/health') {
     if (origin && origin !== expected && (configuredOrigin || site !== 'same-origin')) {
@@ -624,7 +632,7 @@ export async function handleArticleExtract(
     return {
       status: 200,
       headers: { 'Cache-Control': 'no-store' },
-      body: { paragraphs: [], headingIndexes: [] },
+      body: { paragraphs: [], headingIndexes: [], unavailable: true },
       kind: 'json',
     };
   } catch {
