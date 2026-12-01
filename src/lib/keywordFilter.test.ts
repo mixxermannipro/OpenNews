@@ -60,3 +60,13 @@ test('buildKeywordRadarMatches groups matching articles per tracked keyword', ()
   assert.equal(radar[1].articles.length, 1);
   assert.equal(radar[2].articles.length, 0);
 });
+
+test('articleMatchesKeyword matches sourceName, German compounds, and phrase word boundaries', () => {
+  const art = {
+    ...makeArticle('1', 'Debatte vor der Bundestagswahl in Berlin', 'Hintergründe zur Wahlbeteiligung.'),
+    sourceName: 'Handelsblatt',
+  };
+  assert.equal(articleMatchesKeyword(art, 'Handelsblatt'), true);
+  assert.equal(articleMatchesKeyword(art, 'wahl'), true);
+  assert.equal(articleMatchesKeyword(makeArticle('2', 'Kinder boot fahren', ''), 'ki bo'), false);
+});

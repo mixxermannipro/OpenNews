@@ -149,3 +149,23 @@ test('clusters cross-category German compound-noun reports on the same event wit
     ],
   );
 });
+
+test('avoids false 5-character prefix clusters like minister/minimieren and links short acronyms like KI/AI and EU/NATO', () => {
+  const t0 = '2026-11-27T10:00:00Z';
+  const reports = [
+    { id: 'minister', title: 'Minister berät über Haushalt in Berlin', category: 'Politik', sourceId: 's1', publishedAt: t0 },
+    { id: 'minimieren', title: 'Minimieren Unternehmen Risiken in Berlin?', category: 'Politik', sourceId: 's2', publishedAt: t0 },
+    { id: 'ki-de', title: 'EU plant neue KI Regeln für NATO Sicherheit', category: 'Technologie', sourceId: 's3', publishedAt: t0 },
+    { id: 'ai-en', title: 'NATO und EU beraten über AI Regeln für Sicherheit', category: 'Technologie', sourceId: 's4', publishedAt: t0 },
+  ] as NewsArticle[];
+
+  const groups = clusterStories(reports);
+  assert.deepEqual(
+    groups.map(group => group.reports.map(r => r.id)),
+    [
+      ['minister'],
+      ['minimieren'],
+      ['ki-de', 'ai-en'],
+    ],
+  );
+});

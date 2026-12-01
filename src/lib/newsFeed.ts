@@ -191,16 +191,16 @@ export function buildHomeSections(
   };
 
   const maxPublishedMs = now + CLOCK_SKEW_MS;
+  const dislikedSet = new Set(profile.dislikedIds);
   const latest = distinctArticles(
     articles
-      .filter(article => !podcastIds.has(article.sourceId) && getPublishedMs(article) <= maxPublishedMs)
+      .filter(article => !podcastIds.has(article.sourceId) && !dislikedSet.has(article.id) && getPublishedMs(article) <= maxPublishedMs)
       .sort((a, b) => getPublishedMs(b) - getPublishedMs(a) || a.id.localeCompare(b.id))
   );
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
   const todayStartMs = todayStart.getTime();
 
-  const dislikedSet = new Set(profile.dislikedIds);
   let todayPool = latest.filter(article => {
     if (dislikedSet.has(article.id) || isAdvertorial(article)) return false;
     const published = getPublishedMs(article);

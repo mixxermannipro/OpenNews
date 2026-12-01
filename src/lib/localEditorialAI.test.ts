@@ -57,3 +57,18 @@ test('buildTrendingTopics surfaces multi-source stories ranked by distinct sourc
   assert.equal(trending[0].sourceCount, 3);
   assert.equal(trending[0].sources.length, 3);
 });
+
+test('buildTrendingTopics decays older stories below fresh multi-source stories', () => {
+  const now = Date.parse('2026-11-26T12:00:00Z');
+  const staleTime = new Date(now - 72 * 3_600_000).toISOString();
+  const freshTime = new Date(now - 1 * 3_600_000).toISOString();
+  const items = [
+    article({ id: 'old-1', sourceId: 's1', title: 'Altmeldung Rentenreform startet nächste Woche', publishedAt: staleTime }),
+    article({ id: 'old-2', sourceId: 's2', title: 'Rentenreform startet nächste Woche laut Bericht', publishedAt: staleTime }),
+    article({ id: 'old-3', sourceId: 's3', title: 'Nächste Woche startet Rentenreform im Bundestag', publishedAt: staleTime }),
+    article({ id: 'new-1', sourceId: 's4', title: 'EZB senkt Leitzins überraschend um 25 Basispunkte', publishedAt: freshTime }),
+    article({ id: 'new-2', sourceId: 's5', title: 'Leitzins um 25 Basispunkte gesenkt: EZB überrascht Märkte', publishedAt: freshTime }),
+  ];
+  const trending = buildTrendingTopics(items, 4, now);
+  assert.equal(trending[0].lead.id, 'new-1');
+});

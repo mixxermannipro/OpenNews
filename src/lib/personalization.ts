@@ -170,7 +170,7 @@ export function recordArticleRead(
   if (profile.readIds.includes(article.id)) return profile;
   return {
     ...profile,
-    readIds: [article.id, ...profile.readIds].slice(0, 200),
+    readIds: [article.id, ...profile.readIds].slice(0, 600),
   };
 }
 
@@ -187,6 +187,7 @@ export function recordReadingDuration(
   // Passive reading is a small signal, even when a reader stays open for minutes.
   const expectedSeconds = Math.max(20, article.readingTimeMin * 60);
   const weightDelta = Math.min(0.5, clamped / expectedSeconds * 0.5);
+  const keywordDelta = Math.min(0.2, weightDelta * 0.4);
   const nextTopicSecs = {
     ...profile.readingSecondsByTopic,
     [article.category]: (profile.readingSecondsByTopic[article.category] ?? 0) + clamped,
@@ -195,6 +196,12 @@ export function recordReadingDuration(
     ...profile.readingSecondsBySource,
     [article.sourceId]: (profile.readingSecondsBySource[article.sourceId] ?? 0) + clamped,
   };
+  let keywordWeights = { ...profile.keywordWeights };
+  if (keywordDelta >= 0.05) {
+    for (const kw of article.keywords.slice(0, 6)) {
+      keywordWeights = adjustWeight(keywordWeights, kw, keywordDelta);
+    }
+  }
 
   return {
     ...profile,
@@ -203,6 +210,7 @@ export function recordReadingDuration(
     totalReadingSeconds: (profile.totalReadingSeconds ?? 0) + clamped,
     topicWeights: adjustWeight(profile.topicWeights, article.category, weightDelta),
     sourceWeights: adjustWeight(profile.sourceWeights, article.sourceId, weightDelta * 0.8),
+    keywordWeights,
   };
 }
 
@@ -228,8 +236,8 @@ export function scoreArticle(
   const publishedMs = Date.parse(article.publishedAt) || nowMs;
   const ageHours = Math.max(0, (nowMs - publishedMs) / (1000 * 60 * 60));
   const freshness = 12 * Math.exp(-ageHours / 20);
-  const topicScore = Math.max(-3, Math.min(3, profile.topicWeights[article.category] ?? 0));
-  const sourceScore = Math.max(-1.5, Math.min(1.5, (profile.sourceWeights[article.sourceId] ?? 0) * 0.5));
+  const topicScore = 3 * Math.tanh((profile.topicWeights[article.category] ?? 0) / 6);
+  const sourceScore = 1.5 * Math.tanh((profile.sourceWeights[article.sourceId] ?? 0) / 4);
   let keywordWeight = 0;
   let positiveKeywords = 0;
   let negativeKeywords = 0;
@@ -239,11 +247,11 @@ export function scoreArticle(
     keywordWeight += w;
     if (!seenKeywords.has(keyword)) {
       seenKeywords.add(keyword);
-      if (w > 0) positiveKeywords++;
-      else if (w < 0) negativeKeywords++;
+      if (w > 0) positiveKeywords += Math.min(1, w);
+      else if (w < 0) negativeKeywords += Math.min(1, -w);
     }
   }
-  const keywordScore = Math.max(-1.5, Math.min(1.5, keywordWeight * 0.4));
+  const keywordScore = 1.5 * Math.tanh(keywordWeight / 4);
   const interest = topicScore + sourceScore + keywordScore;
   const specificInterest = Math.max(0, Math.min(3, positiveKeywords * 0.9 - negativeKeywords * 0.5));
   const breakingBonus = article.isBreaking ? 14 * Math.exp(-ageHours / 12) : 0;
@@ -256,9 +264,9 @@ export function scoreArticle(
   let reason: string | undefined;
   if (breakingBonus >= 4) {
     reason = 'Eilmeldung';
-  } else if (topicScore >= 2) {
+  } else if (topicScore >= 1.2) {
     reason = `Passt zu deinem Interesse an ${article.category}`;
-  } else if (sourceScore >= 1.5 || keywordScore >= 1) {
+  } else if (sourceScore >= 0.9 || keywordScore >= 0.75) {
     reason = 'Passt zu deinen Interessen';
   }
 
@@ -308,7 +316,9 @@ export function diversifyArticles(
       let best = -1;
       let bestScore = -Infinity;
       const eligible = (entry: ScoredArticle) => !capSources || (bySource.get(entry.article.sourceId) ?? 0) < 2;
-      const reserve = selected.length === 3 && fourthSlot && !selected.some(fourthSlot)
+      const isBreakoutSlot = selected.length === 3 || (selected.length >= 12 && (selected.length - 3) % 9 === 0);
+      const recentWindow = selected.slice(-8);
+      const reserve = isBreakoutSlot && fourthSlot && !recentWindow.some(fourthSlot)
         ? pool.findIndex(entry => eligible(entry) && fourthSlot(entry)) : -1;
       for (let i = 0; i < pool.length && reserve < 0; i++) {
         if (pool[i].score < bestScore) break;

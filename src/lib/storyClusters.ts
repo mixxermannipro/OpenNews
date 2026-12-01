@@ -14,7 +14,15 @@ const STOP_WORDS = new Set([
 ]);
 const SHORT_ENTITIES = new Set([
   'usa', 'ezb', 'spd', 'cdu', 'csu', 'afd', 'fdp', 'who', 'uno', 'fbi', 'cia', 'bmw', 'g7', 'g20', 'co2',
+  'eu', 'ki', 'ai', 'uk', 'un', 'nato',
 ]);
+const TOKEN_SYNONYMS: Record<string, string> = {
+  us: 'usa',
+  ki: 'ai',
+};
+const COMPOUND_STEM_PREFIXES = [
+  'tarif', 'klima', 'preis', 'strom', 'rente', 'streik', 'steuer', 'schul', 'markt', 'sport', 'krieg', 'fried', 'cyber', 'stadt', 'staat',
+];
 const SAME_CAT_WINDOW = 36 * 60 * 60_000;
 const CROSS_CAT_WINDOW = 24 * 60 * 60_000;
 const MAX_BUCKET = 48;
@@ -45,31 +53,50 @@ function extractTokens(title: string): { headline: string; words: string[]; word
   const headline = rawTokens.length >= 2 ? rawTokens.join(' ') : '';
   const wordSet = new Set<string>();
   for (const token of rawTokens) {
-    if (token === 'us') {
-      wordSet.add('usa');
+    const canonical = TOKEN_SYNONYMS[token] ?? token;
+    if (SHORT_ENTITIES.has(canonical)) {
+      wordSet.add(canonical);
       continue;
     }
-    if (SHORT_ENTITIES.has(token)) {
-      wordSet.add(token);
+    if (/^\d{2,5}$/.test(canonical)) {
+      if (!/^202\d$/.test(canonical)) wordSet.add(canonical);
       continue;
     }
-    if (/^\d{2,5}$/.test(token)) {
-      if (!/^202\d$/.test(token)) wordSet.add(token);
-      continue;
-    }
-    if (token.length >= 4 && !STOP_WORDS.has(token)) {
-      wordSet.add(stemToken(token));
+    if (canonical.length >= 4 && !STOP_WORDS.has(canonical)) {
+      wordSet.add(stemToken(canonical));
     }
   }
   return { headline, words: [...wordSet], wordSet };
 }
 
+function withinEditDistance(a: string, b: string, maxDist: number): boolean {
+  if (Math.abs(a.length - b.length) > maxDist) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const curr = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      curr.push(val);
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return false;
+    prev = curr;
+  }
+  return prev[b.length] <= maxDist;
+}
+
 function isCompoundMatch(a: string, b: string): boolean {
   if (a.length < 5 || b.length < 5 || /\d/.test(a) || /\d/.test(b)) return false;
-  if (a.slice(0, 5) === b.slice(0, 5) && Math.min(a.length, b.length) >= 8) return true;
   if (a.slice(0, 6) === b.slice(0, 6) && Math.min(a.length, b.length) >= 7) return true;
+  if (COMPOUND_STEM_PREFIXES.some(prefix => a.startsWith(prefix) && b.startsWith(prefix))) return true;
   const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
-  return longer.length >= 9 && shorter.length >= 5 && longer.includes(shorter);
+  if (longer.length >= 8 && shorter.length >= 5 && longer.includes(shorter)) return true;
+  if (shorter.length >= 7 && a.slice(0, 4) === b.slice(0, 4)) {
+    return withinEditDistance(a, b, shorter.length >= 10 ? 2 : 1);
+  }
+  return false;
 }
 
 function measureOverlap(aWords: string[], bWords: string[], bSet: Set<string>): { overlap: number; distinctive: number; compoundHits: number } {
@@ -103,12 +130,13 @@ function indexKeysFor(words: string[]): string[] {
   const keys: string[] = [];
   for (const word of words) {
     keys.push(word);
-    if (word.length >= 8 && !/^\d+$/.test(word)) {
-      keys.push(`p5:${word.slice(0, 5)}`);
+    if (word.length >= 7 && !/^\d+$/.test(word)) {
+      keys.push(`p:${word.slice(0, 6)}`);
       if (word.length >= 9) {
-        keys.push(`p:${word.slice(0, 6)}`);
         keys.push(`s5:${word.slice(-5)}`);
       }
+      const root = COMPOUND_STEM_PREFIXES.find(prefix => word.startsWith(prefix));
+      if (root) keys.push(`r:${root}`);
     }
   }
   return keys;
@@ -146,8 +174,8 @@ export function clusterStories(articles: NewsArticle[]) {
         for (const idx of list) candidates.add(idx);
       }
 
+      let bestScore = -Infinity;
       for (const idx of candidates) {
-        if (matchIndex >= 0 && idx >= matchIndex) continue;
         const cluster = clusters[idx];
         if (cluster.words.length < 3) continue;
         const delta = Math.abs(timestamp - cluster.timestamp);
@@ -168,7 +196,11 @@ export function clusterStories(articles: NewsArticle[]) {
             || (overlap >= 2 && compoundHits >= 2 && delta <= 12 * 3_600_000);
 
         if (matched) {
-          matchIndex = idx;
+          const candidateScore = overlap * 2 + distinctive + (sameCategory ? 1 : 0) - delta / (12 * 3_600_000);
+          if (candidateScore > bestScore) {
+            bestScore = candidateScore;
+            matchIndex = idx;
+          }
         }
       }
     }

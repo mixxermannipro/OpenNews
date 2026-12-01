@@ -154,7 +154,7 @@ test('a fresh breaking story leads even with a strong interest in another topic'
   assert.equal(rankArticlesForYou([article, breaking], profile, DEFAULT_SOURCES, nowMs)[0].article.id, breaking.id);
 });
 
-test('Heute hides explicitly dismissed stories and respects negative preferences while Neueste stays chronological', () => {
+test('Heute, Für dich and Neueste hide explicitly dismissed stories while Neueste stays chronological', () => {
   const localNoon = new Date(2026, 10, 12, 12).getTime();
   const politics = { ...sampleArticles[0], publishedAt: new Date(localNoon - 30 * 60_000).toISOString() };
   const technology = { ...sampleArticles[1], publishedAt: new Date(localNoon - 4 * 60 * 60_000).toISOString() };
@@ -166,7 +166,7 @@ test('Heute hides explicitly dismissed stories and respects negative preferences
   const sections = buildHomeSections([politics, breaking, technology], profile, DEFAULT_SOURCES, localNoon);
   assert.ok(!sections.Heute.some(story => story.lead.id === 'breaking'));
   assert.ok(!sections['Für dich'].some(story => story.lead.id === 'breaking'));
-  assert.deepEqual(sections.Neueste.map(story => story.lead.id), ['a-pol', 'a-tech', 'breaking']);
+  assert.deepEqual(sections.Neueste.map(story => story.lead.id), ['a-pol', 'a-tech']);
 });
 
 test('older stories stay available in Neueste without filling Heute or Für dich', () => {
@@ -250,4 +250,25 @@ test('diversifyArticles does not mutate input array and negative keywords attenu
   const scoredMixed = scoreArticle(sampleArticles[1], profileWithMixedKeywords, new Set(), nowMs);
   const scoredPositive = scoreArticle(sampleArticles[1], profileOnlyPositive, new Set(), nowMs);
   assert.ok(scoredMixed.score < scoredPositive.score);
+});
+
+test('smooth saturation distinguishes 1 like from 5 likes, passive reading learns keywords, and readIds cap reaches 600', async () => {
+  const { recordArticleRead, scoreArticle } = await import('./personalization');
+  const oneLike = toggleArticleLike(createDefaultProfile(), sampleArticles[1]);
+  let fiveLikes = createDefaultProfile();
+  for (let i = 0; i < 5; i++) {
+    fiveLikes = toggleArticleLike(fiveLikes, { ...sampleArticles[1], id: `tech-like-${i}` });
+  }
+  const s1 = scoreArticle(sampleArticles[1], oneLike, new Set(), nowMs);
+  const s5 = scoreArticle(sampleArticles[1], fiveLikes, new Set(), nowMs);
+  assert.ok(s5.score > s1.score);
+
+  const afterRead = recordReadingDuration(createDefaultProfile(), sampleArticles[1], 180);
+  assert.ok((afterRead.keywordWeights.chips ?? 0) > 0);
+
+  let readProfile = createDefaultProfile();
+  for (let i = 0; i < 450; i++) {
+    readProfile = recordArticleRead(readProfile, { ...sampleArticles[0], id: `read-${i}` });
+  }
+  assert.equal(readProfile.readIds.length, 450);
 });

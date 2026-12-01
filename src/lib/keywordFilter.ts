@@ -46,6 +46,10 @@ export function pruneExpiredMutes(rules: MutedKeywordRule[], now = Date.now()): 
   );
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export function articleMatchesKeyword(
   article: Pick<NewsArticle, 'title' | 'summary' | 'keywords' | 'sourceName' | 'category'>,
   keyword: string,
@@ -53,13 +57,19 @@ export function articleMatchesKeyword(
   const needle = normalizeFilterText(keyword);
   if (needle.length < 2) return false;
   const haystack = normalizeFilterText(
-    `${article.title} ${article.summary} ${(article.keywords ?? []).join(' ')} ${article.category}`,
+    `${article.title} ${article.summary} ${(article.keywords ?? []).join(' ')} ${article.sourceName} ${article.category}`,
   );
   if (!haystack) return false;
-  // Whole-word / prefix boundary match to avoid accidental substring hits on short words
-  if (needle.includes(' ')) return haystack.includes(needle);
+  if (needle.includes(' ')) {
+    return new RegExp(`(?:^|\\s)${escapeRegExp(needle)}(?:$|\\s)`).test(haystack);
+  }
   const words = haystack.split(' ');
-  return words.some(word => word === needle || (needle.length >= 4 && word.startsWith(needle)));
+  return words.some(
+    word =>
+      word === needle ||
+      (needle.length >= 4 && (word.startsWith(needle) || word.endsWith(needle))) ||
+      (needle.length >= 5 && word.includes(needle)),
+  );
 }
 
 export function filterMutedArticles<T extends Pick<NewsArticle, 'title' | 'summary' | 'keywords' | 'sourceName' | 'category'>>(

@@ -95,8 +95,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
   const categoryCounts = useMemo(() => countDiscoverCategories(articles), [articles]);
   const curated = useMemo(
-    () => curateDiscoverFeed(articles, category),
-    [articles, category],
+    () => curateDiscoverFeed(articles, category, Date.now(), profile.dislikedIds),
+    [articles, category, profile.dislikedIds],
   );
 
   const trendingTopics = useMemo(() => buildTrendingTopics(articles, 6), [articles]);
