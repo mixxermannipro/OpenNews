@@ -335,8 +335,79 @@ const MAX_AUDIO_CACHE = 24;
 const audioBlobCache = new Map<string, Blob>();
 const inflightClips = new Map<string, Promise<Blob>>();
 
+/**
+ * Splits long text into short sentence chunks (<= maxLen) to prevent Chrome's
+ * 15-second SpeechSynthesisUtterance hang bug.
+ */
+export function splitSpeechChunks(rawText: string, maxLen = 180): string[] {
+  const normalized = rawText.replace(/\s+/g, ' ').trim();
+  if (!normalized) return [];
+  if (normalized.length <= maxLen) return [normalized];
+
+  const sentences = normalized.split(/(?<=[.!?…])\s+/u).filter(Boolean);
+  const chunks: string[] = [];
+  let current = '';
+
+  const flush = () => {
+    if (current.trim()) chunks.push(current.trim());
+    current = '';
+  };
+
+  for (const sentence of sentences) {
+    if (sentence.length > maxLen) {
+      flush();
+      const words = sentence.split(/\s+/);
+      for (const word of words) {
+        if (!current) {
+          current = word;
+        } else if (current.length + 1 + word.length <= maxLen) {
+          current += ` ${word}`;
+        } else {
+          flush();
+          current = word;
+        }
+      }
+      flush();
+    } else if (!current) {
+      current = sentence;
+    } else if (current.length + 1 + sentence.length <= maxLen) {
+      current += ` ${sentence}`;
+    } else {
+      flush();
+      current = sentence;
+    }
+  }
+  flush();
+  return chunks;
+}
+
 function clipCacheKey(resolved: ResolvedScenarioTTS, text: string, lang: AppLanguage): string {
+  // Audio clips are synthesized at 1.0x speed and scaled exclusively client-side via audio.playbackRate
+  // so speed is never double-applied and cached clips remain reusable across playback rate toggles.
   return `${resolved.provider}|${resolved.model}|${resolved.voice}|${resolved.stylePrompt}|${lang}|${text}`;
+}
+
+function awaitWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      value => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      err => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
 }
 
 function storeInAudioCache(key: string, blob: Blob): void {
@@ -371,6 +442,9 @@ export async function synthesizeSpeechBlob(
   lang: AppLanguage,
   signal?: AbortSignal,
 ): Promise<Blob> {
+  if (signal?.aborted) {
+    throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+  }
   const text = rawText.replace(/\s+/g, ' ').trim().slice(0, 2800);
   if (!text) throw new Error('Kein Text zum Vorlesen vorhanden.');
 
@@ -387,7 +461,11 @@ export async function synthesizeSpeechBlob(
   if (cached) return cached;
 
   const existingPromise = inflightClips.get(key);
-  if (existingPromise) return existingPromise;
+  if (existingPromise) return awaitWithAbort(existingPromise, signal);
+
+  // Use an independent AbortController so cancelling one caller does not abort
+  // another caller awaiting the same deduplicated inflight clip.
+  const sharedController = new AbortController();
 
   const task = (async () => {
     // Web/dev mode: route through server /api/tts/proxy for Google SDK, CORS & security
@@ -395,14 +473,14 @@ export async function synthesizeSpeechBlob(
       const resp = await fetch('/api/tts/proxy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal,
+        signal: sharedController.signal,
         body: JSON.stringify({
           provider: resolved.provider,
           apiKey: resolved.apiKey,
           model: resolved.model,
           voice: resolved.voice,
           stylePrompt: resolved.stylePrompt,
-          speed: resolved.speed,
+          speed: 1,
           language: lang,
           customEndpoint: resolved.customEndpoint,
           text,
@@ -424,7 +502,7 @@ export async function synthesizeSpeechBlob(
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const resp = await fetch(url, {
         method: 'POST',
-        signal,
+        signal: sharedController.signal,
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': resolved.apiKey },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: resolved.stylePrompt ? `${resolved.stylePrompt}\n\n${text}` : text }] }],
@@ -452,7 +530,7 @@ export async function synthesizeSpeechBlob(
       const voiceId = encodeURIComponent(resolved.voice || '21m00Tcm4TlvDq8ikWAM');
       const resp = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
         method: 'POST',
-        signal,
+        signal: sharedController.signal,
         headers: {
           'Content-Type': 'application/json',
           Accept: 'audio/mpeg',
@@ -474,7 +552,7 @@ export async function synthesizeSpeechBlob(
       : resolved.customEndpoint || 'https://api.openai.com/v1/audio/speech';
     const resp = await fetch(endpoint, {
       method: 'POST',
-      signal,
+      signal: sharedController.signal,
       headers: {
         'Content-Type': 'application/json',
         ...(resolved.apiKey ? { Authorization: `Bearer ${resolved.apiKey}` } : {}),
@@ -483,6 +561,7 @@ export async function synthesizeSpeechBlob(
         model: resolved.model || 'gpt-4o-mini-tts',
         input: text,
         voice: resolved.voice || 'sage',
+        speed: 1,
         ...(resolved.stylePrompt && resolved.model === 'gpt-4o-mini-tts' ? { instructions: resolved.stylePrompt } : {}),
         response_format: 'mp3',
       }),
@@ -491,14 +570,12 @@ export async function synthesizeSpeechBlob(
     const blob = await resp.blob();
     storeInAudioCache(key, blob);
     return blob;
-  })();
+  })().finally(() => {
+    inflightClips.delete(key);
+  });
 
   inflightClips.set(key, task);
-  try {
-    return await task;
-  } finally {
-    inflightClips.delete(key);
-  }
+  return awaitWithAbort(task, signal);
 }
 
 export function prefetchSpeechClip(

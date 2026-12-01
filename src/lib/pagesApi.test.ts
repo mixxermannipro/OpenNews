@@ -430,4 +430,41 @@ describe('handlePagesApiRequest', () => {
     assert.equal((await handlePagesApiRequest(clientA, {}, { rateLimiters: limiters })).status, 200);
     assert.equal((await handlePagesApiRequest(clientB, {}, { rateLimiters: limiters })).status, 200);
   });
+
+  it('handles Google Gemini TTS responses larger than 4 MB base64 without 502', async () => {
+    // 3.5 MB raw PCM -> ~4.67 MB base64 JSON (previously failed under default 4 MB readPublicText limit)
+    const pcmBytes = new Uint8Array(3_500_000);
+    const base64Audio = Buffer.from(pcmBytes).toString('base64');
+    const jsonPayload = JSON.stringify({
+      candidates: [{ content: { parts: [{ inlineData: { data: base64Audio } }] } }],
+    });
+    assert.ok(jsonPayload.length > 4 * 1024 * 1024);
+
+    const res = await handlePagesApiRequest(
+      new Request('https://opennews-app.pages.dev/api/tts/proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...SAME_ORIGIN },
+        body: JSON.stringify({
+          provider: 'google',
+          apiKey: 'AIza-test',
+          model: 'gemini-3.8-flash-tts',
+          voice: 'Kore',
+          text: 'Längeres Audio-Briefing für den Test.',
+        }),
+      }),
+      {},
+      {
+        ...TEST_DEPS,
+        fetchImpl: async () =>
+          new Response(jsonPayload, {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      },
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'audio/wav');
+    const buf = new Uint8Array(await res.arrayBuffer());
+    assert.equal(buf.byteLength, pcmBytes.byteLength + 44);
+  });
 });

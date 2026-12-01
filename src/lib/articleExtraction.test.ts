@@ -115,3 +115,19 @@ test('rejects German IAB TCF / Golem consent wall and strips period-terminated G
     'Der FC Bayern muss im Champions-League-Spiel auf zahlreiche Offensivstars verzichten und baut die Startelf um.',
   ]);
 });
+
+test('preserves PT/ES/IT/DE sentences starting with single letters O, E, Y, U, X', () => {
+  const result = cleanExtractedBlocks([
+    { text: 'O governo anunciou hoje um novo plano para energias renováveis em todo o país.', isHeading: false },
+    { text: 'E dopo il voto parlamentare i ministri hanno confermato il bilancio annuale.', isHeading: false },
+    { text: 'Y ahora las empresas tecnológicas preparan nuevas inversiones en infraestructura.', isHeading: false },
+    { text: 'U otro escenario posible sería aplazar la reforma fiscal hasta el próximo trimestre.', isHeading: false },
+    { text: 'X hat am Dienstag neue Richtlinien für Entwickler und Medienhäuser vorgestellt.', isHeading: false },
+  ]);
+
+  assert.equal(result.paragraphs[0], 'O governo anunciou hoje um novo plano para energias renováveis em todo o país.');
+  assert.equal(result.paragraphs[1], 'E dopo il voto parlamentare i ministri hanno confermato il bilancio annuale.');
+  assert.equal(result.paragraphs[2], 'Y ahora las empresas tecnológicas preparan nuevas inversiones en infraestructura.');
+  assert.equal(result.paragraphs[3], 'U otro escenario posible sería aplazar la reforma fiscal hasta el próximo trimestre.');
+  assert.equal(result.paragraphs[4], 'X hat am Dienstag neue Richtlinien für Entwickler und Medienhäuser vorgestellt.');
+});

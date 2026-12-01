@@ -1,6 +1,6 @@
 import { hasCloudAI } from '../lib/aiClient';
 import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
-import { hasCloudTTS, prefetchSpeechClip, synthesizeSpeechBlob } from '../lib/ttsClient';
+import { hasCloudTTS, prefetchSpeechClip, splitSpeechChunks, synthesizeSpeechBlob } from '../lib/ttsClient';
 import { synthesizeLocalBriefing } from '../lib/dailyBriefingSynth';
 import { getReaderCopy } from '../lib/readerCopy';
 import { Capacitor, registerPlugin } from '@capacitor/core';
@@ -214,13 +214,18 @@ export function AudioBriefing({
     }
   }, [open]);
 
+  const pausedRef = useRef(false);
+
   const togglePause = async () => {
     const current = request.current;
     const pause = state === 'playing';
+    pausedRef.current = pause;
     try {
       if (audioRef.current) {
         if (pause) audioRef.current.pause();
         else await audioRef.current.play();
+      } else if (ttsLoading) {
+        // User paused/resumed while cloud audio is still fetching; playCloudIndex checks pausedRef.
       } else if (android) {
         await (pause ? AndroidSpeech.pause() : AndroidSpeech.resume());
       } else if ('speechSynthesis' in window) {
@@ -258,6 +263,7 @@ export function AudioBriefing({
     if (!segments.length) return;
     const bounded = Math.max(0, Math.min(startIndex, segments.length - 1));
     const current = ++request.current;
+    pausedRef.current = false;
     setStatus('');
     stopSpeaking();
     claimTokenRef.current = claimAudioChannel('briefing', stop);
@@ -308,18 +314,31 @@ export function AudioBriefing({
         }
         const seg = segments[index];
         setActiveSegmentIndex(index);
-        const utterance = new SpeechSynthesisUtterance(seg.text);
-        utterance.lang = locale;
-        utterance.rate = rateOverride ?? speedRef.current;
-        utterance.onend = () => speakNext(index + 1);
-        utterance.onerror = event => {
+        const chunks = splitSpeechChunks(seg.text);
+        if (!chunks.length) {
+          speakNext(index + 1);
+          return;
+        }
+        const speakChunk = (chunkIdx: number) => {
           if (current !== request.current) return;
-          if (['canceled', 'interrupted'].includes(event.error)) return;
-          setState('idle');
-          setActiveSegmentIndex(-1);
-          setStatus(t('retry'));
+          if (chunkIdx >= chunks.length) {
+            speakNext(index + 1);
+            return;
+          }
+          const utterance = new SpeechSynthesisUtterance(chunks[chunkIdx]);
+          utterance.lang = locale;
+          utterance.rate = rateOverride ?? speedRef.current;
+          utterance.onend = () => speakChunk(chunkIdx + 1);
+          utterance.onerror = event => {
+            if (current !== request.current) return;
+            if (['canceled', 'interrupted'].includes(event.error)) return;
+            setState('idle');
+            setActiveSegmentIndex(-1);
+            setStatus(t('retry'));
+          };
+          window.speechSynthesis.speak(utterance);
         };
-        window.speechSynthesis.speak(utterance);
+        speakChunk(0);
       };
 
       speakNext(idxStart);
@@ -367,12 +386,17 @@ export function AudioBriefing({
             setStatus(t('ttsFallbackHint'));
             speakSystemFrom(index);
           };
+          if (pausedRef.current) {
+            return;
+          }
           await audio.play();
         } catch {
           if (current !== request.current) return;
           cleanupAudio();
           setStatus(t('ttsFallbackHint'));
-          speakSystemFrom(index);
+          if (!pausedRef.current) {
+            speakSystemFrom(index);
+          }
         }
       };
 

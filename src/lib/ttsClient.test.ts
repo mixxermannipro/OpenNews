@@ -61,3 +61,65 @@ test('ensureWavBytes passes through existing RIFF WAVE untouched and wraps raw P
   assert.equal(passThrough.length, 48);
   assert.equal(passThrough, wrapped);
 });
+
+test('splitSpeechChunks breaks long paragraphs into <= maxLen chunks without losing words', async () => {
+  const { splitSpeechChunks } = await import('./ttsClient');
+  const longText =
+    'Erster Satz über die europäische Energiepolitik und die neuen Netzausbaupläne. ' +
+    'Zweiter Satz beschreibt die Investitionen in Speichertechnologien für die kommenden zehn Jahre. ' +
+    'Dritter Satz fasst die Reaktionen der Mitgliedstaaten zusammen.';
+  const chunks = splitSpeechChunks(longText, 120);
+  assert.ok(chunks.length >= 3);
+  for (const chunk of chunks) {
+    assert.ok(chunk.length <= 120, `chunk exceeded 120 chars: ${chunk.length}`);
+  }
+  assert.equal(chunks.join(' '), longText);
+});
+
+test('synthesizeSpeechBlob decouples inflight AbortSignals and sends speed: 1 to avoid double scaling', async () => {
+  const { clearTTSAudioCache, synthesizeSpeechBlob } = await import('./ttsClient');
+  clearTTSAudioCache();
+
+  const originalFetch = globalThis.fetch;
+  const capturedBodies: Array<Record<string, unknown>> = [];
+  let fetchCount = 0;
+  let resolveFetch!: (res: Response) => void;
+
+  globalThis.fetch = (async (_url, init) => {
+    fetchCount++;
+    capturedBodies.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
+    return new Promise<Response>(resolve => {
+      resolveFetch = resolve;
+    });
+  }) as typeof fetch;
+
+  try {
+    const tts = normalizeTTSConfig({
+      provider: 'openai',
+      apiKey: 'sk-test-key',
+      scenarios: {
+        ...DEFAULT_TTS_CONFIG.scenarios,
+        article: { model: 'gpt-4o-mini-tts', voice: 'sage', speed: 1.4, stylePrompt: '' },
+      },
+    });
+    const controllerA = new AbortController();
+    const controllerB = new AbortController();
+
+    const pA = synthesizeSpeechBlob('Gemeinsamer Text für beide Anfragen.', 'article', tts, undefined, 'de', controllerA.signal);
+    const pB = synthesizeSpeechBlob('Gemeinsamer Text für beide Anfragen.', 'article', tts, undefined, 'de', controllerB.signal);
+
+    assert.equal(fetchCount, 1);
+    assert.equal(capturedBodies[0]?.speed, 1);
+
+    // Aborting caller A must NOT abort caller B's awaited clip.
+    controllerA.abort();
+    await assert.rejects(pA);
+
+    resolveFetch(new Response(new Uint8Array([0x49, 0x44, 0x33, 0x04]), { status: 200, headers: { 'Content-Type': 'audio/mpeg' } }));
+    const blobB = await pB;
+    assert.equal(blobB.size, 4);
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearTTSAudioCache();
+  }
+});
