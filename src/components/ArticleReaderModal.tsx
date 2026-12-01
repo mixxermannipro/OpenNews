@@ -8,6 +8,7 @@ import { ReaderPaywallNotice } from './reader/ReaderPaywallNotice';
 import { ReaderSummaryDialog } from './reader/ReaderSummaryDialog';
 import { Capacitor } from '@capacitor/core';
 import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
+import { splitTextWithHighlights } from '../lib/readerHighlights';
 import { readOfflineArticle, removeOfflineArticle, storeOfflineArticle } from '../lib/offlineArticle';
 import { extractNativeArticle } from '../lib/nativeFeed';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -127,16 +128,15 @@ interface ArticleReaderModalProps {
 }
 
 function renderWithHighlights(text: string, quotes: string[]): React.ReactNode {
-  if (!quotes.length) return text;
-  const match = quotes.find(q => q.length >= 8 && text.includes(q));
-  if (!match) return text;
-  const idx = text.indexOf(match);
-  if (idx < 0) return text;
+  const segments = splitTextWithHighlights(text, quotes);
+  if (segments.length <= 1 && !segments[0]?.highlighted) return text;
   return (
     <>
-      {text.slice(0, idx)}
-      <mark className="reader-highlight-mark">{match}</mark>
-      {text.slice(idx + match.length)}
+      {segments.map((seg, idx) => (
+        seg.highlighted
+          ? <mark key={idx} className="reader-highlight-mark">{seg.text}</mark>
+          : <React.Fragment key={idx}>{seg.text}</React.Fragment>
+      ))}
     </>
   );
 }
@@ -257,7 +257,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const lead = (leadIsHeading ? summary : paragraphs[firstTextIndex]) || summary;
   const bodyStart = firstTextIndex + (leadIsHeading ? 0 : 1);
   const [heroImage, setHeroImage] = useState<string | undefined>(article.imageUrl);
-  const [loadingFullText, setLoadingFullText] = useState(false);
+  const [loadingFullText, setLoadingFullText] = useState(Boolean(allowFullText));
+  const [fullTextSettled, setFullTextSettled] = useState(!allowFullText);
   const [fullTextUnavailable, setFullTextUnavailable] = useState(false);
   const [blockedWall, setBlockedWall] = useState(false);
   const [publisherOptOut, setPublisherOptOut] = useState(false);
@@ -686,6 +687,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
+    restoredScrollRef.current = false;
+    setFullTextSettled(!allowFullText);
     setFullTextUnavailable(false);
     setBlockedWall(false);
     setPublisherOptOut(false);
@@ -703,10 +706,14 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
             offlineImage = URL.createObjectURL(cached.image);
             setHeroImage(offlineImage);
           }
-          if (!navigator.onLine) return;
+          if (!navigator.onLine) {
+            setFullTextSettled(true);
+            return;
+          }
         }
         if (!allowFullText) {
           setLoadingFullText(false);
+          setFullTextSettled(true);
           return;
         }
         setLoadingFullText(true);
@@ -733,7 +740,10 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       } catch {
         if (!cancelled) setFullTextUnavailable(true);
       } finally {
-        if (!cancelled) setLoadingFullText(false);
+        if (!cancelled) {
+          setLoadingFullText(false);
+          setFullTextSettled(true);
+        }
       }
     };
     void load();
@@ -746,7 +756,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
 
   // Restore saved reading scroll position once article text finishes loading
   useEffect(() => {
-    if (loadingFullText || restoredScrollRef.current) return;
+    if (!fullTextSettled || loadingFullText || restoredScrollRef.current) return;
     restoredScrollRef.current = true;
     if (!initialReadingRatio || initialReadingRatio < 0.12 || initialReadingRatio >= 0.92) return;
     const raf = window.requestAnimationFrame(() => {
@@ -761,7 +771,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       setResumeBannerPct(Math.round(initialReadingRatio * 100));
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [loadingFullText, initialReadingRatio, reducedMotion]);
+  }, [fullTextSettled, loadingFullText, initialReadingRatio, reducedMotion]);
 
   // Persist reading progress cleanly on unmount
   useEffect(() => {
@@ -916,6 +926,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
 
           <article
             ref={articleRef}
+            data-audio-active={speechState !== 'idle' || undefined}
             className={`reader-body mx-auto px-5 pt-6 sm:px-8 ${
               newspaperMode
                 ? `reader-newspaper ${twoColumns ? 'max-w-[58rem]' : 'max-w-[44rem]'}`
@@ -1222,7 +1233,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                 )}
               </div>
               {offlineStatus && <p className="text-sm text-[var(--muted)]" role="status">{offlineStatus}</p>}
-              {speechError && <p role="status" className="text-sm text-[var(--muted)]">{t('shareUnavailable')}</p>}
+              {speechError && <p role="status" className="text-sm text-[var(--muted)]">{copy.speechError}</p>}
             </footer>
           </article>
         </div>
@@ -1247,30 +1258,31 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
           </div>
         )}
 
-        {/* Read Aloud 2.0 Floating Synchronized Playback Bar */}
-        {speechState !== 'idle' && (
-          <ReaderAudioBar
-            speechState={speechState}
-            speechLoading={speechLoading}
-            speechIndex={speechIndex}
-            totalBlocks={speechBlocks.length}
-            speechStatus={speechStatus}
-            speechRate={speechRate}
-            sleepMinutes={sleepMinutes}
-            onPrev={() => speakFromIndex(Math.max(0, speechIndex - 1))}
-            onTogglePause={toggleSpeechPause}
-            onNext={() => speakFromIndex(Math.min(speechBlocks.length - 1, speechIndex + 1))}
-            onCycleRate={cycleSpeechRate}
-            onCycleSleep={cycleSleepTimer}
-            onStop={stopSpeech}
-          />
-        )}
+        <div className="reader-bottom-dock">
+          {/* Read Aloud 2.0 Floating Synchronized Playback Bar */}
+          {speechState !== 'idle' && (
+            <ReaderAudioBar
+              speechState={speechState}
+              speechLoading={speechLoading}
+              speechIndex={speechIndex}
+              totalBlocks={speechBlocks.length}
+              speechStatus={speechStatus}
+              speechRate={speechRate}
+              sleepMinutes={sleepMinutes}
+              onPrev={() => speakFromIndex(Math.max(0, speechIndex - 1))}
+              onTogglePause={toggleSpeechPause}
+              onNext={() => speakFromIndex(Math.min(speechBlocks.length - 1, speechIndex + 1))}
+              onCycleRate={cycleSpeechRate}
+              onCycleSleep={cycleSleepTimer}
+              onStop={stopSpeech}
+            />
+          )}
 
-        <div
-          className="reader-actions"
-          aria-label={t('readerMoreActions')}
-          data-scroll-hidden={actionsHidden && !showSummary && !shareFeedback && speechState === 'idle'}
-        >
+          <div
+            className="reader-actions"
+            aria-label={t('readerMoreActions')}
+            data-scroll-hidden={actionsHidden && !showSummary && !shareFeedback && speechState === 'idle'}
+          >
           <button
             ref={summaryButton}
             type="button"
@@ -1349,6 +1361,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               )}
             </div>
           </details>
+          </div>
         </div>
       </div>
 
