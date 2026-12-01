@@ -9,7 +9,7 @@ import { ReaderSummaryDialog } from './reader/ReaderSummaryDialog';
 import { Capacitor } from '@capacitor/core';
 import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
 import { splitTextWithHighlights } from '../lib/readerHighlights';
-import { readOfflineArticle, removeOfflineArticle, storeOfflineArticle } from '../lib/offlineArticle';
+import { isOfflineStorageSupported, readOfflineArticle, removeOfflineArticle, storeOfflineArticle } from '../lib/offlineArticle';
 import { extractNativeArticle } from '../lib/nativeFeed';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -331,7 +331,13 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         setOfflineSaved(false);
         setOfflineStatus(copy.offlineRemoved);
       } else {
-        const hasImage = await storeOfflineArticle(article.link, originalParagraphs.length ? originalParagraphs : [article.summary], headingIndexes, heroImage);
+        const hasImage = await storeOfflineArticle(
+          article.link,
+          originalParagraphs.length ? originalParagraphs : [article.summary],
+          headingIndexes,
+          heroImage,
+          { manual: true },
+        );
         if (!isBookmarked) onToggleBookmark(article);
         setOfflineSaved(true);
         setOfflineStatus(hasImage ? copy.offlineSavedFull : copy.offlineSavedText);
@@ -810,7 +816,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     let offlineImage: string | undefined;
     const load = async () => {
       try {
-        const cached = !Capacitor.isNativePlatform() && 'caches' in window
+        const cached = isOfflineStorageSupported()
           ? await readOfflineArticle(article.link).catch(() => undefined) : undefined;
         if (cancelled) return;
         if (cached) {
@@ -1316,7 +1322,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                   {inQueue ? <Check size={15} aria-hidden="true" /> : <ListPlus size={15} aria-hidden="true" />}
                   {inQueue ? t('readerQueueAdded') : t('readerQueueAdd')}
                 </button>
-                {!Capacitor.isNativePlatform() && 'caches' in window && !article.linkIsFeed && (
+                {isOfflineStorageSupported() && !article.linkIsFeed && (
                   <button
                     type="button"
                     className="choice-pill inline-flex items-center gap-2"
