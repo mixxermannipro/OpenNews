@@ -48,7 +48,9 @@ export function useReaderSettings() {
     readingQueueIds,
     setReadingQueueIds,
     readingProgress,
+    setReadingProgress,
     audioPositions,
+    setAudioPositions,
     saveReadingProgress,
     saveAudioPosition,
   };
