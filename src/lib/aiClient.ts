@@ -3,7 +3,7 @@ import { resolveSummaryStyle, SUMMARY_STYLES } from './summaryStyles';
 import { withAIResult } from './aiCache';
 import { Capacitor } from '@capacitor/core';
 import { buildGroundedPrompt, parseArticleAnswer, parseBriefingText, parseSourcedReport, parseSummaryBullets } from './aiResponse';
-import type { AIProviderConfig, AIProviderId, AISummaryResult, NewsArticle, SummaryStyle } from '../types/news';
+import type { AIProviderConfig, AIProviderId, AISummaryResult, AppLanguage, NewsArticle, SummaryStyle } from '../types/news';
 export { DEFAULT_AI_CONFIG, migrateAIConfig } from './aiConfig';
 
 export interface AIProviderMeta {
@@ -90,7 +90,7 @@ export function buildSummaryPrompt(
   );
 }
 
-async function analyzeOnDevice(article: NewsArticle, config: AIProviderConfig, language?: 'de' | 'en') {
+async function analyzeOnDevice(article: NewsArticle, config: AIProviderConfig, language?: AppLanguage) {
   const text = (article.paragraphs.join('\n\n') || article.summary).slice(0, 6000);
   const style = resolveSummaryStyle(config.summaryStyle);
   const native = Capacitor.getPlatform() === 'android';
@@ -142,7 +142,7 @@ function combineAbortSignal(timeoutMs: number, externalSignal?: AbortSignal): { 
 export async function analyzeArticleWithBYOK(
   article: NewsArticle,
   config: AIProviderConfig,
-  language?: 'de' | 'en',
+  language?: AppLanguage,
   signal?: AbortSignal,
 ): Promise<AISummaryResult> {
   if (config.provider === 'device') return analyzeOnDevice(article, config, language);

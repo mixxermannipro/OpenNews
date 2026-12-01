@@ -967,7 +967,7 @@ export async function handleTtsProxy(
               : `Google TTS Fehler (${resp.status})`;
         return { status: resp.status, headers: noStore, body: { error: msg }, kind: 'json' };
       }
-      const raw = await deps.readPublicText(resp);
+      const raw = await deps.readPublicText(resp, Math.ceil(MAX_TTS_BYTES * 1.4));
       const parsed = JSON.parse(raw) as {
         candidates?: Array<{ content?: { parts?: Array<{ inlineData?: { data?: string } }> } }>;
       };
@@ -980,7 +980,16 @@ export async function handleTtsProxy(
           kind: 'json',
         };
       }
-      const wavBytes = ensureWavBytes(base64ToUint8Array(base64Audio), 24000);
+      const rawAudioBytes = base64ToUint8Array(base64Audio);
+      if (rawAudioBytes.byteLength > MAX_TTS_BYTES) {
+        return {
+          status: 502,
+          headers: noStore,
+          body: { error: 'Die erzeugte Audiodatei ist zu groß.' },
+          kind: 'json',
+        };
+      }
+      const wavBytes = ensureWavBytes(rawAudioBytes, 24000);
       return {
         status: 200,
         headers: { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' },

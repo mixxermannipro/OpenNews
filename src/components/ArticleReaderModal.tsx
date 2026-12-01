@@ -44,7 +44,7 @@ import type {
   TTSProviderConfig,
 } from '../types/news';
 import { analyzeArticleWithBYOK, createArticleContext, hasCloudAI } from '../lib/aiClient';
-import { hasCloudTTS, prefetchSpeechClip, synthesizeSpeechBlob } from '../lib/ttsClient';
+import { hasCloudTTS, prefetchSpeechClip, splitSpeechChunks, synthesizeSpeechBlob } from '../lib/ttsClient';
 import { generateLocalExtractiveSummary } from '../lib/personalization';
 import { useI18n, type TranslationKey } from '../lib/i18n';
 import { trackNavigationScroll } from '../lib/scrollNavigation';
@@ -145,6 +145,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   article,
   allArticles,
   perspectiveArticles,
+  sourceLanguage,
   translate,
   backgroundPlayback,
   reducedMotion,
@@ -356,7 +357,10 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   // Read Aloud 2.0 (Synchronized paragraph-by-paragraph speech: Cloud Scenario TTS + System Fallback)
   const bodyParagraphs = useMemo(() => paragraphs.slice(bodyStart), [paragraphs, bodyStart]);
   const speechBlocks = useMemo(() => buildSpeechBlocks(title, lead, bodyParagraphs), [title, lead, bodyParagraphs]);
+  const speechBlocksRef = useRef(speechBlocks);
+  speechBlocksRef.current = speechBlocks;
   const [speechState, setSpeechState] = useState<'idle' | 'playing' | 'paused'>('idle');
+  const speechPausedRef = useRef(false);
   const [speechLoading, setSpeechLoading] = useState(false);
   const [speechIndex, setSpeechIndex] = useState(-1);
   const [speechRateIdx, setSpeechRateIdx] = useState(1);
@@ -365,6 +369,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const [speechError, setSpeechError] = useState(false);
   const speechRunRef = useRef(0);
   const sleepTimerRef = useRef<number | undefined>(undefined);
+  const sleepRemainingMsRef = useRef(0);
+  const sleepStartedAtRef = useRef<number | null>(null);
   const blockNodesRef = useRef<Map<string, HTMLElement>>(new Map());
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
   const ttsUrlRef = useRef<string | null>(null);
@@ -397,7 +403,10 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
 
   const stopSpeech = useCallback(() => {
     speechRunRef.current++;
+    speechPausedRef.current = false;
     window.clearTimeout(sleepTimerRef.current);
+    sleepStartedAtRef.current = null;
+    sleepRemainingMsRef.current = sleepMinutes * 60_000;
     cleanupTtsAudio();
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
@@ -406,7 +415,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     setSpeechState('idle');
     setSpeechIndex(-1);
     setSpeechStatus('');
-  }, [cleanupTtsAudio]);
+  }, [cleanupTtsAudio, sleepMinutes]);
 
   useEffect(() => {
     if (stopSpeechSignal !== lastStopSpeechSignalRef.current) {
@@ -416,10 +425,12 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   }, [stopSpeechSignal, stopSpeech]);
 
   const speakFromIndex = useCallback((startIndex: number, rateOverride?: number) => {
-    if (!speechBlocks.length) return;
+    const currentBlocks = speechBlocksRef.current;
+    if (!currentBlocks.length) return;
     if (!cloudTTSEnabled && !('speechSynthesis' in window)) return;
-    const bounded = Math.max(0, Math.min(startIndex, speechBlocks.length - 1));
+    const bounded = Math.max(0, Math.min(startIndex, currentBlocks.length - 1));
     const runId = ++speechRunRef.current;
+    speechPausedRef.current = false;
     cleanupTtsAudio();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     speechClaimTokenRef.current = claimAudioChannel('reader-tts', stopSpeech);
@@ -430,43 +441,58 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
 
     const playSystemStep = (idx: number) => {
       if (runId !== speechRunRef.current) return;
-      if (!('speechSynthesis' in window) || idx >= speechBlocks.length) {
+      const liveBlocks = speechBlocksRef.current;
+      if (!('speechSynthesis' in window) || idx >= liveBlocks.length) {
         setSpeechState('idle');
         setSpeechIndex(-1);
         setSpeechStatus('');
         return;
       }
-      const block = speechBlocks[idx];
+      const block = liveBlocks[idx];
       setSpeechIndex(idx);
       const node = blockNodesRef.current.get(block.id);
       if (node) {
         node.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
       }
-      const utterance = new SpeechSynthesisUtterance(block.text);
-      utterance.lang = locale;
-      utterance.rate = rateOverride ?? speechRateRef.current;
-      utterance.onend = () => playSystemStep(idx + 1);
-      utterance.onerror = event => {
+      const chunks = splitSpeechChunks(block.text);
+      if (!chunks.length) {
+        playSystemStep(idx + 1);
+        return;
+      }
+      const speakChunk = (chunkIdx: number) => {
         if (runId !== speechRunRef.current) return;
-        if (['canceled', 'interrupted'].includes(event.error)) return;
-        setSpeechState('idle');
-        setSpeechIndex(-1);
-        setSpeechError(true);
+        if (chunkIdx >= chunks.length) {
+          playSystemStep(idx + 1);
+          return;
+        }
+        const utterance = new SpeechSynthesisUtterance(chunks[chunkIdx]);
+        utterance.lang = locale;
+        utterance.rate = rateOverride ?? speechRateRef.current;
+        utterance.onend = () => speakChunk(chunkIdx + 1);
+        utterance.onerror = event => {
+          if (runId !== speechRunRef.current) return;
+          if (['canceled', 'interrupted'].includes(event.error)) return;
+          setSpeechState('idle');
+          setSpeechIndex(-1);
+          setSpeechError(true);
+        };
+        window.speechSynthesis.speak(utterance);
       };
-      window.speechSynthesis.speak(utterance);
+      speakChunk(0);
     };
 
     if (cloudTTSEnabled && navigator.onLine) {
       const playCloudStep = async (idx: number): Promise<void> => {
         if (runId !== speechRunRef.current) return;
-        if (idx >= speechBlocks.length) {
+        const liveBlocks = speechBlocksRef.current;
+        if (idx >= liveBlocks.length) {
           cleanupTtsAudio();
           setSpeechState('idle');
           setSpeechIndex(-1);
           setSpeechStatus('');
           return;
         }
-        const block = speechBlocks[idx];
+        const block = liveBlocks[idx];
         setSpeechIndex(idx);
         const node = blockNodesRef.current.get(block.id);
         if (node) {
@@ -476,8 +502,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         setSpeechStatus(t('ttsLoadingAudio'));
 
         // Gapless prefetch of the next paragraph
-        if (idx + 1 < speechBlocks.length) {
-          prefetchSpeechClip(speechBlocks[idx + 1].text, activeScenario, ttsConfig, aiConfig, lang);
+        if (idx + 1 < liveBlocks.length) {
+          prefetchSpeechClip(liveBlocks[idx + 1].text, activeScenario, ttsConfig, aiConfig, lang);
         }
 
         const controller = new AbortController();
@@ -501,12 +527,17 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
             setSpeechStatus(t('ttsFallbackHint'));
             playSystemStep(idx);
           };
+          if (speechPausedRef.current) {
+            return;
+          }
           await audio.play();
         } catch {
           if (runId !== speechRunRef.current) return;
           cleanupTtsAudio();
           setSpeechStatus(t('ttsFallbackHint'));
-          playSystemStep(idx);
+          if (!speechPausedRef.current) {
+            playSystemStep(idx);
+          }
         }
       };
 
@@ -515,7 +546,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     }
 
     playSystemStep(bounded);
-  }, [speechBlocks, cloudTTSEnabled, cleanupTtsAudio, stopSpeech, onBeforeSpeak, reducedMotion, locale, t, activeScenario, ttsConfig, aiConfig, lang]);
+  }, [cloudTTSEnabled, cleanupTtsAudio, stopSpeech, onBeforeSpeak, reducedMotion, locale, t, activeScenario, ttsConfig, aiConfig, lang]);
 
   const toggleSpeech = () => {
     if (speechState !== 'idle') {
@@ -528,20 +559,35 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const toggleSpeechPause = () => {
     if (ttsAudioRef.current) {
       if (speechState === 'playing') {
+        speechPausedRef.current = true;
         ttsAudioRef.current.pause();
         setSpeechState('paused');
       } else if (speechState === 'paused') {
+        speechPausedRef.current = false;
         speechClaimTokenRef.current = claimAudioChannel('reader-tts', stopSpeech);
         void ttsAudioRef.current.play().catch(() => {});
         setSpeechState('playing');
       }
       return;
     }
+    if (speechLoading) {
+      if (speechState === 'playing') {
+        speechPausedRef.current = true;
+        setSpeechState('paused');
+      } else if (speechState === 'paused') {
+        speechPausedRef.current = false;
+        speechClaimTokenRef.current = claimAudioChannel('reader-tts', stopSpeech);
+        setSpeechState('playing');
+      }
+      return;
+    }
     if (!('speechSynthesis' in window)) return;
     if (speechState === 'playing') {
+      speechPausedRef.current = true;
       window.speechSynthesis.pause();
       setSpeechState('paused');
     } else if (speechState === 'paused') {
+      speechPausedRef.current = false;
       speechClaimTokenRef.current = claimAudioChannel('reader-tts', stopSpeech);
       window.speechSynthesis.resume();
       setSpeechState('playing');
@@ -564,19 +610,36 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const cycleSleepTimer = () => {
     const nextIdx = (sleepIdx + 1) % SLEEP_OPTIONS.length;
     setSleepIdx(nextIdx);
-    window.clearTimeout(sleepTimerRef.current);
-    const mins = SLEEP_OPTIONS[nextIdx];
-    if (mins > 0 && speechState !== 'idle') {
-      sleepTimerRef.current = window.setTimeout(() => stopSpeech(), mins * 60_000);
-    }
+    sleepRemainingMsRef.current = SLEEP_OPTIONS[nextIdx] * 60_000;
+    sleepStartedAtRef.current = null;
   };
 
   useEffect(() => {
     window.clearTimeout(sleepTimerRef.current);
-    if (sleepMinutes > 0 && speechState === 'playing') {
-      sleepTimerRef.current = window.setTimeout(() => stopSpeech(), sleepMinutes * 60_000);
+    if (sleepMinutes <= 0 || speechState === 'idle') {
+      sleepStartedAtRef.current = null;
+      sleepRemainingMsRef.current = sleepMinutes * 60_000;
+      return;
     }
-    return () => window.clearTimeout(sleepTimerRef.current);
+    if (speechState === 'paused') {
+      if (sleepStartedAtRef.current !== null) {
+        const elapsed = Date.now() - sleepStartedAtRef.current;
+        sleepRemainingMsRef.current = Math.max(0, sleepRemainingMsRef.current - elapsed);
+        sleepStartedAtRef.current = null;
+      }
+      return;
+    }
+    const remaining = sleepRemainingMsRef.current > 0 ? sleepRemainingMsRef.current : sleepMinutes * 60_000;
+    sleepRemainingMsRef.current = remaining;
+    sleepStartedAtRef.current = Date.now();
+    sleepTimerRef.current = window.setTimeout(() => {
+      sleepRemainingMsRef.current = 0;
+      sleepStartedAtRef.current = null;
+      stopSpeech();
+    }, remaining);
+    return () => {
+      window.clearTimeout(sleepTimerRef.current);
+    };
   }, [sleepMinutes, speechState, stopSpeech]);
 
   const summaryDialog = useRef<HTMLDialogElement>(null);
@@ -641,7 +704,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       summaryAbortRef.current = controller;
       const runId = ++summaryRunRef.current;
       setAiLoading(true);
-      analyzeArticleWithBYOK({ ...article, paragraphs: originalParagraphs }, { ...aiConfig, summaryStyle: style }, undefined, controller.signal)
+      analyzeArticleWithBYOK({ ...article, paragraphs: originalParagraphs }, { ...aiConfig, summaryStyle: style }, sourceLanguage, controller.signal)
         .then((res) => {
           if (!controller.signal.aborted && runId === summaryRunRef.current) setAiResult(res);
         })
@@ -657,7 +720,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         controller.abort();
       };
     }
-  }, [article, aiConfig, hasBYOKKey, showSummary, loadingFullText, originalParagraphs, style]);
+  }, [article, aiConfig, hasBYOKKey, showSummary, loadingFullText, originalParagraphs, sourceLanguage, style]);
 
   const handleRunBYOK = async () => {
     if (!canSummarize) {
@@ -674,7 +737,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       const res = await analyzeArticleWithBYOK(
         { ...article, paragraphs: originalParagraphs },
         { ...aiConfig, summaryStyle: style },
-        undefined,
+        sourceLanguage,
         controller.signal,
       );
       if (!controller.signal.aborted && runId === summaryRunRef.current) {

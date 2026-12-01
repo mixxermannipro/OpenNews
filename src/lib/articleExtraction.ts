@@ -129,9 +129,10 @@ function extractCleanNodeText(node: Element): string {
 
 function fixSplitDropCap(text: string): string {
   // Repair broken German/European drop-caps like "A ls Bill Kaulitz..." or "D ie Regierung..."
-  // Never merge valid standalone English words ("A new study", "I think").
-  if (/^[B-HJ-ZÄÖÜ]\s+[a-zäöüß]{2,}/u.test(text)) {
-    return text.replace(/^([B-HJ-ZÄÖÜ])\s+([a-zäöüß]{2,})/u, '$1$2');
+  // Never merge valid standalone single-letter words in EN/PT/ES/IT/FR/DE
+  // ("A new study", "I think", "O governo", "E dopo", "Y ahora", "U otro", "X hat").
+  if (/^[B-DF-HJ-NP-TVWZÄÖÜ]\s+[a-zäöüß]{2,}/u.test(text)) {
+    return text.replace(/^([B-DF-HJ-NP-TVWZÄÖÜ])\s+([a-zäöüß]{2,})/u, '$1$2');
   }
   if (/^A\s+(?:ls|m|n|b|uch|uf|us|ber|lle[nsmr]?|nders|ngesichts|nfangs|ktuell|ller)\b/.test(text)) {
     return text.replace(/^A\s+/, 'A');
