@@ -16,11 +16,19 @@ test('all 6 supported languages load cleanly and define every translation key', 
   assert.ok(deKeys.length > 100);
   assert.equal(APP_LANGUAGES.length, 6);
 
+  const extractPlaceholders = (text: string) =>
+    [...text.matchAll(/\{[a-zA-Z0-9_]+\}/g)].map(m => m[0]).sort();
+
   for (const { code } of APP_LANGUAGES) {
     const dict = await loadLanguageDictionary(code);
     for (const key of deKeys) {
       assert.equal(typeof dict[key], 'string', `Missing key ${key} in ${code}`);
       assert.ok(dict[key].trim().length > 0, `Empty key ${key} in ${code}`);
+      assert.deepEqual(
+        extractPlaceholders(dict[key]),
+        extractPlaceholders(deDict[key]),
+        `Placeholder mismatch for key "${key}" in "${code}"`,
+      );
     }
   }
 });

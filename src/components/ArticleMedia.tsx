@@ -1,9 +1,11 @@
 import type { NewsArticle } from '../types/news';
 import { getArticleMedia, getReaderAttachments } from '../lib/articleMedia';
+import { useI18n } from '../lib/i18n';
 import { ArticleImage } from './ArticleImage';
 import { MediaPlayer } from './MediaPlayer';
 
 export function ArticleMedia({ article, heroImage, background }: { article: NewsArticle; heroImage?: string; background: boolean }) {
+  const { t } = useI18n();
   const media = article.media ?? getArticleMedia(article);
   const attachments = getReaderAttachments(media, heroImage, [article.imageUrl]);
   if (!attachments.length) return null;
@@ -23,7 +25,7 @@ export function ArticleMedia({ article, heroImage, background }: { article: News
       ) : (
         <div key={attachment.url} className="settings-group overflow-hidden">
           <div className={attachment.type === 'audio' ? 'p-4' : attachment.portrait ? 'mx-auto aspect-[9/16] max-w-[19rem]' : 'aspect-video'}>
-            {attachment.type === 'audio' && <p className="mb-2 text-xs font-semibold">Audio-Beitrag</p>}
+            {attachment.type === 'audio' && <p className="mb-2 text-xs font-semibold">{t('mediaAudioClip')}</p>}
             <MediaPlayer media={{ ...attachment, type: attachment.type }} title={article.title} background={background} />
           </div>
         </div>

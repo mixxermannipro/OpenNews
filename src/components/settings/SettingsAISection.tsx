@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bot, Eye, EyeOff, KeyRound } from 'lucide-react';
 import type { AIProviderConfig, AIProviderId } from '../../types/news';
 import { AI_PROVIDERS, testAIConnection } from '../../lib/aiClient';
+import { useI18n } from '../../lib/i18n';
 import { localAIAvailable } from '../../lib/localAI';
 import { resolveSummaryStyle, SUMMARY_STYLES } from '../../lib/summaryStyles';
 
@@ -16,6 +17,7 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
   onUpdateAIConfig,
   onResetAlgorithm,
 }) => {
+  const { t } = useI18n();
   const [showAISetup, setShowAISetup] = useState(Boolean(aiConfig.apiKey) || aiConfig.provider === 'device');
   const [showAIKey, setShowAIKey] = useState(false);
   const [aiTestStatus, setAiTestStatus] = useState<{ ok: boolean; message: string } | null>(null);
@@ -53,11 +55,9 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
   return (
     <>
       <section className="settings-group space-y-3 p-4" aria-labelledby="personalization-heading">
-        <h2 id="personalization-heading" className="font-semibold">Lokale Empfehlungen</h2>
-        <p className="text-sm text-[var(--muted)]">
-          Gelernte Gewichte halbieren sich alle 21 Tage. Beim Zurücksetzen bleiben Lesezeichen, Reaktionen und Verlauf erhalten.
-        </p>
-        <button type="button" className="choice-pill" onClick={onResetAlgorithm}>Algorithmus zurücksetzen</button>
+        <h2 id="personalization-heading" className="font-semibold">{t('aiLocalRecTitle')}</h2>
+        <p className="text-sm text-[var(--muted)]">{t('aiLocalRecDesc')}</p>
+        <button type="button" className="choice-pill" onClick={onResetAlgorithm}>{t('aiResetAlgorithm')}</button>
       </section>
 
       <div className="liquid-glass rounded-[26px] p-5 space-y-5">
@@ -66,18 +66,14 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
             <Bot className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-[var(--ink)]">
-              Eigener KI-Anbieter (BYOK)
-            </h2>
-            <p className="text-xs text-[var(--muted)]">
-              Dein API-Key bleibt lokal auf deinem Smartphone
-            </p>
+            <h2 className="text-base font-bold text-[var(--ink)]">{t('aiByokTitle')}</h2>
+            <p className="text-xs text-[var(--muted)]">{t('aiByokSubtitle')}</p>
           </div>
         </div>
 
-        <p className="text-sm text-[var(--muted)]">Empfohlen: lokale Zusammenfassungen ohne API-Schlüssel.</p>
+        <p className="text-sm text-[var(--muted)]">{t('aiByokRecommended')}</p>
         <label className="flex flex-wrap items-center gap-2 text-sm">
-          Standardstil für KI-Zusammenfassungen
+          {t('aiDefaultStyleLabel')}
           <select
             className="preference-input"
             value={resolveSummaryStyle(aiConfig.summaryStyle)}
@@ -86,13 +82,13 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
             {Object.entries(SUMMARY_STYLES).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}
           </select>
         </label>
-        {!deviceAvailable && <p className="text-sm">Gemini Nano ist hier derzeit nicht verfügbar.</p>}
-        {!showAISetup && <button className="choice-pill" type="button" onClick={() => setShowAISetup(true)}>KI-Anbieter verbinden</button>}
+        {!deviceAvailable && <p className="text-sm">{t('aiDeviceUnavailable')}</p>}
+        {!showAISetup && <button className="choice-pill" type="button" onClick={() => setShowAISetup(true)}>{t('aiConnectProvider')}</button>}
         {showAISetup && (
           <div className="space-y-4">
             <div>
               <label htmlFor="ai-provider" className="block text-xs font-semibold text-[var(--muted)] mb-1.5">
-                KI-Anbieter auswählen
+                {t('aiSelectProvider')}
               </label>
               <select
                 id="ai-provider"
@@ -114,7 +110,7 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
             {aiConfig.provider !== 'device' && (
               <>
                 <div className="space-y-2">
-                  <label htmlFor="ai-model" className="block text-sm font-medium">Modell-ID</label>
+                  <label htmlFor="ai-model" className="block text-sm font-medium">{t('aiModelIdLabel')}</label>
                   <input
                     id="ai-model"
                     value={aiConfig.model}
@@ -126,7 +122,7 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
                     }}
                     className="preference-input w-full"
                   />
-                  <div className="flex flex-wrap gap-2" aria-label="Modellvorschläge">
+                  <div className="flex flex-wrap gap-2" aria-label={t('aiModelSuggestions')}>
                     {activeProviderMeta.models.map((model) => (
                       <button
                         key={model.id}
@@ -147,7 +143,7 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
                 {aiConfig.provider === 'custom' && (
                   <div>
                     <label htmlFor="ai-endpoint" className="block text-xs font-semibold text-[var(--muted)] mb-1.5">
-                      Custom Chat-Completions Endpunkt
+                      {t('aiCustomEndpointLabel')}
                     </label>
                     <input
                       id="ai-endpoint"
@@ -164,7 +160,7 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
 
                 <div>
                   <label htmlFor="ai-apikey" className="block text-xs font-semibold text-[var(--muted)] mb-1.5">
-                    API-Key einfügen
+                    {t('aiApiKeyLabel')}
                   </label>
                   <div className="relative flex items-center">
                     <KeyRound className="pointer-events-none absolute left-3.5 z-10 h-4 w-4 text-[var(--muted)]" />
@@ -179,7 +175,7 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowAIKey((s) => !s)}
-                      aria-label={showAIKey ? 'API-Key verbergen' : 'API-Key anzeigen'}
+                      aria-label={showAIKey ? t('aiHideKey') : t('aiShowKey')}
                       className="absolute right-0.5 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--muted)] hover:text-[var(--ink)]"
                     >
                       {showAIKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -196,7 +192,7 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
                 disabled={testingAI}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-xs font-semibold text-[var(--accent-ink)] transition hover:opacity-90 active:scale-95 disabled:opacity-60"
               >
-                {testingAI ? 'Teste Verbindung…' : 'KI-Verbindung testen'}
+                {testingAI ? t('aiTestingConnection') : t('aiTestConnection')}
               </button>
               {aiTestStatus && (
                 <span
@@ -213,7 +209,7 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
               {[
                 {
                   key: 'autoSummarize' as const,
-                  label: 'Automatische KI-Zusammenfassung im Reader',
+                  label: t('aiAutoSummarize'),
                 },
               ].map((opt) => (
                 <div key={opt.key} className="flex items-center justify-between py-3">

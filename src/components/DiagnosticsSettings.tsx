@@ -1,8 +1,10 @@
 import { Capacitor } from '@capacitor/core';
 import { useEffect, useState } from 'react';
 import { diagnosticsEnabled, getDiagnostics, reportsEnabled, setDiagnosticsEnabled, setReportsEnabled } from '../lib/diagnostics';
+import { useI18n } from '../lib/i18n';
 
 export function DiagnosticsSettings() {
+  const { t } = useI18n();
   const [enabled, setEnabled] = useState(diagnosticsEnabled);
   const [remoteAvailable, setRemoteAvailable] = useState(false);
   const [reporting, setReporting] = useState(reportsEnabled);
@@ -35,13 +37,13 @@ export function DiagnosticsSettings() {
             setStatus('');
             if (!event.currentTarget.checked) setReporting(false);
           } catch {
-            setStatus('Die Einstellung konnte nicht gespeichert werden.');
+            setStatus(t('diagSaveError'));
           }
         }} />
-        Fehlerdiagnose lokal speichern
+        {t('diagLocalToggle')}
       </label>
-      <p>Speichert Fehlerarten und Stunden auf diesem Gerät. Du kannst den Bericht herunterladen und selbst weitergeben.</p>
-      {enabled && <button type="button" className="choice-pill" onClick={download}>Diagnose exportieren</button>}
+      <p>{t('diagLocalDesc')}</p>
+      {enabled && <button type="button" className="choice-pill" onClick={download}>{t('diagExport')}</button>}
       {enabled && remoteAvailable && <label className="flex items-center gap-3">
         <input type="checkbox" checked={reporting} onChange={event => {
           try {
@@ -49,10 +51,10 @@ export function DiagnosticsSettings() {
             setReporting(event.currentTarget.checked);
             setStatus('');
           } catch {
-            setStatus('Die Einstellung konnte nicht gespeichert werden.');
+            setStatus(t('diagSaveError'));
           }
         }} />
-        Fehlerarten freiwillig an den OpenNews-Betreiber melden
+        {t('diagRemoteToggle')}
       </label>}
       {status && <p role="status">{status}</p>}
     </div>

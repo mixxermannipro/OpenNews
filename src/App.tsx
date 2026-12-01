@@ -1158,9 +1158,9 @@ export default function App() {
       if (Object.keys(backup.audioPositions).length) {
         setAudioPositions(previous => ({ ...previous, ...backup.audioPositions }));
       }
-      setBackupStatus('Sicherung übernommen.');
+      setBackupStatus(t('backupImported'));
     } catch {
-      setBackupStatus('Sicherung konnte nicht gelesen werden. Wähle eine OpenNews-Sicherung bis 5 MB.');
+      setBackupStatus(t('backupImportError'));
     }
   };
 
