@@ -75,7 +75,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | `opennews_ai_config`, `opennews_tts_config` | Konfiguration für KI & TTS; API-Keys im Web in `sessionStorage` (Opt-in `opennews_persist_web_keys`), auf Android verschlüsselt in `SecureSecrets` |
 | `opennews_cached_articles`, `opennews_saved_articles`, `opennews_read_articles` | Feed-Cache (max. 420), Offline-Kopien, Leseverlauf |
 | `opennews_notifications`, `opennews_feed_health`, `opennews_formats` | Push-Regeln (`30`/`60` Min.), Feed-Status, Medienformate |
-| `opennews_highlights`, `opennews_reading_queue`, `opennews_reading_progress`, `opennews_audio_positions` | Markierungen, Warteschlange, Lesefortschritt, Podcast-Positionen |
+| `opennews_highlights`, `opennews_reading_queue`, `opennews_reading_progress`, `opennews_audio_positions`, `opennews_audio_speed` | Markierungen, Warteschlange, Lesefortschritt, Podcast-Positionen & Wiedergabegeschwindigkeit |
 | IndexedDB `opennews-ai` | Befristete lokale KI-Ergebnisse (max. 150 Einträge) |
 
 ## Skripte

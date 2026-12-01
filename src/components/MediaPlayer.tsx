@@ -179,14 +179,32 @@ export function MediaPlayer({
     onError: () => setFailed(true),
   };
 
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const initialMutedRef = useRef(muted);
+
+  useEffect(() => {
+    if (media.type !== 'youtube' || hidden) return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    try {
+      win.postMessage(
+        JSON.stringify({ event: 'command', func: muted ? 'mute' : 'unMute', args: '' }),
+        '*',
+      );
+    } catch {
+      // Ignore cross-origin postMessage errors before iframe is ready
+    }
+  }, [muted, media.type, hidden]);
+
   const embedParams = new URLSearchParams();
   embedParams.set('rel', '0');
   embedParams.set('modestbranding', '1');
+  embedParams.set('enablejsapi', '1');
   if (autoPlay && initialEmbed.current) {
     embedParams.set('autoplay', '1');
     if (clip) {
       embedParams.set('playsinline', '1');
-      if (muted) embedParams.set('mute', '1');
+      if (initialMutedRef.current) embedParams.set('mute', '1');
     }
   }
   const embedSource = `${media.url}${media.url.includes('?') ? '&' : '?'}${embedParams.toString()}`;
@@ -217,6 +235,7 @@ export function MediaPlayer({
       {media.type === 'youtube' ? (
         !hidden && (
           <iframe
+            ref={iframeRef}
             title={title}
             src={embedSource}
             className="h-full w-full border-0"

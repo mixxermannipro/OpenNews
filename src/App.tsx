@@ -988,36 +988,30 @@ export default function App() {
     setTrackedKeywords(prev => prev.filter(k => k !== keyword));
   };
 
+  const [audioToggleSignal, setAudioToggleSignal] = useState(0);
+
   const handlePlayPersistentAudio = (
     article: NewsArticle,
     media: PlayableMedia,
     queue?: ActiveAudioTrack[],
   ) => {
-    if (activeAudio?.media.url !== media.url) {
-      setBriefingStopSignal(n => n + 1);
+    if (activeAudio?.media.url === media.url) {
+      setAudioToggleSignal(n => n + 1);
+      return;
     }
-    setActiveAudio(current => {
-      if (current?.media.url === media.url) {
-        setAudioQueue([]);
-        return null;
-      }
-      setAudioQueue(queue ?? []);
-      return { article, media };
-    });
+    setBriefingStopSignal(n => n + 1);
+    setAudioQueue(queue ?? []);
+    setActiveAudio({ article, media });
   };
 
   const handlePlayRadioStation = useCallback((track: ActiveAudioTrack) => {
-    if (activeAudio?.media.url !== track.media.url) {
-      setBriefingStopSignal(n => n + 1);
+    if (activeAudio?.media.url === track.media.url) {
+      setAudioToggleSignal(n => n + 1);
+      return;
     }
-    setActiveAudio(current => {
-      if (current?.media.url === track.media.url) {
-        setAudioQueue([]);
-        return null;
-      }
-      setAudioQueue([]);
-      return track;
-    });
+    setBriefingStopSignal(n => n + 1);
+    setAudioQueue([]);
+    setActiveAudio(track);
   }, [activeAudio?.media.url]);
 
   const handleToggleRadioFavorite = useCallback((stationId: string) => {
@@ -1527,6 +1521,7 @@ export default function App() {
             track={activeAudio}
             initialSeconds={activeAudio.isLive ? 0 : (audioPositions[activeAudio.media.url]?.seconds ?? 0)}
             background={backgroundPlayback}
+            togglePlaySignal={audioToggleSignal}
             nextTrack={audioQueue[0]}
             onNextTrack={audioQueue.length > 0 ? handleNextAudioTrack : undefined}
             onSavePosition={saveAudioPosition}

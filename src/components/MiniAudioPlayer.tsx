@@ -33,7 +33,21 @@ export interface ActiveAudioTrack {
   };
 }
 
-const SPEEDS = [1, 1.25, 1.5, 2] as const;
+const SPEEDS = [0.85, 1, 1.25, 1.5, 1.75, 2] as const;
+const AUDIO_SPEED_STORAGE_KEY = 'opennews_audio_speed';
+
+function loadSavedSpeedIndex(): number {
+  try {
+    const raw = localStorage.getItem(AUDIO_SPEED_STORAGE_KEY);
+    if (!raw) return 1;
+    const parsed = Number(raw);
+    const idx = SPEEDS.findIndex(s => s === parsed);
+    return idx >= 0 ? idx : 1;
+  } catch {
+    return 1;
+  }
+}
+
 type SleepTimerChoice = null | 15 | 30 | 45 | 'end-of-episode';
 const EPISODE_SLEEP_CHOICES: readonly SleepTimerChoice[] = [null, 15, 30, 45, 'end-of-episode'];
 const LIVE_SLEEP_CHOICES: readonly SleepTimerChoice[] = [null, 15, 30, 45];
@@ -54,6 +68,7 @@ export function MiniAudioPlayer({
   track,
   initialSeconds = 0,
   background,
+  togglePlaySignal = 0,
   nextTrack,
   onNextTrack,
   onSavePosition,
@@ -64,6 +79,7 @@ export function MiniAudioPlayer({
   track: ActiveAudioTrack;
   initialSeconds?: number;
   background: boolean;
+  togglePlaySignal?: number;
   nextTrack?: ActiveAudioTrack;
   onNextTrack?: () => void;
   onSavePosition: (url: string, seconds: number, duration: number) => void;
@@ -81,7 +97,7 @@ export function MiniAudioPlayer({
   const [audioError, setAudioError] = useState(false);
   const [currentTime, setCurrentTime] = useState(isLive ? 0 : initialSeconds);
   const [duration, setDuration] = useState(isLive ? 0 : (track.media.durationSec || track.article.durationSec || 0));
-  const [speedIndex, setSpeedIndex] = useState(0);
+  const [speedIndex, setSpeedIndex] = useState(loadSavedSpeedIndex);
   const [sleepChoice, setSleepChoice] = useState<SleepTimerChoice>(null);
   const [sleepRemainingMin, setSleepRemainingMin] = useState<number | null>(null);
   const sleepEndsAtRef = useRef<number | null>(null);
@@ -315,7 +331,7 @@ export function MiniAudioPlayer({
       }
       playStartRef.current = null;
       if (!isLive) {
-        onSavePositionRef.current(track.media.url, el.currentTime, el.duration || duration);
+        onSavePositionRef.current(track.media.url, el.currentTime, el.duration || durationRef.current);
       }
     };
     const handleTime = () => {
@@ -332,7 +348,8 @@ export function MiniAudioPlayer({
       setPlaying(false);
       setBuffering(false);
       if (!isLive) {
-        onSavePositionRef.current(track.media.url, el.duration || currentTime, el.duration || currentTime);
+        const finalPos = el.duration || currentTimeRef.current;
+        onSavePositionRef.current(track.media.url, finalPos, finalPos);
       }
       if (sleepChoiceRef.current === 'end-of-episode') {
         setSleepChoice(null);
@@ -360,6 +377,8 @@ export function MiniAudioPlayer({
     if (isLive) {
       el.load();
       void el.play().catch(() => {});
+    } else if (el.readyState >= 1) {
+      handleLoaded();
     }
 
     return () => {
@@ -430,6 +449,17 @@ export function MiniAudioPlayer({
     };
   }, [track, nextTrack, onNextTrack, isLive, copy.liveBadge, nativeMode]);
 
+  const togglePlayRef = useRef<() => void>(() => {});
+  const lastToggleSignalRef = useRef(togglePlaySignal);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(AUDIO_SPEED_STORAGE_KEY, String(SPEEDS[speedIndex]));
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  }, [speedIndex]);
+
   const togglePlay = () => {
     if (nativeMode) {
       if (playing) {
@@ -462,6 +492,14 @@ export function MiniAudioPlayer({
       el.pause();
     }
   };
+  togglePlayRef.current = togglePlay;
+
+  useEffect(() => {
+    if (togglePlaySignal !== lastToggleSignalRef.current) {
+      lastToggleSignalRef.current = togglePlaySignal;
+      togglePlayRef.current();
+    }
+  }, [togglePlaySignal]);
 
   const retryLiveStream = () => {
     if (nativeMode) {
@@ -625,7 +663,7 @@ export function MiniAudioPlayer({
                 type="button"
                 onClick={() => seekBy(-15)}
                 aria-label={t('mediaAudioBack15')}
-                className="hidden sm:grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
               >
                 <RotateCcw size={15} aria-hidden="true" />
               </button>
@@ -647,7 +685,7 @@ export function MiniAudioPlayer({
                 type="button"
                 onClick={() => seekBy(30)}
                 aria-label={t('mediaAudioForward30')}
-                className="hidden sm:grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
               >
                 <RotateCw size={15} aria-hidden="true" />
               </button>
