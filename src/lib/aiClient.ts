@@ -1,5 +1,5 @@
 import { createBrowserAISession, localAIAvailable, summarizeOnAndroid } from './localAI';
-import { resolveSummaryStyle, SUMMARY_STYLES } from './summaryStyles';
+import { AI_OUTPUT_LANGUAGE_NAMES, getSummaryInstruction, resolveSummaryStyle, SUMMARY_STYLES } from './summaryStyles';
 import { withAIResult } from './aiCache';
 import { Capacitor } from '@capacitor/core';
 import { buildGroundedPrompt, parseArticleAnswer, parseBriefingText, parseSourcedReport, parseSummaryBullets } from './aiResponse';
@@ -80,24 +80,32 @@ export function hasCloudAI(config: AIProviderConfig) {
 }
 
 export function buildSummaryPrompt(
-  article: Pick<NewsArticle, 'title' | 'category' | 'paragraphs' | 'summary' | 'sourceName'>, style: SummaryStyle,
+  article: Pick<NewsArticle, 'title' | 'category' | 'paragraphs' | 'summary' | 'sourceName'>,
+  style: SummaryStyle,
+  outputLang: AppLanguage = 'de',
 ): string {
   const preset = SUMMARY_STYLES[style];
+  const instruction = getSummaryInstruction(style, outputLang);
   const body = article.paragraphs.join('\n\n') || article.summary;
   return buildGroundedPrompt(
-    `${preset.instruction} Antworte nur als JSON mit bis zu ${preset.max} kurzen Punkten: {"bullets":["Kernaussage"]}.`,
+    `${instruction} Return JSON only with up to ${preset.max} short bullet points: {"bullets":["Key point"]}.`,
     { source: article.sourceName.slice(0, 160), category: article.category, title: article.title.slice(0, 240), text: body.slice(0, 6000) },
   );
 }
 
-async function analyzeOnDevice(article: NewsArticle, config: AIProviderConfig, language?: AppLanguage) {
+async function analyzeOnDevice(
+  article: NewsArticle,
+  config: AIProviderConfig,
+  language?: AppLanguage,
+  outputLang: AppLanguage = 'de',
+) {
   const text = (article.paragraphs.join('\n\n') || article.summary).slice(0, 6000);
   const style = resolveSummaryStyle(config.summaryStyle);
   const native = Capacitor.getPlatform() === 'android';
   if (native && (language !== 'en' || text.length <= 400)) {
     throw new Error('Die Android-KI benötigt einen englischen Artikel mit mehr als 400 Zeichen.');
   }
-  const prompt = native ? text : buildSummaryPrompt(article, style);
+  const prompt = native ? text : buildSummaryPrompt(article, style, outputLang);
   // Session creation on the web requires the user gesture for the initial model download.
   const session = native ? undefined : createBrowserAISession();
   try {
@@ -144,12 +152,13 @@ export async function analyzeArticleWithBYOK(
   config: AIProviderConfig,
   language?: AppLanguage,
   signal?: AbortSignal,
+  outputLang: AppLanguage = 'de',
 ): Promise<AISummaryResult> {
-  if (config.provider === 'device') return analyzeOnDevice(article, config, language);
+  if (config.provider === 'device') return analyzeOnDevice(article, config, language, outputLang);
   const providerMeta = AI_PROVIDERS.find((p) => p.id === config.provider);
   const providerLabel = `${providerMeta?.name || config.provider} · ${config.model}`;
   const style = resolveSummaryStyle(config.summaryStyle);
-  const prompt = buildSummaryPrompt(article, style);
+  const prompt = buildSummaryPrompt(article, style, outputLang);
   return withAIResult(config, 'summary', [article.id], prompt, async () => ({
     bullets: parseSummaryBullets(await requestAI(config, prompt, true, signal), SUMMARY_STYLES[style].max),
     mode: 'ai', providerLabel, generatedAt: new Date().toISOString(),
@@ -302,16 +311,21 @@ export async function testAIConnection(config: AIProviderConfig): Promise<{ ok: 
   }
 }
 
-export async function createAudioBriefing(config: AIProviderConfig, articles: NewsArticle[]): Promise<string> {
+export async function createAudioBriefing(
+  config: AIProviderConfig,
+  articles: NewsArticle[],
+  lang: AppLanguage = 'de',
+): Promise<string> {
+  const targetLang = AI_OUTPUT_LANGUAGE_NAMES[lang] ?? 'Deutsch';
   const text = articles.slice(0, 8).map(article => ({
     title: article.title.slice(0, 240),
     source: article.sourceName.slice(0, 160),
     summary: (article.summary || article.paragraphs[0] || '').slice(0, 600),
   }));
   const prompt = buildGroundedPrompt([
-    'Erstelle einen sachlichen, gesprochenen Nachrichtenüberblick auf Deutsch mit höchstens 320 Wörtern.',
-    'Nenne die Quellen im Text exakt wie angegeben. Verwende weder Markdown noch persönliche Empfehlungen.',
-    'Antworte ausschließlich als JSON: {"text":"Nachrichtenüberblick"}.',
+    `Create a neutral, spoken news briefing in ${targetLang} with at most 320 words.`,
+    'Mention the source names in the text exactly as provided. Do not use Markdown or personal recommendations.',
+    'Return JSON only: {"text":"News briefing"}.',
   ].join(' '), { articles: text });
   return withAIResult(config, 'briefing', articles.slice(0, 8).map(article => article.id), prompt,
     async () => parseBriefingText(await requestAI(config, prompt, true), text.map(article => article.source)));
@@ -320,9 +334,9 @@ export async function createAudioBriefing(config: AIProviderConfig, articles: Ne
 export function buildArticleQuestionPrompt(article: NewsArticle, question: string) {
   const text = (article.paragraphs.join('\n\n') || article.summary).slice(0, 12_000);
   const prompt = buildGroundedPrompt(
-    'Beantworte die Frage in der Sprache der Frage ausschließlich anhand des Artikeltexts. ' +
-    'Gib ausschließlich JSON zurück: {"answer":"Kurze Antwort","quote":"Wörtlicher, zusammenhängender Beleg aus text"}. ' +
-    'Ist die Antwort nicht aus dem Text belegbar, verwende {"answer":null,"quote":null}.',
+    'Answer the question in the language of the question using only the article text. ' +
+    'Return JSON only: {"answer":"Short answer","quote":"Verbatim contiguous quote from text"}. ' +
+    'If the answer cannot be supported by the text, return {"answer":null,"quote":null}.',
     { question: question.trim().slice(0, 400), text },
   );
   return { prompt, text };
@@ -335,7 +349,12 @@ export function askArticleQuestion(article: NewsArticle, config: AIProviderConfi
     async () => parseArticleAnswer(await requestAI(config, prompt, true), text));
 }
 
-export function comparePerspectives(articles: NewsArticle[], config: AIProviderConfig) {
+export function comparePerspectives(
+  articles: NewsArticle[],
+  config: AIProviderConfig,
+  lang: AppLanguage = 'de',
+) {
+  const targetLang = AI_OUTPUT_LANGUAGE_NAMES[lang] ?? 'Deutsch';
   const input = articles.map((article, index) => ({
     id: index + 1,
     source: article.sourceName.slice(0, 160),
@@ -343,47 +362,64 @@ export function comparePerspectives(articles: NewsArticle[], config: AIProviderC
     text: (article.summary || article.paragraphs[0] || '').slice(0, 650),
   }));
   const prompt = buildGroundedPrompt(
-    'Vergleiche neutral die Schwerpunkte, regionale Perspektiven und Wortwahl der gelieferten Kurztexte auf Deutsch (auch wenn Quellen mehrsprachig sind). ' +
-    'Trenne sachlich gemeinsame Fakten von unterschiedlichen Schwerpunktsetzungen. Beziehe Aussagen über fehlende Details nur auf die gelieferten Ausschnitte. ' +
-    'Gib zwei bis drei kurze Abschnitte aus, belege jeden Abschnitt mit den passenden numerischen Quellen-IDs und berücksichtige alle Quellen. ' +
-    'Antworte ausschließlich als JSON: {"sections":[{"text":"Vergleich","sources":[1,2]}]}.',
+    `Neutrally compare the focus, regional perspectives, and wording of the provided excerpts in ${targetLang} (even if sources are multilingual). ` +
+    'Clearly separate shared facts from differing emphases. Refer to missing details only relative to the provided excerpts. ' +
+    'Output two to three short sections, cite the matching numeric source IDs in every section, and cover all sources. ' +
+    'Return JSON only: {"sections":[{"text":"Comparison","sources":[1,2]}]}.',
     { articles: input },
   );
   return withAIResult(config, 'perspectives', articles.map(article => article.id), prompt,
     async () => parseSourcedReport(await requestAI(config, prompt, true), input.length));
 }
 
-export function createArticleContext(article: NewsArticle, config: AIProviderConfig): Promise<string[]> {
+export function createArticleContext(
+  article: NewsArticle,
+  config: AIProviderConfig,
+  lang: AppLanguage = 'de',
+): Promise<string[]> {
+  const targetLang = AI_OUTPUT_LANGUAGE_NAMES[lang] ?? 'Deutsch';
   const body = (article.paragraphs.join('\n\n') || article.summary).slice(0, 7000);
   const prompt = buildGroundedPrompt(
-    'Erkläre sachlich „Was bisher geschah“ ausschließlich anhand des vorliegenden Artikeltexts: ' +
-    'Nenne die wichtigsten Akteure, den zeitlichen Hintergrund und die offene Frage in bis zu 4 kurzen, klaren Punkten. ' +
-    'Erfinde keine Fakten außerhalb des Texts. Antworte ausschließlich als JSON: {"bullets":["Kontextpunkt"]}.',
+    `Explain neutrally "What happened so far" in ${targetLang} using only the provided article text: ` +
+    'List the key actors, timeline background, and open questions in up to 4 short, clear bullet points. ' +
+    'Do not invent facts outside the text. Return JSON only: {"bullets":["Context point"]}.',
     { source: article.sourceName.slice(0, 160), title: article.title.slice(0, 240), text: body },
   );
   return withAIResult(config, 'context', [article.id], prompt,
     async () => parseSummaryBullets(await requestAI(config, prompt, true), 4));
 }
 
-export function createWeeklyReview(articles: NewsArticle[], config: AIProviderConfig, week: string) {
+export function createWeeklyReview(
+  articles: NewsArticle[],
+  config: AIProviderConfig,
+  week: string,
+  lang: AppLanguage = 'de',
+) {
+  const targetLang = AI_OUTPUT_LANGUAGE_NAMES[lang] ?? 'Deutsch';
   const input = articles.map((article, index) => ({
     id: index + 1, title: article.title.slice(0, 240), source: article.sourceName.slice(0, 160),
     text: (article.summary || article.paragraphs[0] || '').slice(0, 450),
   }));
   const prompt = buildGroundedPrompt(
-    'Erstelle einen neutralen Wochenrückblick auf Deutsch. Gruppiere die Meldungen nach Themen und beschreibe erkennbare Entwicklungen. ' +
-    'Schreibe zwei bis drei kurze Abschnitte und verweise in jedem Abschnitt auf die passenden Artikel-IDs. ' +
-    'Berücksichtige alle Artikel. Antworte ausschließlich als JSON: {"sections":[{"text":"Thema","sources":[1,2]}]}.',
+    `Create a neutral weekly review in ${targetLang}. Group the reports by topic and describe recognizable developments. ` +
+    'Write two to three short sections and reference the matching article IDs in each section. ' +
+    'Cover all articles. Return JSON only: {"sections":[{"text":"Topic","sources":[1,2]}]}.',
     { week, articles: input },
   );
   return withAIResult(config, 'weekly', articles.map(article => article.id), prompt,
     async () => parseSourcedReport(await requestAI(config, prompt, true), input.length));
 }
 
-export function summarizeMediaTranscript(article: NewsArticle, text: string, config: AIProviderConfig) {
+export function summarizeMediaTranscript(
+  article: NewsArticle,
+  text: string,
+  config: AIProviderConfig,
+  lang: AppLanguage = 'de',
+) {
+  const targetLang = AI_OUTPUT_LANGUAGE_NAMES[lang] ?? 'Deutsch';
   const prompt = buildGroundedPrompt(
-    'Fasse den gesprochenen Inhalt des Transkripts neutral auf Deutsch in bis zu vier kurzen Punkten zusammen. ' +
-    'Antworte ausschließlich als JSON: {"bullets":["Kernaussage"]}.',
+    `Summarize the spoken content of the transcript neutrally in ${targetLang} in up to four short bullet points. ` +
+    'Return JSON only: {"bullets":["Key point"]}.',
     { title: article.title.slice(0, 240), text },
   );
   return withAIResult(config, 'transcript', [article.id], prompt,

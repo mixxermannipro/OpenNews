@@ -32,7 +32,7 @@ import {
   type Edition,
   type HomeTab,
 } from '../lib/preferences';
-import { APP_LANGUAGES, useI18n, type LanguageSetting } from '../lib/i18n';
+import { APP_LANGUAGES, resolveLanguage, useI18n, type LanguageSetting } from '../lib/i18n';
 import { STARTER_PACKS } from '../lib/catalog';
 import { getSettingsCopy } from '../lib/settingsCopy';
 import type { AndroidAutoMode, AndroidAutoSettings, AndroidAutoStatus } from '../lib/androidAuto';
@@ -681,7 +681,20 @@ export function Onboarding({
         {step === 0 && (
           <LanguageGrid
             value={preferences.language ?? 'system'}
-            onChange={language => onPreferences({ ...preferences, language })}
+            onChange={language => {
+              onPreferences({ ...preferences, language });
+              const targetLang = resolveLanguage(language);
+              const matchingPack = STARTER_PACKS.find(pack => pack.language === targetLang)
+                ?? STARTER_PACKS.find(pack => pack.language === 'en');
+              const matchingIds = matchingPack
+                ? [...matchingPack.sourceIds]
+                : sources.filter(s => s.language === targetLang && s.recommended && s.format !== 'podcast').slice(0, 6).map(s => s.id);
+              if (matchingIds.length > 0) {
+                const previousIds = sources.filter(s => s.subscribed && !matchingIds.includes(s.id)).map(s => s.id);
+                if (previousIds.length > 0) onSetSourceSubscriptions(previousIds, false);
+                onSetSourceSubscriptions(matchingIds, true);
+              }
+            }}
           />
         )}
 
@@ -693,6 +706,14 @@ export function Onboarding({
                 {t('onboardingSelectedCount', { count: selectedCount })}
               </span>
             </div>
+            {selectedCount === 0 && (
+              <p
+                role="status"
+                className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-3 py-2 text-xs font-medium text-[var(--ink)]"
+              >
+                {t('onboardingDesc1')}
+              </p>
+            )}
             <div className="grid grid-cols-1 gap-2">
               {onboardingPacks.map(pack => {
                 const allActive = pack.sourceIds.every(id => subscribedSet.has(id));

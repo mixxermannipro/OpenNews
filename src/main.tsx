@@ -5,8 +5,20 @@ import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 import { installDiagnostics } from './lib/diagnostics';
+import { loadLanguageDictionary, resolveLanguage } from './lib/i18n';
 
 installDiagnostics();
+
+function readStoredLanguage(): string | undefined {
+  try {
+    const raw = localStorage.getItem('opennews_preferences');
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as { language?: string };
+    return typeof parsed.language === 'string' ? parsed.language : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 async function start() {
   if (Capacitor.isNativePlatform()) {
@@ -22,6 +34,8 @@ async function start() {
   } else {
     registerSW();
   }
+  const initialLang = resolveLanguage(readStoredLanguage());
+  await loadLanguageDictionary(initialLang).catch(() => {});
   createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
       <App />

@@ -249,7 +249,7 @@ export function AudioBriefing({
     setStatus(t('readerAnalyzing'));
     try {
       const { createAudioBriefing } = await import('../lib/aiClient');
-      const text = await createAudioBriefing(config, articles);
+      const text = await createAudioBriefing(config, articles, lang);
       setAiBriefing(text);
       setStatus('');
     } catch {
