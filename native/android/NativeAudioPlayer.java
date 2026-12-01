@@ -80,8 +80,8 @@ public class NativeAudioPlayer extends Plugin {
     @PluginMethod
     public void play(PluginCall call) {
         final String url = call.getString("url", "");
-        if (!url.startsWith("https://")) {
-            call.reject("Nur HTTPS-Audioadressen sind erlaubt.");
+        if (!SafeHttp.isSafeAudioStreamUrl(url)) {
+            call.reject("Nur öffentliche HTTPS-Audioadressen sind erlaubt.");
             return;
         }
         final String title = call.getString("title", "OpenNews Audio");

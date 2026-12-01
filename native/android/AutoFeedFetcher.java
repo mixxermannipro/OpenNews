@@ -267,22 +267,7 @@ final class AutoFeedFetcher {
     }
 
     static boolean isPublicHost(String host) {
-        if (host == null || host.isEmpty()) return false;
-        String lower = host.toLowerCase(Locale.ROOT);
-        if ("localhost".equals(lower) || lower.endsWith(".local") || lower.endsWith(".internal")) return false;
-        try {
-            InetAddress[] addresses = InetAddress.getAllByName(host);
-            if (addresses.length == 0) return false;
-            for (InetAddress addr : addresses) {
-                if (addr.isAnyLocalAddress() || addr.isLoopbackAddress() || addr.isLinkLocalAddress()
-                    || addr.isSiteLocalAddress() || addr.isMulticastAddress()) {
-                    return false;
-                }
-            }
-            return true;
-        } catch (Exception ignored) {
-            return false;
-        }
+        return SafeHttp.isPublicHost(host);
     }
 
     static List<AutoAudioStore.EpisodeEntry> parsePodcastXml(AutoAudioStore.FeedEntry feed, String xml) {
@@ -404,77 +389,11 @@ final class AutoFeedFetcher {
     }
 
     static String cleanText(String raw) {
-        if (raw == null || raw.isEmpty()) return "";
-        String noHtml = HTML_TAG.matcher(raw).replaceAll(" ");
-        String decoded = decodeEntities(noHtml);
-        return WHITESPACE.matcher(decoded).replaceAll(" ").trim();
-    }
-
-    private static String decodeEntities(String input) {
-        String result = input
-            .replace("&amp;", "&")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .replace("&apos;", "'")
-            .replace("&#39;", "'")
-            .replace("&nbsp;", " ")
-            .replace("&ndash;", "–")
-            .replace("&mdash;", "—")
-            .replace("&hellip;", "…")
-            .replace("&bdquo;", "„")
-            .replace("&ldquo;", "“")
-            .replace("&rdquo;", "”")
-            .replace("&lsquo;", "‘")
-            .replace("&rsquo;", "’")
-            .replace("&laquo;", "«")
-            .replace("&raquo;", "»")
-            .replace("&euro;", "€")
-            .replace("&auml;", "ä")
-            .replace("&ouml;", "ö")
-            .replace("&uuml;", "ü")
-            .replace("&Auml;", "Ä")
-            .replace("&Ouml;", "Ö")
-            .replace("&Uuml;", "Ü")
-            .replace("&szlig;", "ß");
-        if (!result.contains("&#")) return result;
-        Matcher matcher = NUMERIC_ENTITY.matcher(result);
-        StringBuffer sb = new StringBuffer();
-        while (matcher.find()) {
-            String token = matcher.group(1);
-            try {
-                int code = token.startsWith("x") || token.startsWith("X")
-                    ? Integer.parseInt(token.substring(1), 16)
-                    : Integer.parseInt(token, 10);
-                if (Character.isValidCodePoint(code)) {
-                    matcher.appendReplacement(sb, Matcher.quoteReplacement(new String(Character.toChars(code))));
-                    continue;
-                }
-            } catch (NumberFormatException ignored) {}
-            matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
-        }
-        matcher.appendTail(sb);
-        return sb.toString();
+        return FeedTextUtils.cleanText(raw);
     }
 
     private static long parseDateMs(String raw) {
-        if (raw == null || raw.isEmpty()) return 0L;
-        String[] patterns = {
-            "EEE, dd MMM yyyy HH:mm:ss Z",
-            "EEE, dd MMM yyyy HH:mm:ss zzz",
-            "dd MMM yyyy HH:mm:ss Z",
-            "yyyy-MM-dd'T'HH:mm:ssXXX",
-            "yyyy-MM-dd'T'HH:mm:ss'Z'"
-        };
-        for (String pattern : patterns) {
-            try {
-                SimpleDateFormat fmt = new SimpleDateFormat(pattern, Locale.US);
-                fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
-                Date d = fmt.parse(raw);
-                if (d != null) return d.getTime();
-            } catch (ParseException ignored) {}
-        }
-        return 0L;
+        return FeedTextUtils.parseDateMillis(raw);
     }
 
     private static int parseDurationSec(String raw) {

@@ -90,6 +90,18 @@ public class SecureSecrets extends Plugin {
         return context.getApplicationContext().getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
     }
 
+    private static void resetKeyStoreAlias() {
+        try {
+            KeyStore ks = KeyStore.getInstance(KEYSTORE_PROVIDER);
+            ks.load(null);
+            if (ks.containsAlias(KEY_ALIAS)) {
+                ks.deleteEntry(KEY_ALIAS);
+            }
+        } catch (Exception ignored) {
+            // Best-effort alias cleanup
+        }
+    }
+
     private static SecretKey getOrCreateKey() throws Exception {
         KeyStore ks = KeyStore.getInstance(KEYSTORE_PROVIDER);
         ks.load(null);
@@ -111,20 +123,28 @@ public class SecureSecrets extends Plugin {
     }
 
     private static boolean writeSecret(Context context, String key, String value) {
-        try {
-            SecretKey secretKey = getOrCreateKey();
-            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey);
-            byte[] iv = cipher.getIV();
-            byte[] encrypted = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
-            String encoded = Base64.encodeToString(iv, Base64.NO_WRAP)
-                + ":"
-                + Base64.encodeToString(encrypted, Base64.NO_WRAP);
-            prefs(context).edit().putString(key, encoded).apply();
-            return true;
-        } catch (Exception ignored) {
-            return false;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                SecretKey secretKey = getOrCreateKey();
+                Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+                cipher.init(Cipher.ENCRYPT_MODE, secretKey);
+                byte[] iv = cipher.getIV();
+                byte[] encrypted = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
+                String encoded = Base64.encodeToString(iv, Base64.NO_WRAP)
+                    + ":"
+                    + Base64.encodeToString(encrypted, Base64.NO_WRAP);
+                prefs(context).edit().putString(key, encoded).apply();
+                return true;
+            } catch (Exception err) {
+                NativeDiagnostics.record(context, "secure_secrets_write", err);
+                if (attempt == 0) {
+                    resetKeyStoreAlias();
+                } else {
+                    return false;
+                }
+            }
         }
+        return false;
     }
 
     private static String readSecret(Context context, String key) {
@@ -139,7 +159,8 @@ public class SecureSecrets extends Plugin {
             cipher.init(Cipher.DECRYPT_MODE, secretKey, new GCMParameterSpec(GCM_TAG_BITS, iv));
             byte[] plain = cipher.doFinal(encrypted);
             return new String(plain, StandardCharsets.UTF_8);
-        } catch (Exception ignored) {
+        } catch (Exception err) {
+            NativeDiagnostics.record(context, "secure_secrets_read", err);
             return null;
         }
     }

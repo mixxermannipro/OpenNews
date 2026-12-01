@@ -139,33 +139,10 @@ final class AutoAudioCache {
     }
 
     static void evictIfNeeded(File dir, long maxBytes) {
-        File[] files = dir.listFiles((d, name) -> name.endsWith(".audio"));
-        if (files == null || files.length == 0) return;
-        long total = 0L;
-        for (File f : files) total += f.length();
-        if (total <= maxBytes) return;
-
-        Arrays.sort(files, Comparator.comparingLong(File::lastModified));
-        for (File f : files) {
-            if (total <= maxBytes) break;
-            long len = f.length();
-            if (f.delete()) {
-                total -= len;
-            }
-        }
+        FeedTextUtils.evictOldestByTotalBytes(dir, maxBytes);
     }
 
     static String hashUrl(String url) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(url.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < 16 && i < digest.length; i++) {
-                sb.append(String.format("%02x", digest[i]));
-            }
-            return sb.toString();
-        } catch (Exception ignored) {
-            return Integer.toHexString(url.hashCode());
-        }
+        return FeedTextUtils.sha256Prefix(url, 32);
     }
 }

@@ -321,7 +321,7 @@ public class OpenNewsAutoMediaService extends MediaLibraryService {
             .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
             .setExtras(extras);
 
-        if (ep.artworkUrl != null && ep.artworkUrl.startsWith("https://")) {
+        if (SafeHttp.isSafeHttpsUrl(ep.artworkUrl)) {
             meta.setArtworkUri(Uri.parse(ep.artworkUrl));
         } else {
             meta.setArtworkUri(resUri(R.drawable.ic_auto_podcasts));
@@ -332,7 +332,11 @@ public class OpenNewsAutoMediaService extends MediaLibraryService {
             .setMediaMetadata(meta.build());
         if (includeUri) {
             java.io.File cached = AutoAudioCache.getCachedFile(this, ep.audioUrl);
-            builder.setUri(cached != null ? Uri.fromFile(cached) : Uri.parse(ep.audioUrl));
+            if (cached != null) {
+                builder.setUri(Uri.fromFile(cached));
+            } else if (SafeHttp.isSafeAudioStreamUrl(ep.audioUrl)) {
+                builder.setUri(Uri.parse(ep.audioUrl));
+            }
         }
         return builder.build();
     }

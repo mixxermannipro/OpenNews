@@ -249,19 +249,12 @@ final class WidgetImageCache {
             Bitmap scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true);
             if (scaled != decoded) decoded.recycle();
             return scaled;
-        } catch (Exception ignored) {
+        } catch (OutOfMemoryError | Exception ignored) {
             return null;
         }
     }
 
     private static void evictOldFiles(File dir) {
-        File[] files = dir.listFiles();
-        if (files == null || files.length <= MAX_FILES) return;
-        Arrays.sort(files, Comparator.comparingLong(File::lastModified));
-        int toDelete = files.length - MAX_FILES;
-        for (int i = 0; i < toDelete; i++) {
-            //noinspection ResultOfMethodCallIgnored
-            files[i].delete();
-        }
+        FeedTextUtils.evictOldestByFileCount(dir, MAX_FILES);
     }
 }
