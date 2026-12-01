@@ -2,7 +2,9 @@
 
 ## Stand und Reihenfolge
 
-| Bereich | Stand vom 16. November 2026 | Abnahme |
+> Hinweis: Die folgende Übersicht dokumentiert die Beta-Abnahme-Checkliste (Erstmessung am 16. November 2026, Stand vor `v0.2.0`). Aktuelle Release-Metriken stehen in der [README](../README.md).
+
+| Bereich | Stand der Erstprüfung (16. November 2026) | Abnahme |
 | --- | --- | --- |
 | Erster Nutzwert (#141) | Browser-Tests prüfen Onboarding und Feed mit vorbereiteten Antworten. | Frische Android-Installation, normales Netz. Zeit vom ersten App-Start bis zum ersten echten, aktuellen Nachrichtenüberblick messen. Richtwert 60 Sekunden. |
 | Tägliche Nutzung (#141) | Heute, Für dich, Neueste und der Tagesüberblick sind vorhanden. Webtests prüfen Reiterwechsel und starten den vorgelesenen Überblick. | Aktualität, Quellenvielfalt, Dubletten und Auffindbarkeit auf dem Handy prüfen. Leere, langsame und fehlerhafte Feeds getrennt erfassen. |

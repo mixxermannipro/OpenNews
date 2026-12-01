@@ -1,19 +1,9 @@
-import { readFile } from 'node:fs/promises';
+import { DEFAULT_SOURCES } from '../src/lib/catalog.ts';
+import { RADIO_STATIONS } from '../src/lib/radioCatalog.ts';
 
 const CONCURRENCY = 10;
 const TIMEOUT_MS = 8000;
 const USER_AGENT = 'OpenNews/1.0 (+https://opennews-app.pages.dev; Feed Health Check)';
-
-async function extractUrls(filePath, pattern) {
-  const source = await readFile(filePath, 'utf8');
-  const urls = new Set();
-  for (const match of source.matchAll(pattern)) {
-    if (match[1]?.startsWith('http')) {
-      urls.add(match[1]);
-    }
-  }
-  return [...urls];
-}
 
 async function checkUrl(entry) {
   const controller = new AbortController();
@@ -61,8 +51,8 @@ async function runPool(items) {
   return results;
 }
 
-const feedUrls = await extractUrls('src/lib/catalog.ts', /'(https:\/\/[^']+)'/g);
-const radioUrls = await extractUrls('src/lib/radioCatalog.ts', /streamUrl:\s*'(https:\/\/[^']+)'/g);
+const feedUrls = [...new Set(DEFAULT_SOURCES.map((source) => source.url).filter((url) => url.startsWith('http')))];
+const radioUrls = [...new Set(RADIO_STATIONS.map((station) => station.streamUrl).filter((url) => url.startsWith('http')))];
 
 const targets = [
   ...feedUrls.map((url) => ({ kind: 'feed', url })),

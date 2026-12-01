@@ -1,6 +1,6 @@
 import type { ActiveAudioTrack } from '../components/MiniAudioPlayer';
 import type { AppLanguage } from '../types/news';
-import { foldSearchText as foldText } from './textSearch';
+import { foldSearchText as foldText } from './textSearch.ts';
 
 export type RadioCategory = 'news' | 'culture' | 'international' | 'music';
 export type RadioFilterGroup = 'all' | 'news' | 'music' | 'dach' | 'international' | 'favorites';
