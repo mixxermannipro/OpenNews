@@ -285,3 +285,28 @@ test('localizeRankingReason translates ranking explanations into all 6 supported
     'Matches your interest in Technology',
   );
 });
+
+test('interactive weight helpers boost, dampen, prune near zero, and remove topics and sources', async () => {
+  const {
+    adjustTopicWeight,
+    removeTopicWeight,
+    adjustSourceWeight,
+    removeSourceWeight,
+  } = await import('./personalization');
+  let p = {
+    ...createDefaultProfile(),
+    topicWeights: { Politik: 2, Kultur: 1 } as Record<string, number>,
+    sourceWeights: { tagesschau: 3 } as Record<string, number>,
+  };
+  p = adjustTopicWeight(p, 'Politik', 1.5);
+  assert.equal(p.topicWeights.Politik, 3.5);
+  p = adjustTopicWeight(p, 'Kultur', -1);
+  assert.equal(p.topicWeights.Kultur, undefined);
+  p = removeTopicWeight(p, 'Politik');
+  assert.equal(p.topicWeights.Politik, undefined);
+
+  p = adjustSourceWeight(p, 'tagesschau', -1.5);
+  assert.equal(p.sourceWeights.tagesschau, 1.5);
+  p = removeSourceWeight(p, 'tagesschau');
+  assert.equal(p.sourceWeights.tagesschau, undefined);
+});

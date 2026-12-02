@@ -57,6 +57,44 @@ export function resetProfileWeights(profile: PersonalizationProfile): Personaliz
   return { ...profile, topicWeights: {}, sourceWeights: {}, keywordWeights: {}, weightsUpdatedAt: weightUpdateTime() };
 }
 
+export function adjustTopicWeight(
+  profile: PersonalizationProfile,
+  topic: string,
+  delta: number,
+): PersonalizationProfile {
+  return {
+    ...profile,
+    topicWeights: adjustWeight(profile.topicWeights, topic, delta),
+    weightsUpdatedAt: weightUpdateTime(),
+  };
+}
+
+export function removeTopicWeight(profile: PersonalizationProfile, topic: string): PersonalizationProfile {
+  if (!(topic in profile.topicWeights)) return profile;
+  const next = { ...profile.topicWeights };
+  delete next[topic];
+  return { ...profile, topicWeights: next, weightsUpdatedAt: weightUpdateTime() };
+}
+
+export function adjustSourceWeight(
+  profile: PersonalizationProfile,
+  sourceId: string,
+  delta: number,
+): PersonalizationProfile {
+  return {
+    ...profile,
+    sourceWeights: adjustWeight(profile.sourceWeights, sourceId, delta),
+    weightsUpdatedAt: weightUpdateTime(),
+  };
+}
+
+export function removeSourceWeight(profile: PersonalizationProfile, sourceId: string): PersonalizationProfile {
+  if (!(sourceId in profile.sourceWeights)) return profile;
+  const next = { ...profile.sourceWeights };
+  delete next[sourceId];
+  return { ...profile, sourceWeights: next, weightsUpdatedAt: weightUpdateTime() };
+}
+
 function adjustWeight(map: Record<string, number>, key: string, delta: number): Record<string, number> {
   const next = { ...map };
   const val = Math.round(((next[key] ?? 0) + delta) * 100) / 100;
