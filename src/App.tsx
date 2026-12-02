@@ -4,7 +4,8 @@ import type { DailyBriefingSettings } from './lib/dailyBriefing';
 import { clusterStories } from './lib/storyClusters';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
-import { Bell, Compass, Home, Clapperboard, User } from 'lucide-react';
+import { Bell, Compass, Home, Clapperboard, Keyboard, Search, User, X } from 'lucide-react';
+import { shouldHandleGlobalShortcut } from './lib/keyboardShortcuts';
 import type {
   AppTab,
   FeedResult,
@@ -1166,6 +1167,23 @@ export default function App() {
     });
   }, []);
 
+  const handlePlayQueuedTrack = useCallback((index: number) => {
+    setAudioQueue(previous => {
+      const chosen = previous[index];
+      if (!chosen) return previous;
+      setActiveAudio(chosen);
+      return previous.slice(index + 1);
+    });
+  }, []);
+
+  const handleRemoveQueuedTrack = useCallback((index: number) => {
+    setAudioQueue(previous => previous.filter((_, i) => i !== index));
+  }, []);
+
+  const handleClearAudioQueue = useCallback(() => {
+    setAudioQueue([]);
+  }, []);
+
   const queueArticles = useMemo(() => {
     const byId = new Map<string, NewsArticle>();
     for (const a of allArticles) byId.set(a.id, a);
@@ -1345,6 +1363,58 @@ export default function App() {
   );
 
   const hasFloatingPlayer = Boolean(activeAudio) || (briefingActive && !location.briefing && !activeArticle);
+  const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
+  const [pendingSearchFocus, setPendingSearchFocus] = useState(0);
+
+  const openQuickSearch = useCallback(() => {
+    setShowShortcutsHelp(false);
+    navigate({ tab: 'discover' });
+    setPendingSearchFocus(n => n + 1);
+  }, [navigate]);
+
+  useEffect(() => {
+    if (activeTab !== 'discover' || pendingSearchFocus === 0) return;
+    let cancelled = false;
+    const focusSearch = () => {
+      if (cancelled) return;
+      const input = document.getElementById('discover-search-input') as HTMLInputElement | null;
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    };
+    const raf = window.requestAnimationFrame(focusSearch);
+    const timer = window.setTimeout(focusSearch, 120);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [activeTab, pendingSearchFocus]);
+
+  useEffect(() => {
+    if (!onboarded || activeArticle || location.briefing) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && showShortcutsHelp) {
+        event.preventDefault();
+        setShowShortcutsHelp(false);
+        return;
+      }
+      if (!shouldHandleGlobalShortcut(event)) return;
+      if (event.key === '/' || (event.key === 'k' && (event.metaKey || event.ctrlKey))) {
+        event.preventDefault();
+        openQuickSearch();
+      } else if (event.key === '?') {
+        event.preventDefault();
+        setShowShortcutsHelp(prev => !prev);
+      } else if (event.key === 'r' && activeTab === 'home' && !showShortcutsHelp) {
+        event.preventDefault();
+        void fetchLatest.current(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onboarded, activeArticle, location.briefing, showShortcutsHelp, activeTab, openQuickSearch]);
 
   return (
     <I18nProvider lang={activeLanguage}>
@@ -1419,6 +1489,29 @@ export default function App() {
               {activeTab === 'saved' && <span className="desktop-nav-underline" />}
             </button>
           </nav>
+          <div className="hidden items-center gap-1.5 md:flex">
+            <button
+              type="button"
+              onClick={openQuickSearch}
+              aria-label={`${t('headerSearchBtn')} (/)`}
+              title={`${t('headerSearchBtn')} (/)`}
+              className="choice-pill inline-flex min-h-9 items-center gap-2 px-3 py-1 text-xs"
+            >
+              <Search size={14} aria-hidden="true" />
+              <span>{t('headerSearchBtn')}</span>
+              <kbd className="rounded bg-[var(--control)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--muted)]">/</kbd>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowShortcutsHelp(prev => !prev)}
+              aria-label={`${t('shortcutsTitle')} (?)`}
+              title={`${t('shortcutsTitle')} (?)`}
+              aria-haspopup="dialog"
+              className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
+            >
+              <Keyboard size={16} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -1462,6 +1555,7 @@ export default function App() {
             failedSourceCount={failedSubscribedCount}
             onOpenFailedSources={() => openSettings('feeds', { onlyFailed: true })}
             onDismissLessLikeThis={handleDismissLessLikeThis}
+            shortcutsSuspended={Boolean(activeArticle || location.briefing || showShortcutsHelp)}
           />
         )}
 
@@ -1711,7 +1805,12 @@ export default function App() {
               background={backgroundPlayback}
               togglePlaySignal={audioToggleSignal}
               nextTrack={audioQueue[0]}
+              queue={audioQueue}
+              aiConfig={aiConfig}
               onNextTrack={audioQueue.length > 0 ? handleNextAudioTrack : undefined}
+              onPlayQueuedTrack={handlePlayQueuedTrack}
+              onRemoveQueuedTrack={handleRemoveQueuedTrack}
+              onClearQueue={handleClearAudioQueue}
               onSavePosition={saveAudioPosition}
               onEngaged={handleRecordReadingDuration}
               onOpenArticle={handleOpenArticle}
@@ -1749,6 +1848,69 @@ export default function App() {
           </div>
         )}
       </div>
+
+      {showShortcutsHelp && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('shortcutsTitle')}
+          onClick={() => setShowShortcutsHelp(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+        >
+          <div
+            onClick={event => event.stopPropagation()}
+            className="settings-group w-full max-w-lg space-y-5 p-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-[var(--ink)]">{t('shortcutsTitle')}</h2>
+              <button
+                type="button"
+                onClick={() => setShowShortcutsHelp(false)}
+                aria-label={t('close')}
+                className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">{t('shortcutsHomeGroup')}</h3>
+                <ul className="space-y-1.5 text-xs">
+                  {[
+                    ['/', t('shortcutFocusSearch')],
+                    ['?', t('shortcutShowHelp')],
+                    ['j / k', t('shortcutNextPrevStory')],
+                    ['Enter', t('shortcutOpenStory')],
+                    ['r', t('shortcutRefresh')],
+                  ].map(([keys, desc]) => (
+                    <li key={keys} className="flex items-center justify-between gap-2">
+                      <span className="text-[var(--ink)]">{desc}</span>
+                      <kbd className="rounded bg-[var(--control)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink)]">{keys}</kbd>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">{t('shortcutsReaderGroup')}</h3>
+                <ul className="space-y-1.5 text-xs">
+                  {[
+                    ['j / k', t('shortcutReaderNextPrev')],
+                    ['b', t('shortcutReaderBookmark')],
+                    ['q', t('shortcutReaderQueue')],
+                    ['n', t('shortcutReaderNewspaper')],
+                    ['Esc', t('close')],
+                  ].map(([keys, desc]) => (
+                    <li key={keys} className="flex items-center justify-between gap-2">
+                      <span className="text-[var(--ink)]">{desc}</span>
+                      <kbd className="rounded bg-[var(--control)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink)]">{keys}</kbd>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Article Reader Sheet */}
       {activeArticle && (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ExternalLink, Headphones, Moon, Pause, Play, Radio, RotateCcw, RotateCw, SkipForward, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, ExternalLink, Headphones, ListMusic, Moon, Pause, Play, Radio, RotateCcw, RotateCw, SkipForward, Trash2, X } from 'lucide-react';
 import type { PlayableMedia } from '../lib/articleMedia';
 import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
 import { safeHref } from '../lib/contentIdentity';
@@ -17,8 +17,9 @@ import {
   stopNativeAudio,
   type NativeAudioPlaybackState,
 } from '../lib/nativeAudio';
-import type { NewsArticle } from '../types/news';
+import type { AIProviderConfig, NewsArticle } from '../types/news';
 import { ArticleImage } from './ArticleImage';
+import { TranscriptSummary } from './TranscriptSummary';
 
 export interface ActiveAudioTrack {
   article: NewsArticle;
@@ -70,7 +71,12 @@ export function MiniAudioPlayer({
   background,
   togglePlaySignal = 0,
   nextTrack,
+  queue = [],
+  aiConfig,
   onNextTrack,
+  onPlayQueuedTrack,
+  onRemoveQueuedTrack,
+  onClearQueue,
   onSavePosition,
   onEngaged,
   onOpenArticle,
@@ -81,7 +87,12 @@ export function MiniAudioPlayer({
   background: boolean;
   togglePlaySignal?: number;
   nextTrack?: ActiveAudioTrack;
+  queue?: ActiveAudioTrack[];
+  aiConfig?: AIProviderConfig;
   onNextTrack?: () => void;
+  onPlayQueuedTrack?: (index: number) => void;
+  onRemoveQueuedTrack?: (index: number) => void;
+  onClearQueue?: () => void;
   onSavePosition: (url: string, seconds: number, duration: number) => void;
   onEngaged: (article: NewsArticle, seconds: number) => void;
   onOpenArticle: (article: NewsArticle) => void;
@@ -92,6 +103,7 @@ export function MiniAudioPlayer({
   const nativeMode = isNativeAudioAvailable();
   const audioRef = useRef<HTMLAudioElement>(null);
   const isLive = Boolean(track.isLive);
+  const [expanded, setExpanded] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(isLive);
   const [audioError, setAudioError] = useState(false);
@@ -592,6 +604,81 @@ export function MiniAudioPlayer({
         />
       )}
 
+      {expanded && !isLive && (
+        <div className="max-h-[42vh] space-y-3 overflow-y-auto border-b border-[var(--line)] px-3.5 py-3 text-xs">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold uppercase tracking-wider text-[11px] text-[var(--muted)]">
+                {t('miniPlayerShownotes')}
+              </span>
+              <button
+                type="button"
+                onClick={() => onOpenArticle(track.article)}
+                className="font-semibold text-[var(--accent)] hover:underline"
+              >
+                {t('openArticle')}
+              </button>
+            </div>
+            {(track.article.summary || track.article.paragraphs[0]) && (
+              <p className="leading-relaxed text-[var(--ink)]">
+                {track.article.summary || track.article.paragraphs[0]}
+              </p>
+            )}
+            {track.article.transcript && aiConfig && (
+              <div className="pt-1">
+                <TranscriptSummary article={track.article} config={aiConfig} />
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2 border-t border-[var(--line)] pt-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-bold text-[var(--ink)] tabular-nums">
+                <ListMusic size={14} aria-hidden="true" />
+                {t('miniPlayerQueueTitle', { count: queue.length })}
+              </span>
+              {queue.length > 0 && onClearQueue && (
+                <button
+                  type="button"
+                  onClick={onClearQueue}
+                  className="text-[11px] font-semibold text-[var(--muted)] hover:text-rose-500"
+                >
+                  {t('miniPlayerClearQueue')}
+                </button>
+              )}
+            </div>
+            {queue.length === 0 ? (
+              <p className="text-[var(--muted)]">{t('miniPlayerQueueEmpty')}</p>
+            ) : (
+              <ul className="divide-y divide-[var(--line)]">
+                {queue.map((item, idx) => (
+                  <li key={`${item.media.url}-${idx}`} className="flex items-center justify-between gap-2 py-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onPlayQueuedTrack?.(idx)}
+                      className="min-w-0 flex-1 text-left transition-colors hover:text-[var(--accent)]"
+                    >
+                      <p className="truncate font-semibold text-[var(--ink)]">{item.article.title}</p>
+                      <p className="truncate text-[11px] text-[var(--muted)]">{item.article.sourceName}</p>
+                    </button>
+                    {onRemoveQueuedTrack && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveQueuedTrack(idx)}
+                        aria-label={`${item.article.title}: ${t('sourcesDelete')}`}
+                        className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                      >
+                        <Trash2 size={13} aria-hidden="true" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="px-3.5 pt-3 pb-2.5 space-y-2">
         {/* Main Track Info + Transport Row */}
         <div className="flex items-center gap-3">
@@ -736,6 +823,23 @@ export function MiniAudioPlayer({
               <Moon size={14} aria-hidden="true" />
               {sleepBadge && <span className="tabular-nums">{sleepBadge}</span>}
             </button>
+            {!isLive && (
+              <button
+                type="button"
+                onClick={() => setExpanded(prev => !prev)}
+                aria-expanded={expanded}
+                aria-label={t('miniPlayerExpand')}
+                title={t('miniPlayerExpand')}
+                className={`inline-flex h-9 items-center gap-1 rounded-full px-2 text-[11px] font-bold transition ${
+                  expanded
+                    ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                    : 'text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {expanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
+                {queue.length > 0 && <span className="tabular-nums">{queue.length}</span>}
+              </button>
+            )}
             <button
               type="button"
               onClick={handleClose}

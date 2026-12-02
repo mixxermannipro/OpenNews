@@ -1,9 +1,10 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCheck, CheckCircle2, ChevronDown, Headphones, Layers, LoaderCircle, Plus, RefreshCw, Sparkles } from 'lucide-react';
 import type { NewsArticle, PersonalizationProfile } from '../types/news';
 import type { HomeStory } from '../lib/newsFeed';
 import { HOME_TABS, type HomeTab } from '../lib/preferences';
 import { featuredStoryIds } from '../lib/featuredStories';
+import { computeNextFocusedIndex, shouldHandleGlobalShortcut } from '../lib/keyboardShortcuts';
 import { computePullState, PULL_REFRESH_THRESHOLD } from '../lib/pullPhysics';
 import { selectHomeStarterPacks } from '../lib/feedRefresh';
 import { filterUnreadStories, type ReadingProgressEntry } from '../lib/readerExtras';
@@ -47,6 +48,7 @@ interface HomeViewProps {
   onOpenFailedSources?: () => void;
   onDismissLessLikeThis?: (article: NewsArticle) => void;
   onOpenDiscover?: () => void;
+  shortcutsSuspended?: boolean;
 }
 
 function HomeSkeleton({ showHero }: { showHero: boolean }) {
@@ -138,6 +140,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenFailedSources,
   onDismissLessLikeThis,
   onOpenDiscover,
+  shortcutsSuspended = false,
 }) => {
   const { lang, t, homeTabLabel, categoryLabel, formatHeaderDate, formatRelative, formatTimelineDate, formatTime } = useI18n();
   const gesture = useRef<{ x: number; y: number; distance: number } | null>(null);
@@ -219,6 +222,42 @@ export const HomeView: React.FC<HomeViewProps> = ({
     (article: NewsArticle) => onOpenArticle(article, readerContextList),
     [onOpenArticle, readerContextList],
   );
+
+  const [focusedStoryId, setFocusedStoryId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (shortcutsSuspended || !hasActiveSources || visibleArticles.length === 0) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!shouldHandleGlobalShortcut(event)) return;
+      if (event.key === 'j' || event.key === 'k') {
+        event.preventDefault();
+        const currentIndex = focusedStoryId
+          ? visibleArticles.findIndex(story => story.lead.id === focusedStoryId)
+          : -1;
+        const nextIndex = computeNextFocusedIndex(
+          currentIndex,
+          visibleArticles.length,
+          event.key === 'j' ? 'next' : 'prev',
+        );
+        const target = visibleArticles[nextIndex];
+        if (!target) return;
+        setFocusedStoryId(target.lead.id);
+        const container = feedBody.current?.querySelector<HTMLElement>(
+          `[data-story-id="${CSS.escape(target.lead.id)}"]`,
+        );
+        container?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        container?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+      } else if (event.key === 'Enter' && focusedStoryId && !(event.target instanceof HTMLButtonElement)) {
+        const target = visibleArticles.find(story => story.lead.id === focusedStoryId);
+        if (target) {
+          event.preventDefault();
+          openFromFeed(target.lead);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [shortcutsSuspended, hasActiveSources, visibleArticles, focusedStoryId, openFromFeed]);
 
   const lead = isToday && showHero ? visibleArticles[0] : undefined;
   const headlines = visibleArticles.slice(lead ? 1 : 0);
@@ -352,8 +391,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const renderStories = (items: HomeStory[]) => items.map(story => {
     const large = featured.has(story.lead.id);
     const Card = large ? HeadlineArticleCard : CompactArticleCard;
+    const isFocused = focusedStoryId === story.lead.id;
     return (
-      <div key={story.lead.id} className={large ? 'min-w-0 md:col-span-2' : 'min-w-0'}>
+      <div
+        key={story.lead.id}
+        data-story-id={story.lead.id}
+        className={`${large ? 'min-w-0 md:col-span-2' : 'min-w-0'} ${isFocused ? 'rounded-[var(--card-radius)] ring-2 ring-[var(--accent)]' : ''}`}
+      >
         <SwipeableArticleCard article={story.lead} enabled={canSwipeDismiss} onDismiss={onDismissLessLikeThis}>
           <Card {...cardProps(story)} />
         </SwipeableArticleCard>
