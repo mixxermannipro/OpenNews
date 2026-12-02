@@ -85,7 +85,7 @@ const CATALOG_ENTRIES: readonly SourceTuple[] = [
   ['tagesschau', 'Tagesschau', 'https://www.tagesschau.de/infoservices/alle-meldungen-100~rss2.xml', 'rss', 'Politik', 'Aktuelle Nachrichten aus Deutschland und der Welt (ARD).', 'de', 'DE', 'TS', '#3B82F6', true, ['ard', 'nachrichten', 'eilmeldung']],
   ['zdfheute', 'ZDFheute', 'https://www.zdfheute.de/rss/zdf/nachrichten', 'rss', 'Politik', 'Politik, Wirtschaft, Gesellschaft und Analysen vom ZDF.', 'de', 'DE', 'ZDF', '#F59E0B', true, ['zdf', 'nachrichten']],
   ['deutschlandfunk', 'Deutschlandfunk', 'https://www.deutschlandfunk.de/nachrichten-100.rss', 'rss', 'Politik', 'Sachliche Nachrichten und Hintergründe im Ticker.', 'de', 'DE', 'DLF', '#60A5FA', true, ['radio', 'öffentlich-rechtlich']],
-  ['dlf-kultur', 'Deutschlandfunk Kultur', 'https://www.deutschlandfunkkultur.de/kultur-100.rss', 'rss', 'Kultur', 'Kultur, Literatur, Film, Musik und Gesellschaftsdebatten.', 'de', 'DE', 'DK', '#8B5CF6', false, ['kultur', 'feuilleton']],
+  ['dlf-kultur', 'Deutschlandfunk Kultur', 'https://www.deutschlandfunkkultur.de/neue-beitraege-dlf-kultur-100.rss', 'rss', 'Kultur', 'Kultur, Literatur, Film, Musik und Gesellschaftsdebatten.', 'de', 'DE', 'DK', '#8B5CF6', false, ['kultur', 'feuilleton']],
   ['faz', 'FAZ.NET', 'https://www.faz.net/rss/aktuell', 'rss', 'Wirtschaft', 'Frankfurter Allgemeine Zeitung — Politik, Wirtschaft & Feuilleton.', 'de', 'DE', 'FAZ', '#64748B', true, ['zeitung', 'finanzen']],
   ['spiegel', 'DER SPIEGEL', 'https://www.spiegel.de/schlagzeilen/index.rss', 'rss', 'Politik', 'Eilmeldungen, Recherchen und Hintergründe.', 'de', 'DE', 'SP', '#EF4444', true, ['magazin', 'investigativ']],
   ['zeit', 'ZEIT ONLINE', 'https://newsfeed.zeit.de/index', 'rss', 'Gesellschaft', 'Einordnungen, Debatten und Analysen aus Politik & Kultur.', 'de', 'DE', 'ZO', '#475569', true, ['analyse', 'hintergrund']],
@@ -162,7 +162,7 @@ const CATALOG_ENTRIES: readonly SourceTuple[] = [
   ['numerama', 'Numerama', 'https://www.numerama.com/feed/', 'rss', 'Technologie', 'Tech, IA, cybersécurité, sciences et culture numérique.', 'fr', 'FR', 'NUM', '#7C3AED', true, ['tech', 'ia']],
   ['futura-sciences', 'Futura Sciences', 'https://www.futura-sciences.com/rss/actualites.xml', 'rss', 'Wissenschaft', 'Sciences, espace, santé, planète et innovations.', 'fr', 'FR', 'FUT', '#0891B2', true, ['sciences', 'espace']],
   ['lequipe', 'L’Équipe', 'https://dwh.lequipe.fr/api/edito/rss?path=/', 'rss', 'Sport', 'Toute l’actualité sportive, football, tennis et cyclisme.', 'fr', 'FR', 'EQP', '#DC2626', false, ['sport', 'football']],
-  ['rts-info', 'RTS Info', 'https://www.rts.ch/info/rss/', 'rss', 'Politik', 'L’actualité suisse et internationale (Radio Télévision Suisse).', 'fr', 'CH', 'RTS', '#BE123C', true, ['suisse', 'schweiz']],
+  ['rts-info', 'RTS Info', 'https://www.rts.ch/info/?format=rss/news', 'rss', 'Politik', 'L’actualité suisse et internationale (Radio Télévision Suisse).', 'fr', 'CH', 'RTS', '#BE123C', true, ['suisse', 'schweiz']],
 
   // ── Español (ES & Latinoamérica) ──────────────────────────────────────────
   ['elpais', 'El País', 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada', 'rss', 'Politik', 'Noticias de última hora en España, América y el mundo.', 'es', 'ES', 'EP', '#0284C7', true, ['espana', 'internacional']],
@@ -182,13 +182,13 @@ const CATALOG_ENTRIES: readonly SourceTuple[] = [
   ['ansa', 'ANSA', 'https://www.ansa.it/sito/ansait_rss.xml', 'rss', 'Politik', 'Agenzia di stampa italiana — notizie in tempo reale.', 'it', 'IT', 'ANS', '#15803D', true, ['italia', 'ultimora']],
   ['repubblica', 'la Repubblica', 'https://www.repubblica.it/rss/homepage/rss2.0.xml', 'rss', 'Politik', 'Politica, cronaca, economia, esteri e cultura.', 'it', 'IT', 'REP', '#1D4ED8', true, ['italia']],
   ['corriere', 'Corriere della Sera', 'https://xml2.corriereobjects.it/rss/homepage.xml', 'rss', 'Politik', 'Notizie dall’Italia e dal mondo, economia e opinioni.', 'it', 'IT', 'CDS', '#0F172A', true, ['milano', 'italia']],
-  ['ilpost', 'Il Post', 'https://www.ilpost.it/feed/', 'rss', 'Gesellschaft', 'Spiegazioni, approfondimenti e notizie dal mondo.', 'it', 'IT', 'PST', '#0284C7', true, ['approfondimenti', 'italia']],
+  ['ilpost', 'Il Post', 'https://www.ilpost.it/italia/feed/', 'rss', 'Gesellschaft', 'Spiegazioni, approfondimenti e notizie dal mondo.', 'it', 'IT', 'PST', '#0284C7', true, ['approfondimenti', 'italia']],
   ['ilsole24ore', 'Il Sole 24 Ore', 'https://www.ilsole24ore.com/rss/italia--attualita.xml', 'rss', 'Wirtschaft', 'Economia, finanza, mercati, fisco e imprese.', 'it', 'IT', 'S24', '#EA580C', true, ['economia', 'finanza']],
-  ['skytg24', 'Sky TG24', 'https://tg24.sky.it/rss/tg24_hp.xml', 'rss', 'Politik', 'Ultime notizie dall’Italia e dall’estero 24 ore su 24.', 'it', 'IT', 'SKY', '#0369A1', true],
+  ['skytg24', 'Sky TG24', 'https://tg24.sky.it/rss/tg24_cronaca.xml', 'rss', 'Politik', 'Ultime notizie dall’Italia e dall’estero 24 ore su 24.', 'it', 'IT', 'SKY', '#0369A1', true],
   ['rainews', 'Rai News', 'https://www.rainews.it/rss/tutti', 'rss', 'Politik', 'Informazione del servizio pubblico italiano.', 'it', 'IT', 'RAI', '#2563EB', false],
   ['wired-it', 'WIRED Italia', 'https://www.wired.it/feed/rss', 'rss', 'Technologie', 'Tecnologia, innovazione, IA, scienza e cultura digitale.', 'it', 'IT', 'WIT', '#18181B', true, ['tech', 'ia', 'scienza']],
   ['gazzetta', 'La Gazzetta dello Sport', 'https://www.gazzetta.it/dynamic-feed/rss/section/last.xml', 'rss', 'Sport', 'Calcio, Serie A, Formula 1, tennis e sport.', 'it', 'IT', 'GDS', '#EC4899', false, ['calcio', 'sport']],
-  ['rsi-news', 'RSI News', 'https://www.rsi.ch/news/rss/', 'rss', 'Politik', 'Notizie dalla Svizzera italiana e dal mondo.', 'it', 'CH', 'RSI', '#DC2626', false, ['svizzera', 'schweiz']],
+  ['ilfattoquotidiano', 'Il Fatto Quotidiano', 'https://www.ilfattoquotidiano.it/feed/', 'rss', 'Politik', 'Notizie, inchieste e approfondimenti dall’Italia e dal mondo.', 'it', 'IT', 'IFQ', '#B91C1C', false, ['italia', 'attualita']],
 
   // ── Português (PT & Brasil) ───────────────────────────────────────────────
   ['publico', 'Público', 'https://feeds.feedburner.com/PublicoRSS', 'rss', 'Politik', 'Notícias de Portugal, Europa, mundo, cultura e ciência.', 'pt', 'PT', 'PUB', '#DC2626', true, ['portugal', 'lisboa']],
@@ -360,6 +360,10 @@ export const legacyCatalogUrls: Partial<Record<string, string>> = {
   hackernews: 'https://hnrss.org/frontpage.jsonfeed',
   'tagesschau-100s': 'https://www.tagesschau.de/export/video-podcast/webxl/tagesschau-in-100-sekunden/',
   'guardian-today-focus': 'https://www.theguardian.com/news/series/todayinfocus/rss',
+  'dlf-kultur': 'https://www.deutschlandfunkkultur.de/kultur-100.rss',
+  'rts-info': 'https://www.rts.ch/info/rss/',
+  ilpost: 'https://www.ilpost.it/feed/',
+  skytg24: 'https://tg24.sky.it/rss/tg24_hp.xml',
 };
 
 const PUSH_SOURCE_IDS = new Set([
