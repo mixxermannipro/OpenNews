@@ -4,6 +4,8 @@ import { RADIO_STATIONS } from '../src/lib/radioCatalog.ts';
 const CONCURRENCY = 10;
 const TIMEOUT_MS = 8000;
 const USER_AGENT = 'OpenNews/1.0 (+https://opennews-app.pages.dev; Feed Health Check)';
+const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 async function checkUrl(entry) {
   const controller = new AbortController();
@@ -16,13 +18,24 @@ async function checkUrl(entry) {
       redirect: 'follow',
       headers: { 'User-Agent': USER_AGENT },
     });
-    if (entry.kind === 'radio' && (res.status === 405 || res.status === 403)) {
+    if (entry.kind === 'radio' && (res.status === 400 || res.status === 403 || res.status === 405)) {
       await res.body?.cancel();
       res = await fetch(entry.url, {
         method: 'GET',
         signal: controller.signal,
         redirect: 'follow',
-        headers: { 'User-Agent': USER_AGENT, Range: 'bytes=0-1024' },
+        headers: { 'User-Agent': BROWSER_USER_AGENT, Range: 'bytes=0-1024' },
+      });
+    } else if (entry.kind === 'feed' && res.status === 403) {
+      await res.body?.cancel();
+      res = await fetch(entry.url, {
+        method: 'GET',
+        signal: controller.signal,
+        redirect: 'follow',
+        headers: {
+          'User-Agent': BROWSER_USER_AGENT,
+          Accept: 'application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml, */*',
+        },
       });
     }
     await res.body?.cancel();
