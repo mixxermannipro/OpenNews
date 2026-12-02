@@ -31,6 +31,8 @@ export type SettingsSectionTab = 'overview' | 'feeds' | 'ai' | 'app';
 interface SettingsViewProps {
   feedHealth: Record<string, FeedHealth>;
   initialSection?: SettingsSectionTab;
+  initialOnlyFailed?: boolean;
+  fullTextSourceIds?: string[];
   sources: NewsSource[];
   formatPrefs: FormatPreferences;
   aiConfig: AIProviderConfig;
@@ -47,6 +49,8 @@ interface SettingsViewProps {
   onAddCustomSource: (source: NewsSource) => void;
   onUpdateSource: (sourceId: string, updates: Partial<NewsSource>) => void;
   onRemoveCustomSource: (sourceId: string) => void;
+  onToggleFullText?: (sourceId: string, enabled: boolean) => void;
+  onRetrySource?: (source: NewsSource) => Promise<void> | void;
   onUpdateFormatPrefs: (prefs: FormatPreferences) => void;
   onUpdateAIConfig: (config: AIProviderConfig) => void;
   onUpdateTTSConfig: (config: TTSProviderConfig) => void;
@@ -64,6 +68,8 @@ interface SettingsViewProps {
 export const SettingsView: React.FC<SettingsViewProps> = ({
   feedHealth,
   initialSection = 'overview',
+  initialOnlyFailed = false,
+  fullTextSourceIds = [],
   sources,
   formatPrefs,
   aiConfig,
@@ -80,6 +86,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onAddCustomSource,
   onUpdateSource,
   onRemoveCustomSource,
+  onToggleFullText,
+  onRetrySource,
   onUpdateFormatPrefs,
   onUpdateAIConfig,
   onUpdateTTSConfig,
@@ -223,12 +231,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <SourcesManager
           sources={sources}
           feedHealth={feedHealth}
+          fullTextSourceIds={fullTextSourceIds}
+          initialOnlyFailed={initialOnlyFailed}
           onToggleSource={onToggleSource}
           onSetSourceSubscriptions={onSetSourceSubscriptions}
           onAddCustomSource={onAddCustomSource}
           onUpdateSource={onUpdateSource}
           onRemoveCustomSource={onRemoveCustomSource}
           onImportSources={onImportSources}
+          onToggleFullText={onToggleFullText}
+          onRetrySource={onRetrySource}
           onAdvancedSources={onAdvancedSources}
         />
       )}

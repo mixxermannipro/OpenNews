@@ -39,6 +39,8 @@ export const CustomSourcePanel: React.FC<CustomSourcePanelProps> = ({
   const [discoveredFeeds, setDiscoveredFeeds] = useState<
     Array<{ name: string; url: string; format: 'rss' | 'atom' | 'json' }>
   >([]);
+  const [discoveredCategory, setDiscoveredCategory] =
+    useState<Exclude<NewsCategory, 'Alle' | 'Für dich'>>('Politik');
 
   const [customName, setCustomName] = useState('');
   const [customUrl, setCustomUrl] = useState('');
@@ -160,10 +162,27 @@ export const CustomSourcePanel: React.FC<CustomSourcePanelProps> = ({
         )}
 
         {discoveredFeeds.length > 0 && (
-          <div className="space-y-2 rounded-2xl border border-[var(--line)] bg-[var(--control)] p-3.5">
-            <p className="text-xs font-semibold text-[var(--accent)]">{t('sourcesDiscoverFound')}</p>
+          <div className="space-y-2.5 rounded-2xl border border-[var(--line)] bg-[var(--control)] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[var(--accent)]">{t('sourcesDiscoverFound')}</p>
+              <select
+                value={discoveredCategory}
+                onChange={event =>
+                  setDiscoveredCategory(event.target.value as Exclude<NewsCategory, 'Alle' | 'Für dich'>)
+                }
+                aria-label={t('sourcesDiscoverCategory')}
+                className="preference-input min-h-9 rounded-full px-3 text-xs font-semibold"
+              >
+                {CUSTOM_CATEGORIES.map(c => (
+                  <option key={c} value={c}>
+                    {categoryLabel(c)}
+                  </option>
+                ))}
+              </select>
+            </div>
             {discoveredFeeds.map(df => {
-              const alreadyAdded = sources.some(s => s.url === df.url);
+              const normUrl = publicHttpUrl(df.url) ?? df.url;
+              const alreadyAdded = sources.some(s => (publicHttpUrl(s.url) ?? s.url) === normUrl);
               return (
                 <div key={df.url} className="flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0">
@@ -177,9 +196,9 @@ export const CustomSourcePanel: React.FC<CustomSourcePanelProps> = ({
                       onAddCustomSource({
                         id: `discovered-${Date.now()}`,
                         name: df.name,
-                        url: df.url,
+                        url: normUrl,
                         format: df.format,
-                        category: 'Politik',
+                        category: discoveredCategory,
                         description: t('sourcesCustomDesc'),
                         language: lang,
                         subscribed: true,
@@ -259,7 +278,7 @@ export const CustomSourcePanel: React.FC<CustomSourcePanelProps> = ({
                 try {
                   const imported = importOpml(await file.text());
                   onImportSources(imported);
-                  setTransferStatus(`${imported.length}`);
+                  setTransferStatus(t('sourcesOpmlImported', { count: imported.length }));
                 } catch (error) {
                   setTransferStatus(error instanceof Error ? error.message : 'Error');
                 } finally {

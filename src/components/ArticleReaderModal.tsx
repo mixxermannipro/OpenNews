@@ -17,6 +17,7 @@ import {
   ArrowRight,
   Bookmark,
   Check,
+  CheckCircle2,
   Download,
   Ellipsis,
   ExternalLink,
@@ -87,6 +88,7 @@ interface ArticleReaderModalProps {
   isBookmarked: boolean;
   isLiked: boolean;
   isDisliked: boolean;
+  isRead?: boolean;
   inQueue: boolean;
   nextQueuedArticle?: NewsArticle;
   highlights: ArticleHighlight[];
@@ -103,6 +105,7 @@ interface ArticleReaderModalProps {
   onToggleBookmark: (article: NewsArticle) => void;
   onToggleLike: (article: NewsArticle) => void;
   onToggleDislike: (article: NewsArticle) => void;
+  onToggleRead?: (article: NewsArticle) => void;
   onToggleQueue: (article: NewsArticle) => void;
   onAddHighlight: (article: NewsArticle, quote: string) => void;
   onOpenArticle: (article: NewsArticle) => void;
@@ -152,6 +155,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   isBookmarked,
   isLiked,
   isDisliked,
+  isRead = true,
   inQueue,
   nextQueuedArticle,
   highlights,
@@ -169,6 +173,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   onToggleBookmark,
   onToggleLike,
   onToggleDislike,
+  onToggleRead,
   onToggleQueue,
   onAddHighlight,
   onOpenArticle,
@@ -1469,6 +1474,20 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                 {inQueue ? <Check aria-hidden="true" /> : <ListPlus aria-hidden="true" />}
                 <span>{inQueue ? t('readerQueueAdded') : t('readerQueueAdd')}</span>
               </button>
+              {onToggleRead && (
+                <button
+                  type="button"
+                  className="preference-row settings-link"
+                  aria-pressed={isRead}
+                  onClick={() => {
+                    onToggleRead(article);
+                    if (menu.current) menu.current.open = false;
+                  }}
+                >
+                  <CheckCircle2 aria-hidden="true" />
+                  <span>{isRead ? t('markUnread') : t('markRead')}</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="preference-row settings-link"
