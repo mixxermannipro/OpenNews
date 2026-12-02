@@ -13,9 +13,13 @@ import type {
   PersonalizationProfile,
 } from './types/news';
 import {
+  adjustSourceWeight,
+  adjustTopicWeight,
   createDefaultProfile,
   decayProfileWeights,
   dismissArticleLessLikeThis,
+  removeSourceWeight,
+  removeTopicWeight,
   resetProfileWeights,
   normalizeProfile,
   recordArticleRead,
@@ -1060,6 +1064,25 @@ export default function App() {
     setReadingQueueIds(prev => (prev.includes(article.id) ? prev.filter(id => id !== article.id) : [...prev, article.id]));
   }, [setReadingQueueIds, setSavedArticles]);
 
+  const handleMoveQueueItem = useCallback((articleId: string, direction: 'up' | 'down') => {
+    setReadingQueueIds(prev => {
+      const idx = prev.indexOf(articleId);
+      if (idx < 0) return prev;
+      const target = direction === 'up' ? idx - 1 : idx + 1;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      [next[idx], next[target]] = [next[target], next[idx]];
+      return next;
+    });
+  }, [setReadingQueueIds]);
+
+  const handleUpdateHighlightNote = useCallback((id: string, note: string) => {
+    const cleaned = note.trim();
+    setHighlights(prev =>
+      prev.map(item => (item.id === id ? { ...item, note: cleaned || undefined } : item)),
+    );
+  }, [setHighlights]);
+
   const handleAddHighlight = (article: NewsArticle, quote: string) => {
     const trimmed = quote.trim();
     if (trimmed.length < 8) return;
@@ -1371,7 +1394,7 @@ export default function App() {
           </button>
           <nav aria-label={t('navMainAria')} className="hidden items-center gap-1.5 md:flex">
             {navItems.map(item => {
-              const active = navIsActive(item.id);
+              const active = activeTab === item.id || (item.id === 'profile' && activeTab === 'settings');
               return (
                 <button
                   key={item.id}
@@ -1385,6 +1408,16 @@ export default function App() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              className="desktop-nav-link"
+              aria-label={t('navSavedAria')}
+              onClick={() => openSaved('bookmarks')}
+              aria-current={activeTab === 'saved' ? 'page' : undefined}
+            >
+              {t('profileSaved')}
+              {activeTab === 'saved' && <span className="desktop-nav-underline" />}
+            </button>
           </nav>
         </div>
       </header>
@@ -1476,7 +1509,21 @@ export default function App() {
             onToggleLike={handleToggleLike}
             onToggleQueue={handleToggleQueue}
             onRemoveFromQueue={id => setReadingQueueIds(prev => prev.filter(item => item !== id))}
+            onMoveQueueItem={handleMoveQueueItem}
             onRemoveHighlight={id => setHighlights(prev => prev.filter(item => item.id !== id))}
+            onUpdateHighlightNote={handleUpdateHighlightNote}
+            onAdjustTopicWeight={(topic, delta) =>
+              setProfile(prev => adjustTopicWeight(normalizeProfile(prev), topic, delta))
+            }
+            onRemoveTopicWeight={topic =>
+              setProfile(prev => removeTopicWeight(normalizeProfile(prev), topic))
+            }
+            onAdjustSourceWeight={(sourceId, delta) =>
+              setProfile(prev => adjustSourceWeight(normalizeProfile(prev), sourceId, delta))
+            }
+            onRemoveSourceWeight={sourceId =>
+              setProfile(prev => removeSourceWeight(normalizeProfile(prev), sourceId))
+            }
             onClearHistory={async () => {
               await clearAIResults();
               setReadArticles([]);

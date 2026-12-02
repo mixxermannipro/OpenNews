@@ -3,12 +3,31 @@ import { WeeklyReview } from './WeeklyReview';
 import { selectWeeklyArticles, reviewWeek } from '../lib/weeklyReview';
 import { ViewStatus } from './ViewStatus';
 import { distinctArticles } from '../lib/newsFeed';
-import { estimateQueueMinutes, exportHighlightsMarkdown, type ArticleHighlight, type ReadingProgressEntry } from '../lib/readerExtras';
+import {
+  estimateQueueMinutes,
+  exportHighlightsMarkdown,
+  type ArticleHighlight,
+  type ReadingProgressEntry,
+} from '../lib/readerExtras';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Copy, Sparkles, Trash2 } from 'lucide-react';
-import type { AIProviderConfig, NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Copy,
+  ExternalLink,
+  MessageSquarePlus,
+  Minus,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { AIProviderConfig, NewsArticle, NewsCategory, NewsSource, PersonalizationProfile } from '../types/news';
 import { useI18n } from '../lib/i18n';
 import { safeHref } from '../lib/contentIdentity';
+import { normalizeSearchText } from '../lib/sourceSearch';
 import { CompactArticleCard } from './ArticleCards';
 
 interface SavedViewProps {
@@ -27,7 +46,13 @@ interface SavedViewProps {
   onToggleLike: (article: NewsArticle) => void;
   onToggleQueue?: (article: NewsArticle) => void;
   onRemoveFromQueue: (articleId: string) => void;
+  onMoveQueueItem?: (articleId: string, direction: 'up' | 'down') => void;
   onRemoveHighlight: (id: string) => void;
+  onUpdateHighlightNote?: (id: string, note: string) => void;
+  onAdjustTopicWeight?: (topic: string, delta: number) => void;
+  onRemoveTopicWeight?: (topic: string) => void;
+  onAdjustSourceWeight?: (sourceId: string, delta: number) => void;
+  onRemoveSourceWeight?: (sourceId: string) => void;
   onClearHistory: () => Promise<void>;
   onBack?: () => void;
   weeklyReviewEnabled?: boolean;
@@ -35,6 +60,17 @@ interface SavedViewProps {
 
 const SAVED_TAB_IDS = ['bookmarks', 'queue', 'quotes', 'likes', 'history', 'algorithm'] as const;
 type SavedSubTab = (typeof SAVED_TAB_IDS)[number];
+
+const FILTER_CATEGORIES: Array<Exclude<NewsCategory, 'Alle' | 'Für dich'>> = [
+  'Politik',
+  'Wirtschaft',
+  'Technologie',
+  'Wissenschaft',
+  'Europa',
+  'Gesellschaft',
+  'Kultur',
+  'Sport',
+];
 
 export const SavedView: React.FC<SavedViewProps> = ({
   aiConfig,
@@ -52,7 +88,13 @@ export const SavedView: React.FC<SavedViewProps> = ({
   onToggleLike,
   onToggleQueue,
   onRemoveFromQueue,
+  onMoveQueueItem,
   onRemoveHighlight,
+  onUpdateHighlightNote,
+  onAdjustTopicWeight,
+  onRemoveTopicWeight,
+  onAdjustSourceWeight,
+  onRemoveSourceWeight,
   onClearHistory,
   onBack,
   weeklyReviewEnabled = true,
@@ -66,6 +108,11 @@ export const SavedView: React.FC<SavedViewProps> = ({
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearStatus, setClearStatus] = useState('');
   const [copiedQuotes, setCopiedQuotes] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | Exclude<NewsCategory, 'Alle' | 'Für dich'>>('all');
+  const [sourceFilter, setSourceFilter] = useState('all');
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
   const copyTimerRef = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(copyTimerRef.current), []);
 
@@ -89,10 +136,73 @@ export const SavedView: React.FC<SavedViewProps> = ({
     }
   };
 
+  const allKnownArticles = useMemo(
+    () => distinctArticles([...articles, ...history, ...queueArticles]),
+    [articles, history, queueArticles],
+  );
+
+  const { week, weeklyArticles } = useMemo(() => {
+    const current = new Date();
+    return {
+      week: reviewWeek(current),
+      weeklyArticles: selectWeeklyArticles(allKnownArticles, profile, current.getTime()),
+    };
+  }, [allKnownArticles, profile]);
+
+  const bookmarkedArticles = useMemo(
+    () => distinctArticles(articles.filter((a) => bookmarkedSet.has(a.id))),
+    [articles, bookmarkedSet],
+  );
+
+  const likedArticles = useMemo(
+    () => distinctArticles(articles.filter((a) => likedSet.has(a.id))),
+    [articles, likedSet],
+  );
+
+  const availableSources = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of allKnownArticles) map.set(a.sourceId, a.sourceName);
+    for (const h of highlights) {
+      if (!map.has(h.sourceName)) map.set(h.sourceName, h.sourceName);
+    }
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [allKnownArticles, highlights]);
+
+  const normalizedQuery = normalizeSearchText(searchQuery);
+
+  const filterArticlesList = (list: NewsArticle[]) =>
+    list.filter(article => {
+      if (categoryFilter !== 'all' && article.category !== categoryFilter) return false;
+      if (sourceFilter !== 'all' && article.sourceId !== sourceFilter && article.sourceName !== sourceFilter) return false;
+      if (!normalizedQuery) return true;
+      const haystack = normalizeSearchText(`${article.title} ${article.summary} ${article.sourceName}`);
+      return haystack.includes(normalizedQuery);
+    });
+
+  const filteredQueue = useMemo(() => filterArticlesList(queueArticles), [queueArticles, categoryFilter, sourceFilter, normalizedQuery]);
+  const filteredQuotes = useMemo(
+    () =>
+      highlights.filter(item => {
+        if (sourceFilter !== 'all' && item.sourceName !== sourceFilter) {
+          const matchedSource = availableSources.find(([id]) => id === sourceFilter)?.[1];
+          if (item.sourceName !== matchedSource) return false;
+        }
+        if (!normalizedQuery) return true;
+        const haystack = normalizeSearchText(`${item.quote} ${item.note ?? ''} ${item.articleTitle} ${item.sourceName}`);
+        return haystack.includes(normalizedQuery);
+      }),
+    [highlights, sourceFilter, availableSources, normalizedQuery],
+  );
+
+  const activeList = useMemo(() => {
+    const base = subTab === 'history' ? history : subTab === 'bookmarks' ? bookmarkedArticles : likedArticles;
+    return filterArticlesList(base);
+  }, [subTab, history, bookmarkedArticles, likedArticles, categoryFilter, sourceFilter, normalizedQuery]);
+
   const handleCopyMarkdown = async () => {
-    if (!highlights.length) return;
+    if (!filteredQuotes.length) return;
     try {
-      await navigator.clipboard.writeText(exportHighlightsMarkdown(highlights));
+      await navigator.clipboard.writeText(exportHighlightsMarkdown(filteredQuotes));
       setCopiedQuotes(true);
       window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopiedQuotes(false), 2200);
@@ -101,47 +211,49 @@ export const SavedView: React.FC<SavedViewProps> = ({
     }
   };
 
-  const { week, weeklyArticles } = useMemo(() => {
-    const current = new Date();
-    return {
-      week: reviewWeek(current),
-      weeklyArticles: selectWeeklyArticles(articles, profile, current.getTime()),
-    };
-  }, [articles, profile]);
-
-  const bookmarkedArticles = useMemo(
-    () => distinctArticles(articles.filter((a) => bookmarkedSet.has(a.id))),
-    [articles, bookmarkedSet]
-  );
-
-  const likedArticles = useMemo(
-    () => distinctArticles(articles.filter((a) => likedSet.has(a.id))),
-    [articles, likedSet]
-  );
+  const openQuoteArticle = (item: ArticleHighlight) => {
+    const found =
+      allKnownArticles.find(a => a.id === item.articleId || (item.articleLink && a.link === item.articleLink)) ?? {
+        id: item.articleId,
+        sourceId: 'quote',
+        sourceName: item.sourceName,
+        sourceShortCode: item.sourceName.slice(0, 2).toUpperCase(),
+        sourceColor: '#3B82F6',
+        title: item.articleTitle,
+        summary: item.quote,
+        paragraphs: [item.quote],
+        link: item.articleLink,
+        category: 'Politik',
+        publishedAt: item.createdAt,
+        readingTimeMin: 2,
+        keywords: [],
+      };
+    onOpenArticle(found, allKnownArticles);
+  };
 
   const topTopics = useMemo(
     () =>
       Object.entries(profile.topicWeights)
-        .filter(([, w]) => w > 0)
+        .filter(([, w]) => Math.abs(w) >= 0.05)
         .sort((a, b) => b[1] - a[1]),
-    [profile.topicWeights]
+    [profile.topicWeights],
   );
 
   const topSources = useMemo(
     () =>
       Object.entries(profile.sourceWeights)
-        .filter(([, w]) => w > 0)
+        .filter(([, w]) => Math.abs(w) >= 0.05)
         .sort((a, b) => b[1] - a[1])
         .map(([id, w]) => ({
           id,
           name: sources.find((s) => s.id === id)?.name || id,
           weight: w,
         })),
-    [profile.sourceWeights, sources]
+    [profile.sourceWeights, sources],
   );
 
-  const activeList = subTab === 'history' ? history : subTab === 'bookmarks' ? bookmarkedArticles : likedArticles;
   const queueTotalMinutes = estimateQueueMinutes(queueArticles);
+  const showSearchAndFilters = subTab !== 'algorithm';
 
   return (
     <section aria-label={t('savedTitle')} className="screen-entry space-y-5">
@@ -188,14 +300,72 @@ export const SavedView: React.FC<SavedViewProps> = ({
         ))}
       </div>
 
+      {showSearchAndFilters && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[200px] flex-1">
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={event => setSearchQuery(event.target.value)}
+              placeholder={t('savedSearchPlaceholder')}
+              aria-label={t('savedSearchPlaceholder')}
+              className={`preference-input discover-search-input w-full rounded-full text-sm ${searchQuery ? 'discover-search-input-clear' : ''}`}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label={t('clear')}
+                className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[var(--muted)] hover:text-[var(--ink)]"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          {subTab !== 'quotes' && (
+            <select
+              value={categoryFilter}
+              onChange={event => setCategoryFilter(event.target.value as typeof categoryFilter)}
+              aria-label={t('sourcesCatAll')}
+              className="preference-input min-h-[44px] rounded-full px-3.5 text-xs font-semibold"
+            >
+              <option value="all">{t('sourcesCatAll')}</option>
+              {FILTER_CATEGORIES.map(c => (
+                <option key={c} value={c}>{categoryLabel(c)}</option>
+              ))}
+            </select>
+          )}
+          {availableSources.length > 0 && (
+            <select
+              value={sourceFilter}
+              onChange={event => setSourceFilter(event.target.value)}
+              aria-label={t('savedAllSources')}
+              className="preference-input min-h-[44px] rounded-full px-3.5 text-xs font-semibold"
+            >
+              <option value="all">{t('savedAllSources')}</option>
+              {availableSources.map(([id, name]) => (
+                <option key={id} value={id}>{name}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+
       <div className="feed-content space-y-5" key={subTab}>
-        {weeklyReviewEnabled && (subTab === 'bookmarks' || subTab === 'likes') && hasCloudAI(aiConfig) &&
-          weeklyArticles.length >= 2 && (
+        {weeklyReviewEnabled && (subTab === 'bookmarks' || subTab === 'likes' || subTab === 'history') &&
+          weeklyArticles.length >= 1 && (
             <WeeklyReview
               key={JSON.stringify([week, weeklyArticles.map(article => article.id), aiConfig.provider, aiConfig.model])}
               articles={weeklyArticles}
               config={aiConfig}
+              profile={profile}
               week={week}
+              hasCloudAI={hasCloudAI(aiConfig)}
+              onOpenArticle={onOpenArticle}
             />
           )}
 
@@ -236,10 +406,10 @@ export const SavedView: React.FC<SavedViewProps> = ({
           ) : (
             <div className="space-y-4">
               <p className="text-xs font-semibold text-[var(--muted)] tabular-nums">
-                {t('savedQueueSummary', { count: queueArticles.length, min: queueTotalMinutes })}
+                {t('savedQueueSummary', { count: filteredQueue.length, min: estimateQueueMinutes(filteredQueue) || queueTotalMinutes })}
               </p>
               <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-                {queueArticles.map(article => (
+                {filteredQueue.map((article, idx) => (
                   <div key={article.id} className="space-y-1.5">
                     <CompactArticleCard
                       article={article}
@@ -248,19 +418,46 @@ export const SavedView: React.FC<SavedViewProps> = ({
                       inQueue={queueSet.has(article.id)}
                       isRead={readSet.has(article.id)}
                       readingProgress={readingProgress[article.id]?.ratio}
-                      onOpen={a => onOpenArticle(a, queueArticles)}
+                      onOpen={a => onOpenArticle(a, filteredQueue)}
                       onToggleBookmark={onToggleBookmark}
                       onToggleLike={onToggleLike}
-                      onToggleQueue={onToggleQueue}
                     />
-                    <button
-                      type="button"
-                      onClick={() => onRemoveFromQueue(article.id)}
-                      className="inline-flex min-h-11 items-center gap-1 px-3 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                      {t('sourcesDelete')}
-                    </button>
+                    <div className="flex items-center justify-between gap-2 px-1">
+                      <div className="flex items-center gap-1">
+                        {onMoveQueueItem && !normalizedQuery && categoryFilter === 'all' && sourceFilter === 'all' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => onMoveQueueItem(article.id, 'up')}
+                              aria-label={`${article.title}: ${t('savedMoveUp')}`}
+                              title={t('savedMoveUp')}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)] disabled:opacity-35"
+                            >
+                              <ArrowUp size={14} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === filteredQueue.length - 1}
+                              onClick={() => onMoveQueueItem(article.id, 'down')}
+                              aria-label={`${article.title}: ${t('savedMoveDown')}`}
+                              title={t('savedMoveDown')}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)] disabled:opacity-35"
+                            >
+                              <ArrowDown size={14} aria-hidden="true" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveFromQueue(article.id)}
+                        className="inline-flex min-h-9 items-center gap-1 px-2 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+                      >
+                        <Trash2 size={13} aria-hidden="true" />
+                        {t('sourcesDelete')}
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -284,37 +481,105 @@ export const SavedView: React.FC<SavedViewProps> = ({
                 </button>
               </div>
               <ul className="space-y-3">
-                {highlights.map(item => (
-                  <li key={item.id} className="settings-group p-4 space-y-2">
-                    <blockquote className="border-l-2 border-[var(--accent)] pl-3 text-[15px] leading-relaxed text-[var(--ink)] font-editorial-serif">
-                      „{item.quote}“
-                    </blockquote>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      {safeHref(item.articleLink) ? (
-                        <a
-                          href={safeHref(item.articleLink)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="min-w-0 flex-1 truncate text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+                {filteredQuotes.map(item => {
+                  const isEditingNote = editingNoteId === item.id;
+                  const href = safeHref(item.articleLink);
+                  return (
+                    <li key={item.id} className="settings-group p-4 space-y-2.5">
+                      <blockquote className="border-l-2 border-[var(--accent)] pl-3 text-[15px] leading-relaxed text-[var(--ink)] font-editorial-serif">
+                        „{item.quote}“
+                      </blockquote>
+
+                      {item.note && !isEditingNote && (
+                        <p className="rounded-xl bg-[var(--control)] px-3 py-2 text-xs leading-relaxed text-[var(--ink)]">
+                          {item.note}
+                        </p>
+                      )}
+
+                      {isEditingNote && onUpdateHighlightNote && (
+                        <div className="space-y-2 pt-1">
+                          <textarea
+                            rows={2}
+                            value={noteDraft}
+                            onChange={event => setNoteDraft(event.target.value)}
+                            placeholder={t('savedNotePlaceholder')}
+                            aria-label={t('savedNotePlaceholder')}
+                            className="preference-input w-full rounded-2xl p-2.5 text-xs text-[var(--ink)]"
+                          />
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingNoteId(null)}
+                              className="choice-pill text-xs"
+                            >
+                              {t('cancel')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onUpdateHighlightNote(item.id, noteDraft);
+                                setEditingNoteId(null);
+                              }}
+                              className="primary-action min-h-9 px-3.5 text-xs"
+                            >
+                              {t('save')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => openQuoteArticle(item)}
+                          className="min-w-0 flex-1 truncate text-left text-xs font-medium text-[var(--muted)] hover:text-[var(--accent)]"
                         >
                           <span className="font-semibold text-[var(--ink)]">{item.sourceName}</span> · {item.articleTitle}
-                        </a>
-                      ) : (
-                        <span className="min-w-0 flex-1 truncate text-xs font-medium text-[var(--muted)]">
-                          <span className="font-semibold text-[var(--ink)]">{item.sourceName}</span> · {item.articleTitle}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onRemoveHighlight(item.id)}
-                        aria-label={t('sourcesDelete')}
-                        className="grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
-                      >
-                        <Trash2 size={16} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </li>
-                ))}
+                        </button>
+                        <div className="flex items-center gap-0.5">
+                          {onUpdateHighlightNote && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isEditingNote) {
+                                  setEditingNoteId(null);
+                                } else {
+                                  setEditingNoteId(item.id);
+                                  setNoteDraft(item.note ?? '');
+                                }
+                              }}
+                              aria-label={item.note ? t('savedNoteEdit') : t('savedNoteAdd')}
+                              title={item.note ? t('savedNoteEdit') : t('savedNoteAdd')}
+                              className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                            >
+                              <MessageSquarePlus size={15} aria-hidden="true" />
+                            </button>
+                          )}
+                          {href && (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={t('readerOpenOriginal')}
+                              title={t('readerOpenOriginal')}
+                              className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                            >
+                              <ExternalLink size={14} aria-hidden="true" />
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onRemoveHighlight(item.id)}
+                            aria-label={t('sourcesDelete')}
+                            className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                          >
+                            <Trash2 size={15} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )
@@ -336,18 +601,54 @@ export const SavedView: React.FC<SavedViewProps> = ({
                 <div className="space-y-3">
                   {topTopics.map(([topic, weight]) => {
                     const secs = profile.readingSecondsByTopic?.[topic] ?? 0;
+                    const label = categoryLabel(topic);
                     return (
                       <div key={topic} className="space-y-1.5">
-                        <div className="flex justify-between text-xs font-medium">
-                          <span className="text-[var(--ink)]">{categoryLabel(topic)}</span>
-                          <span className="tabular-nums text-[var(--muted)]">
-                            +{weight.toFixed(1)} · {secs > 0 ? `${Math.round(secs)}s` : t('savedTabLikes')}
-                          </span>
+                        <div className="flex items-center justify-between gap-2 text-xs font-medium">
+                          <span className="truncate text-[var(--ink)]">{label}</span>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <span className="tabular-nums text-[var(--muted)]">
+                              {weight >= 0 ? `+${weight.toFixed(1)}` : weight.toFixed(1)} · {secs > 0 ? `${Math.round(secs)}s` : t('savedTabLikes')}
+                            </span>
+                            {onAdjustTopicWeight && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => onAdjustTopicWeight(topic, -1)}
+                                  aria-label={`${label}: ${t('savedWeightDampen')}`}
+                                  title={t('savedWeightDampen')}
+                                  className="grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                                >
+                                  <Minus size={12} aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onAdjustTopicWeight(topic, 1)}
+                                  aria-label={`${label}: ${t('savedWeightBoost')}`}
+                                  title={t('savedWeightBoost')}
+                                  className="grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                                >
+                                  <Plus size={12} aria-hidden="true" />
+                                </button>
+                              </>
+                            )}
+                            {onRemoveTopicWeight && (
+                              <button
+                                type="button"
+                                onClick={() => onRemoveTopicWeight(topic)}
+                                aria-label={`${label}: ${t('savedWeightRemove')}`}
+                                title={t('savedWeightRemove')}
+                                className="grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] hover:bg-rose-500/10 hover:text-rose-500"
+                              >
+                                <X size={12} aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--control)]">
                           <div
                             className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
-                            style={{ width: `${Math.min(100, weight * 10)}%` }}
+                            style={{ width: `${Math.min(100, Math.max(0, weight * 10))}%` }}
                           />
                         </div>
                       </div>
@@ -370,11 +671,46 @@ export const SavedView: React.FC<SavedViewProps> = ({
                   {topSources.map((src) => {
                     const secs = profile.readingSecondsBySource?.[src.id] ?? 0;
                     return (
-                      <div key={src.id} className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-[var(--ink)]">{src.name}</span>
-                        <span className="tabular-nums font-semibold text-[var(--accent)]">
-                          +{src.weight.toFixed(1)} · {secs > 0 ? `${Math.round(secs)}s` : t('savedTabLikes')}
-                        </span>
+                      <div key={src.id} className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate font-medium text-[var(--ink)]">{src.name}</span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <span className="tabular-nums font-semibold text-[var(--accent)]">
+                            {src.weight >= 0 ? `+${src.weight.toFixed(1)}` : src.weight.toFixed(1)} · {secs > 0 ? `${Math.round(secs)}s` : t('savedTabLikes')}
+                          </span>
+                          {onAdjustSourceWeight && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onAdjustSourceWeight(src.id, -1)}
+                                aria-label={`${src.name}: ${t('savedWeightDampen')}`}
+                                title={t('savedWeightDampen')}
+                                className="grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                              >
+                                <Minus size={12} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onAdjustSourceWeight(src.id, 1)}
+                                aria-label={`${src.name}: ${t('savedWeightBoost')}`}
+                                title={t('savedWeightBoost')}
+                                className="grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                              >
+                                <Plus size={12} aria-hidden="true" />
+                              </button>
+                            </>
+                          )}
+                          {onRemoveSourceWeight && (
+                            <button
+                              type="button"
+                              onClick={() => onRemoveSourceWeight(src.id)}
+                              aria-label={`${src.name}: ${t('savedWeightRemove')}`}
+                              title={t('savedWeightRemove')}
+                              className="grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] hover:bg-rose-500/10 hover:text-rose-500"
+                            >
+                              <X size={12} aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
