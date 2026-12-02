@@ -116,21 +116,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       key={section}
       className={section === 'feeds' ? 'screen-entry settings-page settings-page-wide' : 'screen-entry settings-page'}
     >
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="screen-title">{sectionTitles[section]}</h1>
-          {section === 'feeds' && <p className="screen-subtitle">{t('sourcesSubtitle')}</p>}
-        </div>
+      <button
+        type="button"
+        onClick={onBackHome}
+        className="choice-pill inline-flex w-fit items-center gap-2"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        {t('back')}
+      </button>
 
-        <button
-          type="button"
-          onClick={onBackHome}
-          aria-label={t('back')}
-          className="liquid-glass flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[var(--ink)] transition hover:scale-105 active:scale-95"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
+      <header>
+        <h1 className="screen-title">{sectionTitles[section]}</h1>
+        {section === 'feeds' && <p className="screen-subtitle">{t('sourcesSubtitle')}</p>}
+      </header>
 
       {section === 'overview' && (
         <div className="space-y-4">

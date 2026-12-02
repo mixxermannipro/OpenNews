@@ -98,6 +98,7 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
             aria-hidden="true"
           />
           <input
+            id="discover-search-input"
             type="search"
             value={query}
             onChange={(e) => {

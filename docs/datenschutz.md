@@ -3,7 +3,7 @@
 **Entwurf für die Android-Veröffentlichung.**
 
 - Verantwortlicher: **[Name und ladungsfähige Anschrift]**
-- Datenschutzkontakt: **mixxermannipropvp@gmail.com**
+- Datenschutzkontakt: konfigurierbar über `VITE_SUPPORT_EMAIL` (Standard-Projektkontakt: [GitHub Issues](https://github.com/mixxermannipro/OpenNews/issues))
 - Betreiber der Datenschutzseite, Hosting-Standort und Speicherdauer von
   Zugriffsprotokollen: **[nach Wahl des Hostings eintragen]**
 - Rechtsgrundlagen je Verarbeitung, Empfänger und gegebenenfalls
@@ -42,11 +42,11 @@ bestehen.
 
 ## Kontakt und Beta-Feedback
 
-**Profil → Kontakt und Feedback** öffnet einen Entwurf in deinem
-E-Mail-Programm. OpenNews fügt den Betreff „OpenNews Beta“ ein. Text und
-Anhänge bestimmst du selbst. Der Betreiber verarbeitet deine E-Mail-Adresse
-und deine Nachricht zur Bearbeitung deiner Anfrage. **[Rechtsgrundlage und
-Speicherdauer für Support-Nachrichten ergänzen.]**
+**Profil → Kontakt und Feedback** öffnet den konfigurierten Support-Kontakt
+(`VITE_SUPPORT_EMAIL` als E-Mail-Entwurf oder den Projekt-Kontakt unter GitHub Issues).
+Text und Anhänge bestimmst du selbst. Der Betreiber verarbeitet deine Nachricht
+zur Bearbeitung deiner Anfrage. **[Rechtsgrundlage und Speicherdauer für
+Support-Nachrichten ergänzen.]**
 
 ## Freiwillige Fehlerdiagnose
 

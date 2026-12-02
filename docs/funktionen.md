@@ -10,12 +10,12 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | **Quellensuche & OPML** | Gewichtete Relevanzsuche nach Medium, Domain, Region, Sprache, Thema und Format; Domain-, YouTube-Kanal- und Fallback-Erkennung (`src/lib/feedDiscovery.ts`); Fehlerfilter, Neuversuch & direkter Volltext-Opt-in; OPML-Import & -Export (`src/lib/opml.ts`) |
 | **Mehrsprachigkeit** | 6 App-Sprachen (`de`, `en`, `fr`, `es`, `it`, `pt`) mit automatischer Systemerkennung und lokalisierten Datumsformaten |
 | **Feed-Formate** | RSS 2.0, RSS 1.0/RDF, Atom 1.0, JSON Feed 1.0/1.1, Podcast-Feeds (`src/lib/rssParser.ts`) |
-| **Startseite** | **Heute** (Titelseite mit Aufmacher, Schlagzeilen, Ressortfilter & Dubletten-Cluster), **Für dich** (48 h, lokal personalisiert), **Neueste** (streng chronologisch), Gelesen-/Ungelesen-Schalter („Alle als gelesen“), Fehlerhinweis auf Quellen, Pull-to-Refresh, Wischgeste „Weniger davon“ |
+| **Startseite** | **Heute** (Titelseite mit Aufmacher, Schlagzeilen, Ressortfilter & Dubletten-Cluster), **Für dich** (48 h, lokal personalisiert), **Neueste** (streng chronologisch), Gelesen-/Ungelesen-Schalter („Alle als gelesen“), Fehlerhinweis auf Quellen, Pull-to-Refresh, Wischgeste „Weniger davon“, Desktop-Suche (`/`), Tastaturkürzel (`?`, `j`/`k`/`Enter`/`r`) |
 | **Personalisierung** | Likes, Dislikes, Lesezeichen, Lesezeit und Lesehistorie passen lokale Gewichte an (21-Tage-Zerfall; „Neueste“ bleibt chronologisch); Themen-/Quellengewichte im Profil direkt verstärken, dämpfen oder entfernen |
 | **Gespeichert & Rückblick** | Desktop-Schnellzugriff, Suche, Themen-/Quellenfilter, sortierbare Leseliste, Zitate mit eigenen Notizen (Markdown-Export & In-App-Öffnen) und lokaler On-Device-Wochenrückblick ohne API-Pflicht (optional KI-veredelt) |
 | **Artikel-Reader** | Feed-Zusammenfassung als Standard, **Opt-in-Volltext pro Quelle**, Lesefortschritt & Weiterlesen-Hinweis, Vor-/Zurück-Tastaturkürzel, Kapitel-Sprungleiste, Paywall-Alternativen, **Zeitungsmodus** (2-Spalten-Layout), Lesethemen (Papier / Sepia / Nacht / Standard), Zitate/Markierungen und Lese-Warteschlange |
 | **Vorlesen (TTS)** | Szenario-bezogene Stimmen (**Artikel**, **Tagesüberblick**, **Fokus**) mit Systemstimme (offline) oder optionalem eigenem API-Key (Google Gemini, OpenAI, ElevenLabs, Custom HTTPS) |
-| **Video, Audio & Radio** | Medien-Hub (`Alle`, `Videos`, `Audio`, `Radio`, `Clips`), 50 geprüfte HTTPS-Radiosender (`src/lib/radioCatalog.ts`), Weiterhören-Regal, persistenter Mini-Audio-Player inkl. Schlaftimer, Vollbild-Clips-Feed |
+| **Video, Audio & Radio** | Medien-Hub (`Alle`, `Videos`, `Audio`, `Radio`, `Clips`), 50 geprüfte HTTPS-Radiosender (`src/lib/radioCatalog.ts`), Weiterhören-Regal, persistenter Mini-Audio-Player inkl. Schlaftimer, ausklappbarem „Aktuell läuft“-Panel (Shownotes, Transkript & bearbeitbare Warteschlange), Vollbild-Clips-Feed |
 | **Optionale KI & Briefings** | Lokale Artikeltyp-Erkennung, Clickbait-Filter, Story-Radar, Tagesüberblick ohne API-Key, optionales BYOK für Zusammenfassungsstile, „Frag den Artikel“, Perspektivenvergleich, Medientranskripte & Wochenrückblick |
 | **Feature-Flags** | Optionale Module (`dailyBriefing`, `liveRadio`, `clips`, `weeklyReview`, `cloudTts`, `pushMonitor`, `androidAuto`) über `src/lib/featureFlags.ts` in den Einstellungen schaltbar |
 | **Android & Widget** | Capacitor-8-WebView, `SecureSecrets` (Android Keystore AES-256-GCM), scrollbares Homescreen-Widget mit LRU-Thumbnail-Cache, Android Auto (`OpenNewsAutoMediaService`) und stromsparender Push-Monitor (`30`/`60` Min.) |
@@ -66,6 +66,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | `OPENNEWS_FIREBASE_PROJECT` | nicht gesetzt | Firebase-Projekt-ID für `npm run push:worker` |
 | `OPENNEWS_PUSH_STATE` | `./opennews-push-state.json` | Statusdatei des Push-Workers |
 | `OPENNEWS_UPLOAD_KEYSTORE`, `OPENNEWS_UPLOAD_ALIAS` | lokal | Pfad und Alias des Upload-Keystores für `npm run android:release` |
+| `VITE_SUPPORT_EMAIL` | nicht gesetzt | Optionaler E-Mail-Kontakt für Feedback & Datenschutz (Standard: GitHub-Issues-Link des Projekts) |
 
 ## Lokaler Speicher
 

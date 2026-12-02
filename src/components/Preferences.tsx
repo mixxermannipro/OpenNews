@@ -6,7 +6,6 @@ import {
   BookOpen,
   Check,
   ChevronRight,
-  Clapperboard,
   Compass,
   Globe,
   History,
@@ -19,6 +18,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   UserRound,
+  Volume2,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -133,10 +133,11 @@ const AUTO_COPY: Record<AppLanguage, {
   },
 };
 
-const SUPPORT_EMAIL = 'mixxermannipropvp@gmail.com';
+const SUPPORT_EMAIL = (import.meta.env.VITE_SUPPORT_EMAIL ?? '').trim();
 const PRIVACY_URL = 'https://opennews-app.pages.dev/datenschutz/';
 const IMPRINT_URL = 'https://opennews-app.pages.dev/impressum/';
 const SOURCE_URL = (import.meta.env.VITE_SOURCE_URL ?? '').trim() || 'https://github.com/mixxermannipro/OpenNews';
+const CONTACT_HREF = SUPPORT_EMAIL ? `mailto:${SUPPORT_EMAIL}?subject=OpenNews%20Beta` : `${SOURCE_URL}/issues`;
 const DiagnosticsSettings = lazy(() => import('./DiagnosticsSettings').then(module => ({ default: module.DiagnosticsSettings })));
 
 interface AppearanceProps {
@@ -262,7 +263,7 @@ export function Appearance({ theme, onTheme, preferences, onPreferences }: Appea
   );
 }
 
-export type ProfilePage = 'profile' | 'preferences' | 'appearance' | 'feed' | 'reader' | 'motion' | 'playback' | 'privacy' | 'about' | 'topics' | 'language';
+export type ProfilePage = 'profile' | 'preferences' | 'appearance' | 'feed' | 'reader' | 'privacy' | 'about' | 'topics' | 'language';
 
 export function ProfileView({ page, onPage, onBack, onSaved, onHistory, onSources, onAI, onNotifications, backupControls, autoTranslate, onAutoTranslate, backgroundPlayback, onBackgroundPlayback, androidAutoSettings, onAndroidAutoSettings, onRefreshAndroidAuto, fontSize, fontFamily, onFontSize, onFontFamily, readerTheme, onReaderTheme, newspaperMode, onNewspaperMode, stats, ...appearance }: AppearanceProps & {
   page: ProfilePage;
@@ -304,8 +305,6 @@ export function ProfileView({ page, onPage, onBack, onSaved, onHistory, onSource
     appearance: t('settingsAppearance'),
     feed: t('settingsFeed'),
     reader: t('settingsReader'),
-    motion: t('settingsMotion'),
-    playback: t('settingsPlayback'),
     privacy: t('settingsPrivacy'),
     about: t('settingsAbout'),
     topics: t('profileTopics'),
@@ -366,7 +365,12 @@ export function ProfileView({ page, onPage, onBack, onSaved, onHistory, onSource
           {link(t('profileSettings'), <SlidersHorizontal aria-hidden="true" />, () => onPage('preferences'))}
         </div>
         <div className="settings-group">
-          <a className="preference-row settings-link" href={`mailto:${SUPPORT_EMAIL}?subject=OpenNews%20Beta`}>
+          <a
+            className="preference-row settings-link"
+            href={CONTACT_HREF}
+            target={SUPPORT_EMAIL ? undefined : '_blank'}
+            rel={SUPPORT_EMAIL ? undefined : 'noopener noreferrer'}
+          >
             <Mail aria-hidden="true" /><span>{t('profileContact')}</span><ChevronRight aria-hidden="true" />
           </a>
         </div>
@@ -418,19 +422,6 @@ export function ProfileView({ page, onPage, onBack, onSaved, onHistory, onSource
         </div>
         {!Capacitor.isNativePlatform() && <PWAInstallButton />}
       </>}
-      {page === 'playback' && (
-        <div className="settings-group">
-          <label className="preference-row justify-between">
-            <span>{t('settingsBgPlayback')}</span>
-            <input type="checkbox" role="switch" checked={backgroundPlayback}
-              aria-describedby="background-playback-help"
-              onChange={event => onBackgroundPlayback(event.target.checked)} />
-          </label>
-          <p id="background-playback-help" className="px-4 pb-3 text-sm text-[var(--muted)]">
-            {t('settingsBgPlaybackHelp')}
-          </p>
-        </div>
-      )}
       {page === 'appearance' && <Appearance {...appearance} />}
       {page === 'feed' && <>
         <div className="settings-group">
@@ -503,7 +494,7 @@ export function ProfileView({ page, onPage, onBack, onSaved, onHistory, onSource
             </label>
           </>}
         </div>
-        {androidAutoSettings && onAndroidAutoSettings && (
+        {Capacitor.getPlatform() === 'android' && androidAutoSettings && onAndroidAutoSettings && (
           <div className="settings-group" aria-label={autoCopy.heading}>
             <div className="px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
               {autoCopy.heading}
@@ -582,16 +573,20 @@ export function ProfileView({ page, onPage, onBack, onSaved, onHistory, onSource
           </div>
         )}
         <div className="settings-group">
-          {link(t('ttsTitle'), <Clapperboard aria-hidden="true" />, onAI)}
+          {link(t('ttsTitle'), <Volume2 aria-hidden="true" />, onAI)}
         </div>
-      </div>}
-      {page === 'motion' && <div className="settings-group">
-        <PreferenceSelect label={t('settingsAnimations')} value={preferences.motion} options={copy.motionOptions} onChange={motion => onPreferences({ ...preferences, motion })} />
       </div>}
       {page === 'privacy' && <div className="settings-group p-5 space-y-3 leading-relaxed">
         <p>{t('settingsPrivacyNote1')}</p>
         <p>{t('settingsPrivacyNote2')}</p>
-        <p>{t('settingsPrivacyContact')} <a className="break-all underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></p>
+        <p>
+          {t('settingsPrivacyContact')}{' '}
+          {SUPPORT_EMAIL ? (
+            <a className="break-all underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+          ) : (
+            <a className="break-all underline" href={`${SOURCE_URL}/issues`} target="_blank" rel="noopener noreferrer">{`${SOURCE_URL}/issues`}</a>
+          )}
+        </p>
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <a className="underline" href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">{t('settingsPrivacyPolicy')}</a>
           <a className="underline" href={IMPRINT_URL} target="_blank" rel="noopener noreferrer">{t('settingsImprint')}</a>
