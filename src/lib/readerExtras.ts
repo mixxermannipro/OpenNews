@@ -215,14 +215,20 @@ export function selectFreeAlternatives(
 
 /**
  * Filters stories to unread items when unread-only mode is enabled.
+ * A clustered story counts as read when any of its reports has been read.
  */
-export function filterUnreadStories<T extends { lead: Pick<NewsArticle, 'id'> }>(
+export function filterUnreadStories<
+  T extends { lead: Pick<NewsArticle, 'id'>; reports?: readonly Pick<NewsArticle, 'id'>[] },
+>(
   stories: readonly T[],
   readIds: ReadonlySet<string>,
   unreadOnly: boolean,
 ): T[] {
   if (!unreadOnly) return [...stories];
-  return stories.filter(story => !readIds.has(story.lead.id));
+  return stories.filter(story => {
+    const reports = story.reports?.length ? story.reports : [story.lead];
+    return !reports.some(report => readIds.has(report.id));
+  });
 }
 
 /**

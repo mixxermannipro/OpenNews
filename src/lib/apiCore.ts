@@ -7,6 +7,14 @@ import {
   OPENNEWS_USER_AGENT,
 } from './publisherPolicy.ts';
 import { isSafeHttpUrl } from './publicHttpUrl.ts';
+import {
+  buildFallbackFeedCandidates,
+  detectFeedFormat,
+  extractAlternateFeeds,
+  normalizeDiscoverUrl,
+  resolveYouTubeChannelFeed,
+  type DiscoveredFeedItem,
+} from './feedDiscovery.ts';
 import { parseFeedPayload, repairTruncatedFeedXml } from './rssParser.ts';
 import { ensureWavBytes } from './ttsClient.ts';
 import type { NewsArticle, NewsSource } from '../types/news.ts';
@@ -593,16 +601,17 @@ export async function handleFeedsFetch(
 }
 
 export async function handleFeedsDiscover(rawQueryInput: string, deps: ApiRuntimeDeps): Promise<ApiResult> {
-  const rawQuery = rawQueryInput.trim();
-  if (!rawQuery) return { status: 200, body: { discovered: [] }, kind: 'json' };
+  const normalizedUrl = normalizeDiscoverUrl(rawQueryInput);
+  if (!normalizedUrl || !isSafeHttpUrl(normalizedUrl)) {
+    return { status: 200, body: { discovered: [] }, kind: 'json' };
+  }
 
-  const looksLikeUrlOrDomain =
-    /^https?:\/\//i.test(rawQuery) || /^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(rawQuery);
-  if (!looksLikeUrlOrDomain) return { status: 200, body: { discovered: [] }, kind: 'json' };
+  const directYouTube = resolveYouTubeChannelFeed(normalizedUrl);
+  if (directYouTube) {
+    return { status: 200, body: { discovered: [directYouTube] }, kind: 'json' };
+  }
 
-  const normalizedUrl = /^https?:\/\//i.test(rawQuery) ? rawQuery : `https://${rawQuery}`;
-  if (!isSafeHttpUrl(normalizedUrl)) return { status: 200, body: { discovered: [] }, kind: 'json' };
-
+  const validatePublicUrl = (candidate: string): string | null => (isSafeHttpUrl(candidate) ? candidate : null);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
@@ -619,38 +628,56 @@ export async function handleFeedsDiscover(rawQueryInput: string, deps: ApiRuntim
     }
 
     const contentType = resp.headers.get('content-type') || '';
+    const finalUrl = resp.url && isSafeHttpUrl(resp.url) ? resp.url : normalizedUrl;
     const body = await deps.readPublicText(resp);
-    const discovered: Array<{ name: string; url: string; format: 'rss' | 'atom' | 'json' }> = [];
+    const discovered: DiscoveredFeedItem[] = [];
 
-    if (/xml|rss|atom|json/i.test(contentType) || body.trim().startsWith('<rss') || body.trim().startsWith('<feed')) {
-      const hostName = new URL(normalizedUrl).hostname.replace(/^www\./, '');
-      const fmt = contentType.includes('json') ? 'json' : body.includes('<feed') ? 'atom' : 'rss';
-      discovered.push({ name: hostName, url: normalizedUrl, format: fmt });
+    const directFormat = detectFeedFormat(contentType, body);
+    if (directFormat) {
+      const hostName = new URL(finalUrl).hostname.replace(/^www\./, '');
+      discovered.push({ name: hostName, url: finalUrl, format: directFormat });
     } else {
-      const linkTags = [...body.matchAll(/<link[^>]+rel=["']alternate["'][^>]*>/gi)];
-      const baseOrigin = new URL(normalizedUrl).origin;
-      const hostLabel = new URL(normalizedUrl).hostname.replace(/^www\./, '');
-      for (const match of linkTags) {
-        const tag = match[0];
-        const typeMatch = tag.match(/type=["']([^"']+)["']/i);
-        const hrefMatch = tag.match(/href=["']([^"']+)["']/i);
-        const titleMatch = tag.match(/title=["']([^"']+)["']/i);
-        const type = typeMatch?.[1] || '';
-        const href = hrefMatch?.[1] || '';
-        if (!href || !/(rss|atom|xml|feed\+json)/i.test(type)) continue;
-        let absUrl: string;
-        try {
-          absUrl = href.startsWith('http') ? href : new URL(href, baseOrigin).toString();
-        } catch {
-          continue;
+      const youtubeFeed = resolveYouTubeChannelFeed(finalUrl, body);
+      if (youtubeFeed) {
+        discovered.push(youtubeFeed);
+      } else {
+        discovered.push(...extractAlternateFeeds(body, finalUrl, validatePublicUrl));
+      }
+      if (discovered.length === 0) {
+        const fallbackCandidates = buildFallbackFeedCandidates(finalUrl, validatePublicUrl);
+        const hostLabel = new URL(finalUrl).hostname.replace(/^www\./, '');
+        const probed = await Promise.all(
+          fallbackCandidates.map(async (candidateUrl): Promise<DiscoveredFeedItem | null> => {
+            const probeController = new AbortController();
+            const probeTimer = setTimeout(() => probeController.abort(), 3000);
+            try {
+              const probeResp = await deps.fetchPublic(candidateUrl, {
+                signal: probeController.signal,
+                headers: {
+                  'User-Agent': OPENNEWS_USER_AGENT,
+                  Accept: 'application/rss+xml,application/atom+xml,application/feed+json,application/xml,text/xml',
+                },
+              });
+              if (!probeResp.ok) {
+                await probeResp.body?.cancel();
+                return null;
+              }
+              const probeCt = probeResp.headers.get('content-type') || '';
+              const probeBody = await deps.readPublicText(probeResp, 256_000, { truncateOnLimit: true });
+              const fmt = detectFeedFormat(probeCt, probeBody);
+              if (!fmt) return null;
+              const resolvedUrl = probeResp.url && isSafeHttpUrl(probeResp.url) ? probeResp.url : candidateUrl;
+              return { name: hostLabel, url: resolvedUrl, format: fmt };
+            } catch {
+              return null;
+            } finally {
+              clearTimeout(probeTimer);
+            }
+          }),
+        );
+        for (const item of probed) {
+          if (item) discovered.push(item);
         }
-        if (!isSafeHttpUrl(absUrl)) continue;
-        const format = type.includes('json') ? 'json' : type.includes('atom') ? 'atom' : 'rss';
-        discovered.push({
-          name: titleMatch?.[1]?.trim() || hostLabel,
-          url: absUrl,
-          format,
-        });
       }
     }
 

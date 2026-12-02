@@ -2,10 +2,17 @@ import { CapacitorHttp } from '@capacitor/core';
 import type { FeedResult, NewsArticle, NewsSource } from '../types/news';
 import { parseFeedPayload, repairTruncatedFeedXml } from './rssParser';
 import { isSafeHttpUrl } from './publicHttpUrl';
+import {
+  buildFallbackFeedCandidates,
+  detectFeedFormat,
+  extractAlternateFeeds,
+  normalizeDiscoverUrl,
+  resolveYouTubeChannelFeed,
+  type DiscoveredFeedItem,
+} from './feedDiscovery';
 import { hasPaywallMarkup, hasRobotsNoArchiveOrNoAi, isPublisherOptedOut } from './publisherPolicy';
 
-type FeedFormat = 'rss' | 'atom' | 'json';
-type DiscoveredFeed = { name: string; url: string; format: FeedFormat };
+type DiscoveredFeed = DiscoveredFeedItem;
 
 const NATIVE_FEED_TRUNCATE_CHARS = 1_800_000;
 const nativeFeedValidators = new Map<string, { etag?: string; lastModified?: string; rawText: string }>();
@@ -106,40 +113,42 @@ export async function fetchNativeFeeds(
 }
 
 /** Discover a site's public RSS/Atom/JSON links without an Express backend. */
-export async function discoverNativeFeeds(query: string): Promise<DiscoveredFeed[]> {
-  const input = query.trim();
-  if (!/^https?:\/\//i.test(input) && !/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(input)) return [];
-  const url = publicHttpUrl(/^https?:\/\//i.test(input) ? input : `https://${input}`);
+export async function discoverNativeFeeds(
+  query: string,
+  loadText = getNativeText,
+): Promise<DiscoveredFeed[]> {
+  const normalized = normalizeDiscoverUrl(query);
+  if (!normalized) return [];
+  const url = publicHttpUrl(normalized);
   if (!url) return [];
-  const text = await getNativeText(url);
+
+  const directYouTube = resolveYouTubeChannelFeed(url);
+  if (directYouTube) return [directYouTube];
+
+  const text = await loadText(url, 6500);
   const domain = new URL(url).hostname.replace(/^www\./, '');
-  const xml = text.trimStart().replace(/^<\?xml[^?]*\?>\s*/i, '');
-  const format: FeedFormat | undefined = /^<feed[\s>]/i.test(xml) ? 'atom'
-    : /^<(rss|rdf:RDF)[\s>]/i.test(xml) ? 'rss'
-    : /"version"\s*:\s*"https?:\/\/jsonfeed\.org\//i.test(xml) && xml.startsWith('{') ? 'json'
-    : undefined;
-  if (format) return [{ name: domain, url, format }];
-  const document = new DOMParser().parseFromString(text, 'text/html');
-  const found: DiscoveredFeed[] = [];
-  for (const link of [...document.querySelectorAll('link[rel~="alternate"][href]')]) {
-    const type = (link.getAttribute('type') || '').toLowerCase();
-    if (!/(rss|atom|xml|feed\+json|json)/.test(type)) continue;
-    const href = link.getAttribute('href');
-    if (!href) continue;
-    let resolved: string | null;
-    try {
-      resolved = publicHttpUrl(new URL(href, url).toString());
-    } catch {
-      continue;
-    }
-    if (!resolved || found.some(item => item.url === resolved)) continue;
-    found.push({
-      name: link.getAttribute('title') || domain,
-      url: resolved,
-      format: type.includes('json') ? 'json' : type.includes('atom') ? 'atom' : 'rss',
-    });
-  }
-  return found.slice(0, 6);
+  const directFormat = detectFeedFormat('', text);
+  if (directFormat) return [{ name: domain, url, format: directFormat }];
+
+  const youtubeFeed = resolveYouTubeChannelFeed(url, text);
+  if (youtubeFeed) return [youtubeFeed];
+
+  const found = extractAlternateFeeds(text, url, publicHttpUrl);
+  if (found.length > 0) return found;
+
+  const fallbackUrls = buildFallbackFeedCandidates(url, publicHttpUrl);
+  const probed = await Promise.all(
+    fallbackUrls.map(async (candidateUrl): Promise<DiscoveredFeed | null> => {
+      try {
+        const probeText = await loadText(candidateUrl, 3000);
+        const fmt = detectFeedFormat('', probeText);
+        return fmt ? { name: domain, url: candidateUrl, format: fmt } : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return probed.filter((item): item is DiscoveredFeed => Boolean(item)).slice(0, 6);
 }
 
 /** Best-effort HTML article extraction for the native standalone reader (server-parity policy checks). */

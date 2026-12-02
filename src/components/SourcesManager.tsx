@@ -1,9 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
+  FileText,
   Globe,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Sparkles,
@@ -32,24 +35,32 @@ const CUSTOM_CATEGORIES: Array<Exclude<NewsCategory, 'Alle' | 'Für dich'>> = [
 export interface SourcesManagerProps {
   sources: NewsSource[];
   feedHealth: Record<string, FeedHealth>;
+  fullTextSourceIds?: string[];
+  initialOnlyFailed?: boolean;
   onToggleSource: (sourceId: string) => void;
   onSetSourceSubscriptions: (ids: string[], subscribed: boolean) => void;
   onAddCustomSource: (source: NewsSource) => void;
   onUpdateSource: (sourceId: string, updates: Partial<NewsSource>) => void;
   onRemoveCustomSource: (sourceId: string) => void;
   onImportSources: (sources: NewsSource[]) => void;
+  onToggleFullText?: (sourceId: string, enabled: boolean) => void;
+  onRetrySource?: (source: NewsSource) => Promise<void> | void;
   onAdvancedSources: () => void;
 }
 
 export const SourcesManager: React.FC<SourcesManagerProps> = ({
   sources,
   feedHealth,
+  fullTextSourceIds = [],
+  initialOnlyFailed = false,
   onToggleSource,
   onSetSourceSubscriptions,
   onAddCustomSource,
   onUpdateSource,
   onRemoveCustomSource,
   onImportSources,
+  onToggleFullText,
+  onRetrySource,
   onAdvancedSources,
 }) => {
   const { lang, locale, t, categoryLabel } = useI18n();
@@ -59,17 +70,34 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<'all' | Exclude<NewsCategory, 'Alle' | 'Für dich'>>('all');
   const [sourceType, setSourceType] = useState<SourceTypeFilter>('all');
   const [onlySelected, setOnlySelected] = useState(false);
+  const [onlyFailed, setOnlyFailed] = useState(initialOnlyFailed);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialOnlyFailed) setOnlyFailed(true);
+  }, [initialOnlyFailed]);
 
   const [showCustomPanel, setShowCustomPanel] = useState(false);
   const [discoverRequest, setDiscoverRequest] = useState<{ query: string; seq: number } | null>(null);
 
   const [editingFeedId, setEditingFeedId] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<{
     name: string;
     url: string;
     category: Exclude<NewsCategory, 'Alle' | 'Für dich'>;
     format: NewsSource['format'];
   }>({ name: '', url: '', category: 'Politik', format: 'rss' });
+
+  const fullTextSet = useMemo(() => new Set(fullTextSourceIds), [fullTextSourceIds]);
+  const isSourceFailing = (src: NewsSource): boolean => {
+    const health = feedHealth[src.id];
+    return Boolean(health && health.url === src.url && !health.ok);
+  };
+  const failedSourcesCount = useMemo(
+    () => sources.reduce((count, src) => count + (isSourceFailing(src) ? 1 : 0), 0),
+    [sources, feedHealth],
+  );
 
   const totalSelectedCount = useMemo(
     () => sources.reduce((count, src) => count + (src.subscribed ? 1 : 0), 0),
@@ -85,16 +113,19 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
   }, [sources]);
 
   const filteredSources = useMemo(
-    () =>
-      searchAndFilterSources(sources, {
+    () => {
+      const base = searchAndFilterSources(sources, {
         query,
         language: selectedLang,
         category: selectedCategory,
         type: sourceType,
         onlySubscribed: onlySelected,
         locale,
-      }),
-    [sources, query, selectedLang, selectedCategory, sourceType, onlySelected, locale],
+      });
+      if (!onlyFailed) return base;
+      return base.filter(src => isSourceFailing(src));
+    },
+    [sources, query, selectedLang, selectedCategory, sourceType, onlySelected, onlyFailed, feedHealth, locale],
   );
 
   const orderedPacks = useMemo(() => {
@@ -111,7 +142,7 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
   );
 
   const hasActiveFilters = Boolean(
-    query.trim() || selectedLang !== 'all' || selectedCategory !== 'all' || sourceType !== 'all' || onlySelected,
+    query.trim() || selectedLang !== 'all' || selectedCategory !== 'all' || sourceType !== 'all' || onlySelected || onlyFailed,
   );
 
   const resetFilters = () => {
@@ -120,6 +151,7 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
     setSelectedCategory('all');
     setSourceType('all');
     setOnlySelected(false);
+    setOnlyFailed(false);
   };
 
   const handleTogglePack = (pack: StarterPack) => {
@@ -129,6 +161,7 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
 
   const startEditingSource = (src: NewsSource) => {
     setEditingFeedId(src.id);
+    setEditError(null);
     setEditDraft({
       name: src.name,
       url: src.url,
@@ -138,20 +171,23 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
   };
 
   const saveEditedSource = (sourceId: string) => {
+    const trimmedName = editDraft.name.trim();
     const url = publicHttpUrl(editDraft.url.trim());
-    if (
-      !editDraft.name.trim() ||
-      !url ||
-      sources.some(source => source.id !== sourceId && publicHttpUrl(source.url) === url)
-    ) {
+    if (!trimmedName || !url) {
+      setEditError(t('sourcesEditInvalidError'));
       return;
     }
+    if (sources.some(source => source.id !== sourceId && publicHttpUrl(source.url) === url)) {
+      setEditError(t('sourcesCustomDupError'));
+      return;
+    }
+    setEditError(null);
     onUpdateSource(sourceId, {
-      name: editDraft.name.trim(),
+      name: trimmedName,
       url,
       category: editDraft.category,
       format: editDraft.format,
-      shortCode: editDraft.name.trim().slice(0, 3).toUpperCase(),
+      shortCode: trimmedName.slice(0, 3).toUpperCase(),
     });
     setEditingFeedId(null);
   };
@@ -249,6 +285,18 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
               {t('sourcesFilterSelected')}
               <span className="ml-1.5 tabular-nums opacity-75">{totalSelectedCount}</span>
             </button>
+            {(failedSourcesCount > 0 || onlyFailed) && (
+              <button
+                type="button"
+                className="choice-pill shrink-0 whitespace-nowrap text-xs"
+                aria-pressed={onlyFailed}
+                onClick={() => setOnlyFailed(prev => !prev)}
+              >
+                <AlertTriangle className="mr-1 inline h-3.5 w-3.5 text-rose-500" aria-hidden="true" />
+                {t('sourcesFilterFailed')}
+                <span className="ml-1.5 tabular-nums opacity-75">{failedSourcesCount}</span>
+              </button>
+            )}
             {(['all', 'news', 'podcast', 'custom'] as const).map(type => (
               <button
                 key={type}
@@ -452,7 +500,7 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
                         {src.description}
                       </p>
                       {healthText && (
-                        <p className="mt-1 text-[11px] font-medium text-[var(--muted)] tabular-nums">
+                        <p className={`mt-1 text-[11px] font-medium tabular-nums ${isSourceFailing(src) ? 'text-rose-500' : 'text-[var(--muted)]'}`}>
                           {healthText}
                         </p>
                       )}
@@ -484,9 +532,47 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
 
                     {(src.subscribed || src.isCustom) && (
                       <div className="flex items-center gap-0.5">
+                        {isSourceFailing(src) && onRetrySource && (
+                          <button
+                            type="button"
+                            disabled={retryingId === src.id}
+                            onClick={() => {
+                              setRetryingId(src.id);
+                              void Promise.resolve(onRetrySource(src)).finally(() => setRetryingId(null));
+                            }}
+                            aria-label={`${src.name} ${t('sourcesRetry')}`}
+                            title={t('sourcesRetry')}
+                            className="flex h-8 w-8 items-center justify-center rounded-full text-rose-500 transition-colors hover:bg-rose-500/10 disabled:opacity-50"
+                          >
+                            <RefreshCw className={`h-3.5 w-3.5 ${retryingId === src.id ? 'animate-spin' : ''}`} aria-hidden="true" />
+                          </button>
+                        )}
+                        {onToggleFullText && (
+                          <button
+                            type="button"
+                            aria-pressed={fullTextSet.has(src.id)}
+                            onClick={() => onToggleFullText(src.id, !fullTextSet.has(src.id))}
+                            aria-label={`${src.name}: ${t('sourcesFullTextToggle')}`}
+                            title={t('sourcesFullTextToggle')}
+                            className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+                              fullTextSet.has(src.id)
+                                ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                                : 'text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]'
+                            }`}
+                          >
+                            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => (isEditing ? setEditingFeedId(null) : startEditingSource(src))}
+                          onClick={() => {
+                            if (isEditing) {
+                              setEditingFeedId(null);
+                              setEditError(null);
+                            } else {
+                              startEditingSource(src);
+                            }
+                          }}
                           aria-label={`${src.name} ${t('sourcesEdit')}`}
                           className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--control)] hover:text-[var(--ink)]"
                         >
@@ -512,14 +598,20 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
                     <input
                       type="text"
                       value={editDraft.name}
-                      onChange={event => setEditDraft({ ...editDraft, name: event.target.value })}
+                      onChange={event => {
+                        setEditError(null);
+                        setEditDraft({ ...editDraft, name: event.target.value });
+                      }}
                       aria-label={t('sourcesEdit')}
                       className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-xs text-[var(--ink)]"
                     />
                     <input
                       type="url"
                       value={editDraft.url}
-                      onChange={event => setEditDraft({ ...editDraft, url: event.target.value })}
+                      onChange={event => {
+                        setEditError(null);
+                        setEditDraft({ ...editDraft, url: event.target.value });
+                      }}
                       aria-label="URL"
                       className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-xs text-[var(--ink)]"
                     />
@@ -543,7 +635,10 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
                     <div className="flex items-center justify-end gap-2">
                       <button
                         type="button"
-                        onClick={() => setEditingFeedId(null)}
+                        onClick={() => {
+                          setEditingFeedId(null);
+                          setEditError(null);
+                        }}
                         className="min-h-[44px] rounded-xl px-3 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
                       >
                         {t('cancel')}
@@ -556,6 +651,11 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
                         {t('saveChanges')}
                       </button>
                     </div>
+                    {editError && (
+                      <p role="alert" className="text-xs font-medium text-rose-500 sm:col-span-2">
+                        {editError}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

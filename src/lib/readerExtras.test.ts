@@ -121,13 +121,13 @@ test('selectFreeAlternatives excludes current publisher and ranks richest distin
   assert.deepEqual(picks.map(item => item.id), ['rich', 'short']);
 });
 
-test('filterUnreadStories hides read leads only when unreadOnly is active', () => {
+test('filterUnreadStories hides read leads and clusters where any report was read', () => {
   const stories = [
-    { lead: makeArticle('a1', 'https://a.de/1') },
-    { lead: makeArticle('a2', 'https://a.de/2') },
-    { lead: makeArticle('a3', 'https://a.de/3') },
+    { lead: makeArticle('a1', 'https://a.de/1'), reports: [makeArticle('a1', 'https://a.de/1')] },
+    { lead: makeArticle('a2', 'https://a.de/2'), reports: [makeArticle('a2', 'https://a.de/2'), makeArticle('a2b', 'https://b.de/2')] },
+    { lead: makeArticle('a3', 'https://a.de/3'), reports: [makeArticle('a3', 'https://a.de/3'), makeArticle('a3b', 'https://b.de/3')] },
   ];
-  const readIds = new Set(['a1', 'a3']);
+  const readIds = new Set(['a1', 'a3b']);
   assert.equal(filterUnreadStories(stories, readIds, false).length, 3);
   assert.deepEqual(filterUnreadStories(stories, readIds, true).map(s => s.lead.id), ['a2']);
 });

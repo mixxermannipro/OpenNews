@@ -7,10 +7,10 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | Bereich | Umfang |
 | --- | --- |
 | **Quellen** | 164 vorkonfigurierte Feeds in 6 Sprachen (DACH, UK/US/Global, Frankreich, Spanien/Lateinamerika, Italien, Portugal/Brasilien) inkl. YouTube-Kanälen, Shorts & Podcasts sowie 13 Starterpaketen und beliebig vielen eigenen Feeds; keine Vorauswahl |
-| **Quellensuche & OPML** | Gewichtete Relevanzsuche nach Medium, Domain, Region, Sprache, Thema und Format; Domain-Erkennung (`link rel="alternate"`); OPML-Import & -Export (`src/lib/opml.ts`) |
+| **Quellensuche & OPML** | Gewichtete Relevanzsuche nach Medium, Domain, Region, Sprache, Thema und Format; Domain-, YouTube-Kanal- und Fallback-Erkennung (`src/lib/feedDiscovery.ts`); Fehlerfilter, Neuversuch & direkter Volltext-Opt-in; OPML-Import & -Export (`src/lib/opml.ts`) |
 | **Mehrsprachigkeit** | 6 App-Sprachen (`de`, `en`, `fr`, `es`, `it`, `pt`) mit automatischer Systemerkennung und lokalisierten Datumsformaten |
 | **Feed-Formate** | RSS 2.0, RSS 1.0/RDF, Atom 1.0, JSON Feed 1.0/1.1, Podcast-Feeds (`src/lib/rssParser.ts`) |
-| **Startseite** | **Heute** (Titelseite mit Aufmacher, Schlagzeilen, Ressortfilter & Dubletten-Cluster), **Für dich** (48 h, lokal personalisiert), **Neueste** (streng chronologisch), Ungelesen-Filter, Pull-to-Refresh, Wischgeste „Weniger davon“ |
+| **Startseite** | **Heute** (Titelseite mit Aufmacher, Schlagzeilen, Ressortfilter & Dubletten-Cluster), **Für dich** (48 h, lokal personalisiert), **Neueste** (streng chronologisch), Gelesen-/Ungelesen-Schalter („Alle als gelesen“), Fehlerhinweis auf Quellen, Pull-to-Refresh, Wischgeste „Weniger davon“ |
 | **Personalisierung** | Likes, Dislikes, Lesezeichen, Lesezeit und Lesehistorie passen lokale Gewichte an (21-Tage-Zerfall; „Neueste“ bleibt chronologisch) |
 | **Artikel-Reader** | Feed-Zusammenfassung als Standard, **Opt-in-Volltext pro Quelle**, Lesefortschritt & Weiterlesen-Hinweis, Vor-/Zurück-Tastaturkürzel, Kapitel-Sprungleiste, Paywall-Alternativen, **Zeitungsmodus** (2-Spalten-Layout), Lesethemen (Papier / Sepia / Nacht / Standard), Zitate/Markierungen und Lese-Warteschlange |
 | **Vorlesen (TTS)** | Szenario-bezogene Stimmen (**Artikel**, **Tagesüberblick**, **Fokus**) mit Systemstimme (offline) oder optionalem eigenem API-Key (Google Gemini, OpenAI, ElevenLabs, Custom HTTPS) |

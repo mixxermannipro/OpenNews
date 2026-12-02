@@ -1,9 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { Bookmark, Check, Heart, ListPlus, Play, ThumbsDown } from 'lucide-react';
+import { Bookmark, Check, CheckCircle2, Heart, ListPlus, Play, Share2, ThumbsDown } from 'lucide-react';
 import type { NewsArticle } from '../types/news';
 import { useI18n, type TranslationKey } from '../lib/i18n';
 import { classifyArticleType, detectAndClarifyClickbait, type EditorialArticleType } from '../lib/localEditorialAI';
 import { evaluateSwipeMove, shouldCommitSwipe, type SwipeAxis } from '../lib/swipePhysics';
+import { shareArticle } from '../lib/shareArticle';
 import { ArticleImage } from './ArticleImage';
 import { SourceIcon } from './SourceIcon';
 
@@ -26,6 +27,7 @@ export interface CardActionsProps {
   onToggleBookmark: (article: NewsArticle) => void;
   onToggleLike: (article: NewsArticle) => void;
   onToggleQueue?: (article: NewsArticle) => void;
+  onToggleRead?: (article: NewsArticle) => void;
   onDismissLessLikeThis?: (article: NewsArticle) => void;
 }
 
@@ -40,15 +42,16 @@ export const CATEGORY_TEXT_STYLES: Record<string, string> = {
   Sport: 'text-orange-700 dark:text-orange-400',
 };
 
-export function ArticleActions({ article, isBookmarked, isLiked, inQueue = false, onToggleBookmark, onToggleLike, onToggleQueue, onDismissLessLikeThis, layout = 'row' }:
-  Omit<CardActionsProps, 'onOpen' | 'isRead' | 'readingProgress'> & { layout?: 'column' | 'row' | 'overlay' }) {
+export function ArticleActions({ article, isBookmarked, isLiked, inQueue = false, isRead = false, onToggleBookmark, onToggleLike, onToggleQueue, onToggleRead, onDismissLessLikeThis, layout = 'row' }:
+  Omit<CardActionsProps, 'onOpen' | 'readingProgress'> & { layout?: 'column' | 'row' | 'overlay' }) {
   const { t } = useI18n();
+  const [sharedRecently, setSharedRecently] = useState(false);
   const overlay = layout === 'overlay';
   const style = overlay
     ? 'bg-black/48 text-white ring-1 ring-white/22 backdrop-blur-md hover:bg-black/68'
     : 'text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]';
   const position = { column: 'flex flex-col', row: 'flex items-center gap-0', overlay: 'absolute bottom-3 right-3 z-20 flex gap-1.5' };
-  const sizeClass = 'h-11 w-11';
+  const sizeClass = overlay ? 'h-11 w-11' : 'h-9 w-9 sm:h-10 sm:w-10';
   const buttonStyle = `reaction-btn flex ${sizeClass} items-center justify-center rounded-full ${style}`;
   return (
     <div className={`${position[layout]} -mr-1.5 shrink-0 items-center`}>
@@ -61,6 +64,45 @@ export function ArticleActions({ article, isBookmarked, isLiked, inQueue = false
           title={t('swipeLessLikeThis')}
         >
           <ThumbsDown size={14} aria-hidden="true" />
+        </button>
+      )}
+      {onToggleRead && !overlay && (
+        <button
+          type="button"
+          className={buttonStyle}
+          data-active={isRead || undefined}
+          onClick={() => onToggleRead(article)}
+          aria-pressed={isRead}
+          aria-label={`${isRead ? t('markUnread') : t('markRead')}: ${article.title}`}
+          title={isRead ? t('markUnread') : t('markRead')}
+        >
+          <CheckCircle2
+            size={15}
+            className={isRead ? 'text-[var(--accent)]' : undefined}
+            aria-hidden="true"
+          />
+        </button>
+      )}
+      {!overlay && (
+        <button
+          type="button"
+          className={`${buttonStyle} hidden sm:flex`}
+          onClick={() => {
+            void shareArticle(article).then(copied => {
+              if (copied) {
+                setSharedRecently(true);
+                window.setTimeout(() => setSharedRecently(false), 1800);
+              }
+            }).catch(() => {});
+          }}
+          aria-label={`${t('share')}: ${article.title}`}
+          title={sharedRecently ? t('linkCopied') : t('share')}
+        >
+          {sharedRecently ? (
+            <Check size={14} className="text-[var(--accent)]" aria-hidden="true" />
+          ) : (
+            <Share2 size={14} aria-hidden="true" />
+          )}
         </button>
       )}
       {onToggleQueue && !overlay && (
@@ -355,7 +397,7 @@ export const HeadlineArticleCard: React.FC<CardActionsProps & { lead?: boolean }
             </span>
           ) : null}
         </div>
-        <ArticleActions article={article} {...actions} layout="row" />
+        <ArticleActions article={article} isRead={isRead} {...actions} layout="row" />
       </div>
       {progressPct > 0 && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] bg-[var(--control)]" aria-hidden="true">
@@ -449,7 +491,7 @@ export const CompactArticleCard: React.FC<CardActionsProps> = React.memo(({
             </span>
           ) : null}
         </div>
-        <ArticleActions article={article} {...actions} layout="row" />
+        <ArticleActions article={article} isRead={isRead} {...actions} layout="row" />
       </div>
       {progressPct > 0 && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] bg-[var(--control)]" aria-hidden="true">

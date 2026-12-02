@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, Headphones, Layers, LoaderCircle, Plus, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCheck, CheckCircle2, ChevronDown, Headphones, Layers, LoaderCircle, Plus, RefreshCw, Sparkles } from 'lucide-react';
 import type { NewsArticle, PersonalizationProfile } from '../types/news';
 import type { HomeStory } from '../lib/newsFeed';
 import { HOME_TABS, type HomeTab } from '../lib/preferences';
@@ -41,6 +41,10 @@ interface HomeViewProps {
   onToggleBookmark: (article: NewsArticle) => void;
   onToggleLike: (article: NewsArticle) => void;
   onToggleQueue?: (article: NewsArticle) => void;
+  onToggleRead?: (article: NewsArticle) => void;
+  onMarkAllRead?: (articleIds: string[]) => void;
+  failedSourceCount?: number;
+  onOpenFailedSources?: () => void;
   onDismissLessLikeThis?: (article: NewsArticle) => void;
   onOpenDiscover?: () => void;
 }
@@ -128,6 +132,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onToggleBookmark,
   onToggleLike,
   onToggleQueue,
+  onToggleRead,
+  onMarkAllRead,
+  failedSourceCount = 0,
+  onOpenFailedSources,
   onDismissLessLikeThis,
   onOpenDiscover,
 }) => {
@@ -182,9 +190,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return stories.filter(story => story.lead.category === activeTopic);
   }, [isToday, activeTopic, stories]);
 
+  const isStoryRead = useCallback(
+    (story: HomeStory) => story.reports.some(report => readSet.has(report.id)),
+    [readSet],
+  );
+
   const readCountInScope = useMemo(
-    () => topicStories.reduce((count, story) => count + (readSet.has(story.lead.id) ? 1 : 0), 0),
-    [topicStories, readSet],
+    () => topicStories.reduce((count, story) => count + (isStoryRead(story) ? 1 : 0), 0),
+    [topicStories, isStoryRead],
   );
   const unreadCountInScope = topicStories.length - readCountInScope;
 
@@ -234,19 +247,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const bookmarkedSet = useMemo(() => new Set(profile.bookmarkedIds), [profile.bookmarkedIds]);
   const likedSet = useMemo(() => new Set(profile.likedIds), [profile.likedIds]);
 
-  const cardProps = ({ lead: article }: HomeStory) => ({
-    article,
-    isBookmarked: bookmarkedSet.has(article.id),
-    isLiked: likedSet.has(article.id),
-    inQueue: queueSet.has(article.id),
-    isRead: readSet.has(article.id),
-    readingProgress: readingProgress[article.id]?.ratio,
-    onOpen: openFromFeed,
-    onToggleBookmark,
-    onToggleLike,
-    onToggleQueue,
-    onDismissLessLikeThis: canSwipeDismiss ? onDismissLessLikeThis : undefined,
-  });
+  const cardProps = (story: HomeStory) => {
+    const article = story.lead;
+    return {
+      article,
+      isBookmarked: bookmarkedSet.has(article.id),
+      isLiked: likedSet.has(article.id),
+      inQueue: queueSet.has(article.id),
+      isRead: isStoryRead(story),
+      readingProgress: readingProgress[article.id]?.ratio,
+      onOpen: openFromFeed,
+      onToggleBookmark,
+      onToggleLike,
+      onToggleQueue,
+      onToggleRead,
+      onDismissLessLikeThis: canSwipeDismiss ? onDismissLessLikeThis : undefined,
+    };
+  };
 
   const uniqueSourcesOf = (reports: NewsArticle[]) => {
     const seen = new Set<string>();
@@ -566,36 +583,72 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         );
                       })}
                     </div>
-                    {(readCountInScope > 0 || unreadOnly) && (
-                      <button
-                        type="button"
-                        aria-pressed={unreadOnly}
-                        onClick={() => setUnreadOnly(prev => !prev)}
-                        className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-2 text-xs font-semibold tabular-nums transition-colors ${
-                          unreadOnly
-                            ? 'text-[var(--accent)]'
-                            : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                        }`}
-                      >
-                        <span>{t('homeUnreadOnly')}</span>
-                        <span className="opacity-75">{unreadCountInScope}</span>
-                      </button>
-                    )}
+                    <div className="flex shrink-0 items-center gap-1">
+                      {onMarkAllRead && unreadCountInScope > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onMarkAllRead(filteredStories.flatMap(story => story.reports.map(r => r.id)))}
+                          title={t('homeMarkAllRead')}
+                          aria-label={t('homeMarkAllRead')}
+                          className="inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-xs font-semibold text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
+                        >
+                          <CheckCheck size={14} aria-hidden="true" />
+                          <span className="hidden sm:inline">{t('homeMarkAllRead')}</span>
+                        </button>
+                      )}
+                      {(readCountInScope > 0 || unreadOnly) && (
+                        <button
+                          type="button"
+                          aria-pressed={unreadOnly}
+                          onClick={() => setUnreadOnly(prev => !prev)}
+                          className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-2 text-xs font-semibold tabular-nums transition-colors ${
+                            unreadOnly
+                              ? 'text-[var(--accent)]'
+                              : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          <span>{t('homeUnreadOnly')}</span>
+                          <span className="opacity-75">{unreadCountInScope}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm text-[var(--muted)]">{viewDescription}</p>
-                    {(readCountInScope > 0 || unreadOnly) && (
-                      <button
-                        type="button"
-                        aria-pressed={unreadOnly}
-                        onClick={() => setUnreadOnly(prev => !prev)}
-                        className="choice-pill shrink-0 whitespace-nowrap text-xs tabular-nums"
-                      >
-                        {t('homeUnreadOnly')} · {unreadCountInScope}
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {onMarkAllRead && unreadCountInScope > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onMarkAllRead(filteredStories.flatMap(story => story.reports.map(r => r.id)))}
+                          className="choice-pill inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs"
+                        >
+                          <CheckCheck size={14} aria-hidden="true" />
+                          {t('homeMarkAllRead')}
+                        </button>
+                      )}
+                      {(readCountInScope > 0 || unreadOnly) && (
+                        <button
+                          type="button"
+                          aria-pressed={unreadOnly}
+                          onClick={() => setUnreadOnly(prev => !prev)}
+                          className="choice-pill shrink-0 whitespace-nowrap text-xs tabular-nums"
+                        >
+                          {t('homeUnreadOnly')} · {unreadCountInScope}
+                        </button>
+                      )}
+                    </div>
                   </div>
+                )}
+                {failedSourceCount > 0 && onOpenFailedSources && (
+                  <button
+                    type="button"
+                    onClick={onOpenFailedSources}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/25 bg-rose-500/10 px-3 py-1 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-500/15 dark:text-rose-300"
+                  >
+                    <AlertTriangle size={13} aria-hidden="true" />
+                    <span>{t('homeFailedFeedsNotice', { count: failedSourceCount })}</span>
+                  </button>
                 )}
                 {isLoading && visibleArticles.length > 0 && (
                   <div className="feed-progress-track" role="progressbar" aria-label={t('refreshing')}>

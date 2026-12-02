@@ -775,7 +775,9 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [activeLanguage, allArticles, androidAutoSettings, audioPositions, cachedStorageReady, featureFlags.androidAuto, radioFavorites, sources]);
 
-  const openSettings = (sec: SettingsSectionTab = 'overview') => {
+  const [sourcesInitialOnlyFailed, setSourcesInitialOnlyFailed] = useState(false);
+  const openSettings = (sec: SettingsSectionTab = 'overview', opts?: { onlyFailed?: boolean }) => {
+    setSourcesInitialOnlyFailed(Boolean(opts?.onlyFailed));
     navigate({ tab: 'settings', settings: sec });
   };
 
@@ -933,6 +935,100 @@ export default function App() {
     setProfile((prev) => toggleArticleDislike(normalizeProfile(prev), article));
     goBack();
   }, [setProfile, goBack]);
+
+  const handleToggleRead = useCallback((article: NewsArticle) => {
+    setProfile(prev => {
+      const normalized = normalizeProfile(prev);
+      const isRead = normalized.readIds.includes(article.id);
+      return {
+        ...normalized,
+        readIds: isRead
+          ? normalized.readIds.filter(id => id !== article.id)
+          : [article.id, ...normalized.readIds].slice(0, 600),
+      };
+    });
+  }, [setProfile]);
+
+  const handleMarkAllRead = useCallback((articleIds: string[]) => {
+    if (!articleIds.length) return;
+    setProfile(prev => {
+      const normalized = normalizeProfile(prev);
+      const existing = new Set(normalized.readIds);
+      const additions = articleIds.filter(id => !existing.has(id));
+      if (!additions.length) return normalized;
+      return {
+        ...normalized,
+        readIds: [...additions, ...normalized.readIds].slice(0, 600),
+      };
+    });
+  }, [setProfile]);
+
+  const handleRetrySource = useCallback(async (source: NewsSource) => {
+    const checkedAt = Date.now();
+    try {
+      if (Capacitor.isNativePlatform()) {
+        const { fetchNativeFeeds } = await import('./lib/nativeFeed');
+        await fetchNativeFeeds(
+          [source],
+          articles => {
+            if (articles.length) {
+              setCachedLiveArticles(prev => mergeFeedArticles(prev, articles, latestRetention.current, Date.now()));
+            }
+          },
+          new AbortController().signal,
+          undefined,
+          result => {
+            setFeedHealth(prev => {
+              const last = prev[source.id]?.url === source.url ? prev[source.id] : undefined;
+              return {
+                ...prev,
+                [source.id]: {
+                  url: source.url,
+                  checkedAt,
+                  ok: result.ok,
+                  count: result.count,
+                  lastSuccess: result.ok ? checkedAt : last?.lastSuccess,
+                  consecutiveFailures: result.ok ? 0 : (last?.consecutiveFailures ?? 0) + 1,
+                },
+              };
+            });
+          },
+        );
+        return;
+      }
+      const resp = await fetch('/api/feeds/fetch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feeds: [source], force: true }),
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (Array.isArray(data.articles) && data.articles.length) {
+        setCachedLiveArticles(prev => mergeFeedArticles(prev, data.articles, latestRetention.current, Date.now()));
+      }
+      if (Array.isArray(data.feedStatuses)) {
+        const status = data.feedStatuses.find((item: FeedResult) => item.sourceId === source.id);
+        if (status) {
+          setFeedHealth(prev => {
+            const last = prev[source.id]?.url === source.url ? prev[source.id] : undefined;
+            return {
+              ...prev,
+              [source.id]: {
+                url: source.url,
+                checkedAt,
+                ok: status.ok,
+                count: status.count,
+                lastSuccess: status.ok ? checkedAt : last?.lastSuccess,
+                consecutiveFailures: status.ok ? 0 : (last?.consecutiveFailures ?? 0) + 1,
+              },
+            };
+          });
+        }
+      }
+    } catch {
+      // Keep existing feedHealth on transient network error
+    }
+  }, [setCachedLiveArticles, setFeedHealth]);
 
   const [undoDismiss, setUndoDismiss] = useState<{
     article: NewsArticle;
@@ -1216,6 +1312,15 @@ export default function App() {
     read: readArticles.length,
   }), [activeSources.length, savedArticles, readArticles.length]);
 
+  const failedSubscribedCount = useMemo(
+    () =>
+      activeSources.reduce((count, src) => {
+        const health = feedHealth[src.id];
+        return count + (health && health.url === src.url && !health.ok ? 1 : 0);
+      }, 0),
+    [activeSources, feedHealth],
+  );
+
   const hasFloatingPlayer = Boolean(activeAudio) || (briefingActive && !location.briefing && !activeArticle);
 
   return (
@@ -1319,6 +1424,10 @@ export default function App() {
             onToggleBookmark={handleToggleBookmark}
             onToggleLike={handleToggleLike}
             onToggleQueue={handleToggleQueue}
+            onToggleRead={handleToggleRead}
+            onMarkAllRead={handleMarkAllRead}
+            failedSourceCount={failedSubscribedCount}
+            onOpenFailedSources={() => openSettings('feeds', { onlyFailed: true })}
             onDismissLessLikeThis={handleDismissLessLikeThis}
           />
         )}
@@ -1457,6 +1566,8 @@ export default function App() {
             key={settingsSection}
             feedHealth={feedHealth}
             initialSection={settingsSection}
+            initialOnlyFailed={sourcesInitialOnlyFailed}
+            fullTextSourceIds={preferences.fullTextSourceIds ?? []}
             sources={sources}
             formatPrefs={formatPrefs}
             aiConfig={aiConfig}
@@ -1475,6 +1586,8 @@ export default function App() {
             onRemoveCustomSource={(id) =>
               setSources((prev) => prev.filter((s) => s.id !== id))
             }
+            onToggleFullText={(sourceId, enabled) => (enabled ? enableFullTextSource(sourceId) : disableFullTextSource(sourceId))}
+            onRetrySource={handleRetrySource}
             onUpdateFormatPrefs={setFormatPrefs}
             onUpdateAIConfig={updateAIConfig}
             onUpdateTTSConfig={updateTTSConfig}
@@ -1612,6 +1725,7 @@ export default function App() {
             isBookmarked={normalizedProfile.bookmarkedIds.includes(activeArticle.id)}
             isLiked={normalizedProfile.likedIds.includes(activeArticle.id)}
             isDisliked={normalizedProfile.dislikedIds.includes(activeArticle.id)}
+            isRead={normalizedProfile.readIds.includes(activeArticle.id)}
             inQueue={readingQueueIds.includes(activeArticle.id)}
             nextQueuedArticle={nextQueuedArticle}
             highlights={highlights}
@@ -1629,6 +1743,7 @@ export default function App() {
             onToggleBookmark={handleToggleBookmark}
             onToggleLike={handleToggleLike}
             onToggleDislike={handleToggleDislike}
+            onToggleRead={handleToggleRead}
             onToggleQueue={handleToggleQueue}
             onAddHighlight={handleAddHighlight}
             onOpenArticle={handleOpenArticle}
