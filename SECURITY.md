@@ -6,13 +6,16 @@ Nenne die betroffene Version, den betroffenen Teil der App, die mögliche Auswir
 
 ## Web-API, Herkunftsprüfung und Rate-Limiting
 
-Sowohl der lokale Express-Server (`server.ts`) als auch die Cloudflare Pages Functions (`functions/api/[[path]].ts` → `src/lib/pagesApi.ts`) nutzen dieselbe gemeinsame Sicherheitslogik in `src/lib/apiCore.ts`:
+Sowohl der lokale Express-Server (`server.ts`) als auch die Cloudflare Pages Functions (`functions/api/[[path]].ts` → `src/lib/pagesApi.ts`) nutzen dieselbe gemeinsame Sicherheitslogik in `src/lib/apiCore.ts` (Details siehe [docs/api-limits.md](docs/api-limits.md)):
 
-- **Herkunftsprüfung (`checkApiOrigin`):** Alle `/api/*`-Endpunkte außer `/api/health` lehnen Anfragen ohne passenden `Origin`-Header **und** ohne `Sec-Fetch-Site: same-origin` (z. B. direkte `curl`-Aufrufe ohne Browser-Kontext) sowie fremde Origins mit HTTP `403` ab. Die Android-App nutzt `CapacitorHttp` direkt auf dem Gerät und ruft die Web-API nicht auf.
-- **Rate-Limiting:** Einheitliche Grenzwerte in Express und Cloudflare Pages (optional über Workers-Bindings `RATE_LIMIT_API`, `RATE_LIMIT_AI`, `RATE_LIMIT_TTS` mit eingebautem Sliding-Window-Fallback):
-  - Allgemein (`/api/*` außer `/api/health`): **65 Anfragen / Minute**
-  - KI-Proxy (`/api/ai/proxy`): **10 Anfragen / Minute**
-  - TTS-Proxy (`/api/tts/proxy`): **20 Anfragen / Minute**
+- **Herkunftsprüfung (`checkApiOrigin`):** Alle `/api/*`-Endpunkte außer `/api/health` lehnen Anfragen ohne passenden `Origin`-Header **und** ohne `Sec-Fetch-Site: same-origin` sowie fremde Origins mit HTTP `403` ab. Im Browser verhindert das Cross-Site-Aufrufe fremder Websites; gegen direkte Skript-/`curl`-Aufrufe schützt es nicht, da Nicht-Browser-Clients diese Header selbst setzen können. Die Android-App ruft die Web-API nicht auf.
+- **Rate-Limiting:** Einheitliche Grenzwerte in Express und Cloudflare Pages (optional über Workers-Bindings `RATE_LIMIT_API`, `RATE_LIMIT_AI`, `RATE_LIMIT_TTS`, `RATE_LIMIT_FEED_FORCE` gemäß `wrangler.toml.example`):
+  - Allgemein (`/api/*` außer `/api/health`): **65 Anfragen / Minute** (Pages-Fallback ohne Binding: **30 / Min.**)
+  - Erzwungener Feed-Abruf (`POST /api/feeds/fetch` mit `force: true`): **6 Anfragen / Minute** (Pages-Fallback ohne Binding: **3 / Min.**)
+  - KI-Proxy (`/api/ai/proxy`): **10 Anfragen / Minute** (Pages-Fallback ohne Binding: **5 / Min.**)
+  - TTS-Proxy (`/api/tts/proxy`): **20 Anfragen / Minute** (Pages-Fallback ohne Binding: **10 / Min.**)
+  - Fehlen auf Cloudflare Pages Bindings, warnt der Isolate einmalig und `GET /api/health` weist `rateLimit.fallbackActive` ohne Geheimnisse aus.
+- **Unbekannte API-Pfade:** Unbekannte `/api/*`-Routen liefern auf Express und Pages für alle Methoden HTTP `404` JSON statt `index.html`.
 - **SSRF- und Redirect-Schutz:** Alle ausgehenden URLs werden über `isSafeHttpUrl` (keine privaten IPs, Loopback, internen Domains oder Infrastruktur-Ports) validiert; Express erzwingt zusätzlich DNS-Pinning über `src/lib/publicHttp.ts`. Sensible Header werden bei domänenübergreifenden Weiterleitungen entfernt.
 - **Kein Logging von Schlüsseln:** `redactSecrets()` maskiert gängige API-Key-Muster in Fehlerantworten. Weder Diagnose noch Proxy-Logs schreiben API-Schlüssel.
 - **Web-Schlüsselspeicherung:** Im Web liegen optionale KI- und TTS-Schlüssel standardmäßig nur im flüchtigen `sessionStorage` (`src/lib/webSecretStorage.ts`). Dauerhaftes Speichern in `localStorage` erfolgt ausschließlich nach expliziter Opt-in-Einwilligung.

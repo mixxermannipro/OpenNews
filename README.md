@@ -103,7 +103,7 @@ npm run android:release -- 10
 
 ## Tests & Qualitätssicherung
 
-- **Web-Unit-Tests:** 261 Tests in 41 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
+- **Web-Unit-Tests:** 268 Tests in 41 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
 - **Android-JUnit-Tests:** 19 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
 - **Playwright E2E:** 19 Browsertests in 3 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`)
 - **CI & Sicherheit:** Web-Budget-Limit (`170 KiB` gzip), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrikprüfung
@@ -118,6 +118,7 @@ Alle Details zu Funktionen, API-Routen, Umgebungsvariablen, Datenschutz und Rele
 | [PRODUCT.md](PRODUCT.md) | Abgrenzung Kernfunktionen (v0.2) vs. optionale Feature-Flags & Plattformstatus |
 | [CHANGELOG.md](CHANGELOG.md) | Versionshistorie und Änderungen ab `0.2.0` |
 | [docs/datenschutz.md](docs/datenschutz.md) | Datenschutzerklärung für Web und Android |
+| [docs/api-limits.md](docs/api-limits.md) | API-Rate-Limits (Express vs. Pages), Fallback, `force`-Limit & `wrangler.toml.example` |
 | [docs/artikelvolltext.md](docs/artikelvolltext.md) | Opt-in-Volltext, Readability, Opt-out & Offline-Kopien |
 | [docs/quellen-rechte.md](docs/quellen-rechte.md) | Feed-Quellen, Urheberrecht, Paywalls & Takedown-Ablauf |
 | [docs/android-release.md](docs/android-release.md) | Play-Store-Signierung, Android Vitals, 30/60-Min.-Intervall & Checkliste |

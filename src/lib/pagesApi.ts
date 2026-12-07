@@ -12,6 +12,11 @@ import {
   MAX_JSON_BODY_BYTES,
   MAX_RESPONSE_BYTES,
   RATE_LIMIT_AI,
+  RATE_LIMIT_FALLBACK_AI,
+  RATE_LIMIT_FALLBACK_FEED_FORCE,
+  RATE_LIMIT_FALLBACK_GENERAL,
+  RATE_LIMIT_FALLBACK_TTS,
+  RATE_LIMIT_FEED_FORCE,
   RATE_LIMIT_GENERAL,
   RATE_LIMIT_TTS,
   rateLimitHeaders,
@@ -37,6 +42,7 @@ export interface PagesApiEnv {
   RATE_LIMIT_API?: CloudflareRateLimitBinding;
   RATE_LIMIT_AI?: CloudflareRateLimitBinding;
   RATE_LIMIT_TTS?: CloudflareRateLimitBinding;
+  RATE_LIMIT_FEED_FORCE?: CloudflareRateLimitBinding;
 }
 
 export interface PagesApiDeps {
@@ -50,13 +56,50 @@ export interface PagesApiDeps {
     general?: RateLimiter;
     ai?: RateLimiter;
     tts?: RateLimiter;
+    feedForce?: RateLimiter;
   };
   disableRateLimit?: boolean;
 }
 
-const defaultGeneralLimiter = createSlidingWindowLimiter(RATE_LIMIT_GENERAL);
-const defaultAiLimiter = createSlidingWindowLimiter(RATE_LIMIT_AI);
-const defaultTtsLimiter = createSlidingWindowLimiter(RATE_LIMIT_TTS);
+const RATE_LIMIT_BINDING_NAMES = [
+  'RATE_LIMIT_API',
+  'RATE_LIMIT_AI',
+  'RATE_LIMIT_TTS',
+  'RATE_LIMIT_FEED_FORCE',
+] as const;
+
+let defaultGeneralLimiter = createSlidingWindowLimiter(RATE_LIMIT_FALLBACK_GENERAL);
+let defaultAiLimiter = createSlidingWindowLimiter(RATE_LIMIT_FALLBACK_AI);
+let defaultTtsLimiter = createSlidingWindowLimiter(RATE_LIMIT_FALLBACK_TTS);
+let defaultFeedForceLimiter = createSlidingWindowLimiter(RATE_LIMIT_FALLBACK_FEED_FORCE);
+let warnedMissingRateLimitBindings = false;
+
+export function getRateLimitBindingStatus(env: PagesApiEnv): {
+  mode: 'bindings' | 'partial-fallback' | 'memory-fallback';
+  fallbackActive: boolean;
+  missingBindings: string[];
+} {
+  const missingBindings = RATE_LIMIT_BINDING_NAMES.filter((name) => !env[name]);
+  const mode =
+    missingBindings.length === 0
+      ? 'bindings'
+      : missingBindings.length === RATE_LIMIT_BINDING_NAMES.length
+        ? 'memory-fallback'
+        : 'partial-fallback';
+  return {
+    mode,
+    fallbackActive: missingBindings.length > 0,
+    missingBindings: [...missingBindings],
+  };
+}
+
+export function resetRateLimitStateForTests(): void {
+  warnedMissingRateLimitBindings = false;
+  defaultGeneralLimiter = createSlidingWindowLimiter(RATE_LIMIT_FALLBACK_GENERAL);
+  defaultAiLimiter = createSlidingWindowLimiter(RATE_LIMIT_FALLBACK_AI);
+  defaultTtsLimiter = createSlidingWindowLimiter(RATE_LIMIT_FALLBACK_TTS);
+  defaultFeedForceLimiter = createSlidingWindowLimiter(RATE_LIMIT_FALLBACK_FEED_FORCE);
+}
 
 const PAGES_FEED_CACHE_TTL_MS = 3 * 60_000;
 const MAX_PAGES_FEED_CACHE_ENTRIES = 120;
@@ -235,19 +278,36 @@ export async function handlePagesApiRequest(
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();
+  const bindingStatus = getRateLimitBindingStatus(env);
+
+  if (!deps.disableRateLimit && !deps.rateLimiters && bindingStatus.fallbackActive && !warnedMissingRateLimitBindings) {
+    warnedMissingRateLimitBindings = true;
+    console.warn(
+      `[OpenNews] Cloudflare Rate-Limit-Bindings fehlen (${bindingStatus.missingBindings.join(', ')}). Strenger In-Memory-Fallback pro Isolate aktiv.`,
+    );
+  }
 
   if (path === '/api/health' && method === 'GET') {
-    return jsonResponse({ ok: true, service: 'OpenNews', runtime: 'cloudflare-pages' });
+    return jsonResponse({
+      ok: true,
+      service: 'OpenNews',
+      runtime: 'cloudflare-pages',
+      rateLimit: {
+        mode: bindingStatus.mode,
+        fallbackActive: bindingStatus.fallbackActive,
+        missingBindings: bindingStatus.missingBindings,
+      },
+    });
   }
 
   let limitHeaders: Record<string, string> = {};
+  const clientKey = resolveClientKey(request, env.OPENNEWS_TRUST_XFF === '1');
   if (!deps.disableRateLimit) {
-    const clientKey = resolveClientKey(request, env.OPENNEWS_TRUST_XFF === '1');
     const generalResult = await enforceLimit(
       env.RATE_LIMIT_API,
       deps.rateLimiters?.general ?? defaultGeneralLimiter,
       `api:${clientKey}`,
-      RATE_LIMIT_GENERAL,
+      env.RATE_LIMIT_API ? RATE_LIMIT_GENERAL : RATE_LIMIT_FALLBACK_GENERAL,
       'Zu viele Anfragen. Bitte versuche es gleich erneut.',
     );
     if (generalResult.response) return generalResult.response;
@@ -258,7 +318,7 @@ export async function handlePagesApiRequest(
         env.RATE_LIMIT_AI,
         deps.rateLimiters?.ai ?? defaultAiLimiter,
         `ai:${clientKey}`,
-        RATE_LIMIT_AI,
+        env.RATE_LIMIT_AI ? RATE_LIMIT_AI : RATE_LIMIT_FALLBACK_AI,
         'Zu viele KI-Anfragen. Bitte versuche es gleich erneut.',
       );
       if (aiResult.response) return aiResult.response;
@@ -270,7 +330,7 @@ export async function handlePagesApiRequest(
         env.RATE_LIMIT_TTS,
         deps.rateLimiters?.tts ?? defaultTtsLimiter,
         `tts:${clientKey}`,
-        RATE_LIMIT_TTS,
+        env.RATE_LIMIT_TTS ? RATE_LIMIT_TTS : RATE_LIMIT_FALLBACK_TTS,
         'Zu viele Vorlese-Anfragen. Bitte versuche es gleich erneut.',
       );
       if (ttsResult.response) return ttsResult.response;
@@ -306,6 +366,17 @@ export async function handlePagesApiRequest(
     const parsed = await readJsonBody(request);
     if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status, limitHeaders);
     const forceRefresh = parsed.value.force === true;
+    if (forceRefresh && !deps.disableRateLimit) {
+      const forceResult = await enforceLimit(
+        env.RATE_LIMIT_FEED_FORCE,
+        deps.rateLimiters?.feedForce ?? defaultFeedForceLimiter,
+        `feed-force:${clientKey}`,
+        env.RATE_LIMIT_FEED_FORCE ? RATE_LIMIT_FEED_FORCE : RATE_LIMIT_FALLBACK_FEED_FORCE,
+        'Zu viele erzwungene Feed-Aktualisierungen. Bitte versuche es gleich erneut.',
+      );
+      if (forceResult.response) return forceResult.response;
+      limitHeaders = forceResult.headers;
+    }
     const now = Date.now();
     return toResponse(
       await handleFeedsFetch(parsed.value, runtimeDeps, {
@@ -365,5 +436,5 @@ export async function handlePagesApiRequest(
     return toResponse(await handleTtsProxy(parsed.value, runtimeDeps), limitHeaders);
   }
 
-  return jsonResponse({ error: 'Not found' }, 404, limitHeaders);
+  return jsonResponse({ error: 'Not found' }, 404, { 'Cache-Control': 'no-store', ...limitHeaders });
 }

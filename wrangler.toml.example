@@ -1,0 +1,52 @@
+# Beispiel-Konfiguration für Cloudflare Pages / Wrangler (ohne echte IDs)
+# Kopiere bei Bedarf die Rate-Limit-Bindings in deine eigene wrangler.toml oder
+# trage sie unter Cloudflare Dashboard -> Workers & Pages -> opennews-app ->
+# Settings -> Bindings ein.
+#
+# Hinweise für den Betreiber:
+# - Die Werte unter `namespace_id` sind nur Platzhalter (accountweit eindeutige
+#   positive Ganzzahlen als String wählen, z. B. "1001" bis "1004").
+# - Cloudflare Workers Rate-Limit-Bindings zählen pro Cloudflare-Standort
+#   näherungsweise und werden im Dashboard nicht direkt bearbeitet; optional
+#   zusätzlich Cloudflare WAF Rate Limiting Rules auf der Zone konfigurieren.
+# - Umgebungsvariablen im Dashboard setzen:
+#   * OPENNEWS_ORIGIN = "https://opennews-app.pages.dev" (empfohlen)
+#   * OPENNEWS_OPTOUT_DOMAINS = "" (optional, kommagetrennte Domains)
+#   * OPENNEWS_DIAGNOSTICS = "0" (optional "1" für anonyme Fehlerzähler)
+#   * OPENNEWS_TRUST_XFF = "" (nur für lokale Tests / vertraute Proxys auf "1")
+
+name = "opennews-app"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "dist-pages"
+
+[[ratelimits]]
+name = "RATE_LIMIT_API"
+namespace_id = "1001"
+
+[ratelimits.simple]
+limit = 65
+period = 60
+
+[[ratelimits]]
+name = "RATE_LIMIT_AI"
+namespace_id = "1002"
+
+[ratelimits.simple]
+limit = 10
+period = 60
+
+[[ratelimits]]
+name = "RATE_LIMIT_TTS"
+namespace_id = "1003"
+
+[ratelimits.simple]
+limit = 20
+period = 60
+
+[[ratelimits]]
+name = "RATE_LIMIT_FEED_FORCE"
+namespace_id = "1004"
+
+[ratelimits.simple]
+limit = 6
+period = 60
