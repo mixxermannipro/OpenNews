@@ -1,10 +1,9 @@
 import express from 'express';
-import { JSDOM } from 'jsdom';
-import { extractArticle, preStripHtml } from './src/lib/articleExtraction.ts';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { fetchPublic, readPublicText } from './src/lib/publicHttp.ts';
 import {
+  ArticleExtractHttpError,
   checkApiOrigin,
   handleAiProxy,
   handleArticleExtract,
@@ -20,6 +19,10 @@ import {
   type ApiResult,
   type ApiRuntimeDeps,
 } from './src/lib/apiCore.ts';
+import {
+  createArticleExtractRunner,
+  type ArticleExtractLimits,
+} from './src/lib/articleExtractPool.ts';
 import { hasPaywallMarkup, hasRobotsNoArchiveOrNoAi } from './src/lib/publisherPolicy.ts';
 import http from 'node:http';
 import { isIP } from 'node:net';
@@ -47,6 +50,7 @@ export interface ServerAppOptions {
   runtimeDeps?: Partial<ApiRuntimeDeps>;
   disableRateLimit?: boolean;
   configuredOrigin?: string;
+  extractLimits?: Partial<ArticleExtractLimits>;
 }
 
 async function sendJson(
@@ -245,26 +249,42 @@ export function createApp(options: ServerAppOptions = {}) {
   const defaultFetchPublic: ApiRuntimeDeps['fetchPublic'] = async (url, init) =>
     fetchPublic(url, init as NonNullable<Parameters<typeof fetchPublic>[1]>) as unknown as Response;
 
+  const extractRunner = createArticleExtractRunner(options.extractLimits);
+  app.locals.closeExtractRunner = () => extractRunner.close();
+
   const runtimeDeps: ApiRuntimeDeps = {
     fetchPublic: options.runtimeDeps?.fetchPublic ?? defaultFetchPublic,
     readPublicText: options.runtimeDeps?.readPublicText ?? defaultReadText,
     extractArticle: options.runtimeDeps?.extractArticle ?? (async (resp, finalUrl, articleTitle) => {
-      const rawHtml = await (options.runtimeDeps?.readPublicText ?? defaultReadText)(resp, 2 * 1024 * 1024);
+      const rawLength = resp.headers.get('content-length');
+      const declaredLength = rawLength !== null && /^\d+$/.test(rawLength.trim()) ? Number(rawLength.trim()) : null;
+      if (declaredLength !== null && declaredLength > extractRunner.limits.maxHtmlBytes) {
+        await resp.body?.cancel().catch(() => {});
+        throw new ArticleExtractHttpError(413, 'Artikel-HTML überschreitet das Größenlimit.');
+      }
+
+      let rawHtml: string;
+      try {
+        rawHtml = await (options.runtimeDeps?.readPublicText ?? defaultReadText)(resp, extractRunner.limits.maxHtmlBytes);
+      } catch (err) {
+        if (err instanceof Error && /exceeds size limit/i.test(err.message)) {
+          throw new ArticleExtractHttpError(413, 'Artikel-HTML überschreitet das Größenlimit.');
+        }
+        throw err;
+      }
+
       if (hasRobotsNoArchiveOrNoAi(resp.headers, rawHtml)) {
         return { paragraphs: [], headingIndexes: [], unavailable: true };
       }
       if (hasPaywallMarkup(rawHtml)) {
         return { paragraphs: [], headingIndexes: [], unavailable: true, blockedWall: true };
       }
-      const cleanHtml = preStripHtml(rawHtml);
-      const dom = new JSDOM(cleanHtml, { url: finalUrl });
-      try {
-        const extracted = extractArticle(dom.window.document, finalUrl, articleTitle);
-        if (extracted.paragraphs.length > 0) return extracted;
-        return { ...extracted, unavailable: true };
-      } finally {
-        dom.window.close();
-      }
+
+      const responseHeaders: Array<[string, string]> = [];
+      resp.headers.forEach((value, key) => {
+        responseHeaders.push([key, value]);
+      });
+      return extractRunner.extract(rawHtml, finalUrl, articleTitle, responseHeaders);
     }),
     diagnosticsEnabled: options.runtimeDeps?.diagnosticsEnabled ?? process.env.OPENNEWS_DIAGNOSTICS === '1',
     optOutDomainsCsv: options.runtimeDeps?.optOutDomainsCsv ?? process.env.OPENNEWS_OPTOUT_DOMAINS,
@@ -417,6 +437,10 @@ export async function start() {
   });
 
   const shutdown = () => {
+    const closeRunner = typeof app.locals.closeExtractRunner === 'function'
+      ? (app.locals.closeExtractRunner as () => Promise<void>)
+      : undefined;
+    void closeRunner?.();
     httpServer.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 5000).unref();
   };

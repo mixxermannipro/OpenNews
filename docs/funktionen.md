@@ -63,6 +63,10 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | `RATE_LIMIT_API`, `RATE_LIMIT_AI`, `RATE_LIMIT_TTS`, `RATE_LIMIT_FEED_FORCE` | optional | Cloudflare-Workers-Rate-Limit-Bindings (siehe `wrangler.toml.example`; ohne Bindings greift ein strengerer In-Memory-Fallback pro Isolate) |
 | `OPENNEWS_DIAGNOSTICS` | nicht gesetzt | `1` aktiviert den anonymisierten Diagnose-Empfang unter `/api/diagnostics` |
 | `OPENNEWS_OPTOUT_DOMAINS` | nicht gesetzt | Kommagetrennte Verlags-Domains für Volltext-Sperre |
+| `OPENNEWS_ARTICLE_MAX_BYTES` | `1048576` (1 MiB) | Maximale HTML-Eingabegröße für den Artikel-Extractor im Express-Server (`65536`–`4194304` Bytes) |
+| `OPENNEWS_ARTICLE_PARSE_TIMEOUT_MS` | `3000` (3 s) | Zeitlimit pro Worker-Thread-Parse-Job bei `/api/article/extract` (`200`–`15000` ms) |
+| `OPENNEWS_ARTICLE_PARSE_CONCURRENCY` | `2` | Maximale parallele JSDOM-Worker im Express-Server (`1`–`8`) |
+| `OPENNEWS_ARTICLE_PARSE_MAX_QUEUE` | `8` | Maximale Warteschlange für ausstehende Parse-Jobs (`0`–`64`; danach HTTP `503` + `Retry-After`) |
 | `OPENNEWS_FIREBASE_PROJECT` | nicht gesetzt | Firebase-Projekt-ID für `npm run push:worker` |
 | `OPENNEWS_PUSH_STATE` | `./opennews-push-state.json` | Statusdatei des Push-Workers |
 | `OPENNEWS_UPLOAD_KEYSTORE`, `OPENNEWS_UPLOAD_ALIAS` | lokal | Pfad und Alias des Upload-Keystores für `npm run android:release` |

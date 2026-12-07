@@ -20,12 +20,25 @@ import { ensureWavBytes } from './ttsClient.ts';
 import type { NewsArticle, NewsSource } from '../types/news.ts';
 
 export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+export const DEFAULT_ARTICLE_MAX_BYTES = 1 * 1024 * 1024;
 export const MAX_TRANSCRIPT_BYTES = 512 * 1024;
 export const MAX_TTS_BYTES = 10 * 1024 * 1024;
 export const MAX_JSON_BODY_BYTES = 128 * 1024;
 export const MAX_AI_PROMPT_CHARS = 60_000;
 export const MAX_AI_MODEL_CHARS = 120;
 export const SAFE_MODEL_RE = /^[A-Za-z0-9._:/-]+$/;
+
+export class ArticleExtractHttpError extends Error {
+  readonly status: number;
+  readonly retryAfterSeconds?: number;
+
+  constructor(status: number, message: string, retryAfterSeconds?: number) {
+    super(message);
+    this.name = 'ArticleExtractHttpError';
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
 
 export const RATE_LIMIT_GENERAL = { windowMs: 60_000, limit: 65 } as const;
 export const RATE_LIMIT_AI = { windowMs: 60_000, limit: 10 } as const;
@@ -807,7 +820,22 @@ export async function handleArticleExtract(
       };
     }
 
-    const rawHtml = await deps.readPublicText(resp, 2 * 1024 * 1024);
+    const rawLength = resp.headers.get('content-length');
+    const declaredLength = rawLength !== null && /^\d+$/.test(rawLength.trim()) ? Number(rawLength.trim()) : null;
+    if (declaredLength !== null && declaredLength > DEFAULT_ARTICLE_MAX_BYTES) {
+      await resp.body?.cancel().catch(() => {});
+      throw new ArticleExtractHttpError(413, 'Artikel-HTML überschreitet das Größenlimit.');
+    }
+
+    let rawHtml: string;
+    try {
+      rawHtml = await deps.readPublicText(resp, DEFAULT_ARTICLE_MAX_BYTES);
+    } catch (err) {
+      if (err instanceof Error && /exceeds size limit/i.test(err.message)) {
+        throw new ArticleExtractHttpError(413, 'Artikel-HTML überschreitet das Größenlimit.');
+      }
+      throw err;
+    }
     if (hasRobotsNoArchiveOrNoAi(resp.headers, rawHtml)) {
       return {
         status: 200,
@@ -831,7 +859,23 @@ export async function handleArticleExtract(
       body: { paragraphs: [], headingIndexes: [], unavailable: true },
       kind: 'json',
     };
-  } catch {
+  } catch (err) {
+    if (err instanceof ArticleExtractHttpError) {
+      return {
+        status: err.status,
+        headers: {
+          'Cache-Control': 'no-store',
+          ...(err.retryAfterSeconds ? { 'Retry-After': String(err.retryAfterSeconds) } : {}),
+        },
+        body: {
+          error: err.message,
+          paragraphs: [],
+          headingIndexes: [],
+          unavailable: true,
+        },
+        kind: 'json',
+      };
+    }
     if (optedOut) {
       return {
         status: 200,
