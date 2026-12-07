@@ -13,6 +13,12 @@ Alle wesentlichen Änderungen an **OpenNews** werden in dieser Datei dokumentier
 - **REUSE- & Marken-Dokumentation:** `REUSE.toml`, `LICENSES/OFL-1.1.txt` für die Web-Schriften sowie `TRADEMARKS.md` (Name und Logo von OpenNews bleiben geschützt).
 - **AGPL-§13-Quellcode-Link:** Link „Quellcode“ auf das GitHub-Repository (konfigurierbar über `VITE_SOURCE_URL` in `.env.example`) im Website-Footer sowie in der App unter **Einstellungen → Über** (Web und Android).
 
+## [0.2.1] - 2026-12-07
+
+### Hinzugefügt
+- **Einheitliche Versionsquelle (`version.properties`):** App-Version (`0.2.1`, Build `10`) wird zentral in `version.properties` gepflegt und beim Build automatisch in `package.json`, `apps/website/package.json`, `/version.json` sowie **Einstellungen → Über** ausgespielt.
+- **PWA-Update-Hinweis & Web-Deployment:** Service Worker nutzt `registerType: 'prompt'` mit sichtbarem Update-Banner (`Neue Version verfügbar` / `Neu laden`) und speist `/version.json` (`Cache-Control: no-store`); neue Workflows `web-deploy.yml` und `web-version-check.yml` sowie Doku in `docs/web-deployment.md`.
+
 ## [0.2.0] - 2026-11-26
 
 ### Hinzugefügt

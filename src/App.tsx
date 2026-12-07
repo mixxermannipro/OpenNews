@@ -50,7 +50,7 @@ import { STORAGE_QUOTA_EVENT } from './lib/storage';
 import { runStorageMigrations } from './lib/storageMigrations';
 import type { SettingsSectionTab } from './components/SettingsView';
 
-import { OfflineIndicator } from './components/PWAInstallButton';
+import { OfflineIndicator, PWAUpdateBanner } from './components/PWAInstallButton';
 
 import { resolveHomeTab, type AppPreferences, type HomeTab } from './lib/preferences';
 import { clearAIResults, pruneAIResults } from './lib/aiCache';
@@ -1436,6 +1436,7 @@ export default function App() {
         {activeLanguage === 'de' ? 'Zum Inhalt springen' : 'Skip to content'}
       </a>
       <OfflineIndicator />
+      <PWAUpdateBanner />
 
       {/* In-App Breaking Notification Banner */}
       {alertBanner && (

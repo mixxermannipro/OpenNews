@@ -1,0 +1,81 @@
+name: Web Deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'apps/website/**'
+      - 'scripts/**'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'version.properties'
+      - '.github/workflows/web-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix apps/website ci
+
+      - name: Verify single version, docs metrics and web build
+        run: |
+          npm run lint
+          npm test
+          node scripts/check-docs-metrics.mjs
+          npm run build:pages
+
+      - name: Verify /version.json artifacts
+        run: |
+          node -e '
+            import fs from "node:fs";
+            import { readAppVersion } from "./scripts/lib/appVersion.mjs";
+            const expected = readAppVersion();
+            for (const p of ["dist-pages/version.json", "dist-pages/app/version.json"]) {
+              const data = JSON.parse(fs.readFileSync(p, "utf8"));
+              if (data.version !== expected.version || data.versionCode !== expected.versionCode || !data.commit) {
+                throw new Error(`Invalid version payload in ${p}: ${JSON.stringify(data)}`);
+              }
+              console.log(`Verified ${p}:`, data);
+            }
+          ' --input-type=module
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cloudflare-pages-bundle
+          path: dist-pages
+          retention-days: 7
+
+      - name: Deploy to Cloudflare Pages (when Actions secrets are configured)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare Pages Git-Integration aktiv (CLOUDFLARE_API_TOKEN/CLOUDFLARE_ACCOUNT_ID nicht als Actions-Secrets gesetzt)." >> "$GITHUB_STEP_SUMMARY"
+            echo "Um Deployments zusätzlich direkt über GitHub Actions auszulösen, können optional CLOUDFLARE_API_TOKEN und CLOUDFLARE_ACCOUNT_ID hinterlegt werden." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          npx --yes wrangler@4 pages deploy dist-pages --project-name=opennews-app --branch=main

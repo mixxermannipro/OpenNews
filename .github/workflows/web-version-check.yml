@@ -1,0 +1,43 @@
+name: Web Version Check
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-live-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+
+      - name: Compare live /version.json against version.properties
+        run: |
+          node --input-type=module -e '
+            import { readAppVersion } from "./scripts/lib/appVersion.mjs";
+            const expected = readAppVersion();
+            const endpoints = [
+              "https://opennews-app.pages.dev/version.json",
+              "https://opennews-app.pages.dev/app/version.json",
+            ];
+            for (const url of endpoints) {
+              const res = await fetch(url, { cache: "no-store" });
+              if (!res.ok) {
+                throw new Error(`${url} returned HTTP ${res.status}`);
+              }
+              const payload = await res.json();
+              console.log(url, payload);
+              if (payload.version !== expected.version || payload.versionCode !== expected.versionCode) {
+                throw new Error(
+                  `Version mismatch at ${url}: expected ${expected.version} (${expected.versionCode}), got ${payload.version} (${payload.versionCode})`,
+                );
+              }
+            }
+          '

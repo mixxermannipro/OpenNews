@@ -30,7 +30,7 @@ keytool -genkeypair -storetype PKCS12 -keystore "$OPENNEWS_UPLOAD_KEYSTORE" \
 Für jedes Paket von einem sauberen Checkout aus arbeiten. Für den ersten
 Play-Upload kann der Versionscode 1 verwendet werden, sofern er in Play
 Console frei ist. Für weitere Uploads eine Zahl über dem höchsten bereits
-verwendeten Code wählen. `versionName` stammt aus `package.json`.
+verwendeten Code wählen. `versionName` und `versionCode` stammen zentral aus `version.properties` (synchron mit `package.json`, `apps/website/package.json` und `/version.json`, siehe [web-deployment.md](web-deployment.md)).
 
 ```sh
 npm run android:release -- 1

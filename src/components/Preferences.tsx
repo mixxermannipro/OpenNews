@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { PWAInstallButton } from './PWAInstallButton';
+import { formatBuildInfo } from '../lib/appVersion';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DEFAULT_PREFERENCES,
@@ -596,6 +597,9 @@ export function ProfileView({ page, onPage, onBack, onSaved, onHistory, onSource
       </div>}
       {page === 'about' && <div className="settings-group p-5 space-y-3 leading-relaxed">
         <p className="font-semibold">OpenNews</p>
+        <p className="text-xs font-mono text-[var(--muted)]" data-testid="about-app-version">
+          {formatBuildInfo()}
+        </p>
         <p className="text-sm text-[var(--muted)]">Copyright (c) 2026 Manuel Blasaditsch</p>
         <p className="text-sm">{t('settingsAboutLicense')}</p>
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

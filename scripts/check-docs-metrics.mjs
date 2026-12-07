@@ -1,11 +1,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { readAppVersion } from './lib/appVersion.mjs';
 
 const root = process.cwd();
 const readmePath = path.join(root, 'README.md');
+const productPath = path.join(root, 'PRODUCT.md');
 const changelogPath = path.join(root, 'CHANGELOG.md');
+const appVersion = readAppVersion(root);
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const websitePkg = JSON.parse(fs.readFileSync(path.join(root, 'apps/website/package.json'), 'utf8'));
+
+if (pkg.version !== appVersion.version) {
+  console.error(`package.json version (${pkg.version}) does not match version.properties (${appVersion.version}).`);
+  process.exit(1);
+}
+if (websitePkg.version !== appVersion.version) {
+  console.error(
+    `apps/website/package.json version (${websitePkg.version}) does not match version.properties (${appVersion.version}).`,
+  );
+  process.exit(1);
+}
 
 const readmeLines = fs.readFileSync(readmePath, 'utf8').split(/\r?\n/);
 if (readmeLines.length >= 250) {
@@ -15,6 +30,15 @@ if (readmeLines.length >= 250) {
 
 // Verify every local markdown link in README.md resolves cleanly on disk.
 const readmeText = readmeLines.join('\n');
+if (!readmeText.includes(`version-${appVersion.version}-`) || !readmeText.includes(`(${'`'}${appVersion.version}${'`'})`)) {
+  console.error(`README.md is missing current version ${appVersion.version} from version.properties.`);
+  process.exit(1);
+}
+const productText = fs.readFileSync(productPath, 'utf8');
+if (!productText.includes(`v${appVersion.version}`)) {
+  console.error(`PRODUCT.md is missing current version v${appVersion.version} from version.properties.`);
+  process.exit(1);
+}
 const linkRe = /\]\(([^)#\s]+(?:#[^)\s]*)?)\)/g;
 const missingLinks = [];
 for (const match of readmeText.matchAll(linkRe)) {
@@ -31,14 +55,14 @@ if (missingLinks.length > 0) {
   process.exit(1);
 }
 
-// Verify CHANGELOG.md documents the current package.json version.
+// Verify CHANGELOG.md documents the current version.properties version.
 if (!fs.existsSync(changelogPath)) {
   console.error('CHANGELOG.md is missing.');
   process.exit(1);
 }
 const changelogText = fs.readFileSync(changelogPath, 'utf8');
-if (!changelogText.includes(`## [${pkg.version}]`)) {
-  console.error(`CHANGELOG.md does not contain a heading for [${pkg.version}].`);
+if (!changelogText.includes(`## [${appVersion.version}]`)) {
+  console.error(`CHANGELOG.md does not contain a heading for [${appVersion.version}].`);
   process.exit(1);
 }
 
