@@ -300,7 +300,7 @@ export const DE = {
   settingsBgPlayback: 'Hintergrundwiedergabe',
   settingsBgPlaybackHelp: 'Der Ton direkt abspielbarer Beiträge läuft weiter, wenn du die App verlässt oder dein Gerät sperrst.',
   settingsBackupExport: 'Sicherung exportieren',
-  settingsRadioUsageReset: 'Radio-Nutzung zurücksetzen',
+  settingsRadioUsageReset: 'Radio-Nutzung löschen',
   settingsBackupImport: 'Sicherung importieren',
   settingsBackupDesc: 'Sichere Abos, Reaktionen und Lesezeichen als Datei. Beim Import werden die Einträge zusammengeführt.',
   settingsPrivacyNote1: 'Deine Einstellungen, Interessen und Leseliste werden auf diesem Gerät gespeichert. OpenNews braucht dafür kein Konto.',
