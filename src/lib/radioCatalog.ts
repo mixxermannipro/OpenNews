@@ -52,6 +52,7 @@ export const RADIO_STATIONS: readonly RadioStation[] = [
     accentColor: '#1D4ED8',
     category: 'news',
     keywords: ['dlf', 'deutschlandfunk', 'nachrichten', 'inforadio', 'politik'],
+    aliases: ['deutschlandfunk', 'дойчландфунк', 'دويتشلاندفونك'],
   },
   {
     id: 'dlf-kultur',
@@ -220,6 +221,7 @@ export const RADIO_STATIONS: readonly RadioStation[] = [
     accentColor: '#DC2626',
     category: 'international',
     keywords: ['bbc', 'world service', 'uk', 'english', 'global'],
+    aliases: ['بي بي سي', 'Би-би-си', 'bbc radio'],
   },
   {
     id: 'npr-live',
@@ -262,6 +264,7 @@ export const RADIO_STATIONS: readonly RadioStation[] = [
     accentColor: '#E11D48',
     category: 'international',
     keywords: ['france inter', 'radio france', 'francais', 'culture'],
+    aliases: ['فرانس انتر', 'франс интер'],
   },
   {
     id: 'rfi-monde',
@@ -458,6 +461,7 @@ export const RADIO_STATIONS: readonly RadioStation[] = [
     accentColor: '#DC2626',
     category: 'music',
     keywords: ['oe3', 'ö3', 'orf', 'hits', 'oesterreich'],
+    aliases: ['hitradio oe3', 'ö3', 'oe3'],
   },
   {
     id: 'srf3',
@@ -528,6 +532,7 @@ export const RADIO_STATIONS: readonly RadioStation[] = [
     accentColor: '#10B981',
     category: 'music',
     keywords: ['somafm', 'groove salad', 'ambient', 'chillout', 'focus'],
+    aliases: ['soma fm', 'somafm'],
   },
   {
     id: 'radio-arabella-muenchen',
@@ -542,7 +547,7 @@ export const RADIO_STATIONS: readonly RadioStation[] = [
     accentColor: '#E11D48',
     category: 'music',
     keywords: ['arabella', 'radio arabella', 'münchen', 'muenchen', 'oldies', 'schlager'],
-    aliases: ['arabella münchen', 'arabella muenchen', 'arabella radio'],
+    aliases: ['arabella münchen', 'arabella muenchen', 'arabella radio', 'арабелла', 'أرابيلا', 'αραμπέλα'],
   },
   {
     id: 'arabella-bayern',
@@ -572,7 +577,7 @@ export const RADIO_STATIONS: readonly RadioStation[] = [
     accentColor: '#0284C7',
     category: 'music',
     keywords: ['antenne bayern', 'antenne', 'bayern', 'hits', 'pop'],
-    aliases: ['antenne by'],
+    aliases: ['antenne by', 'антенне байерн'],
   },
   {
     id: 'bayern1',

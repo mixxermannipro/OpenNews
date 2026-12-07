@@ -1588,6 +1588,9 @@ export default function App() {
             onToggleLike={handleToggleLike}
             onToggleQueue={handleToggleQueue}
             onOpenSourcesSettings={() => openSettings('feeds')}
+            activeAudioUrl={activeAudio?.media.url}
+            radioPlayCounts={radioPlayCounts}
+            onPlayRadio={handlePlayRadioStation}
           />
         )}
 

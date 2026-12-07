@@ -276,9 +276,14 @@ test('generates an audio briefing on demand and starts speech', async ({ page })
   await briefing.getByRole('button', { name: 'Tagesüberblick anhören' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-spoken-briefing', briefingText);
   await page.keyboard.press('Escape');
-  await expect(page.locator('html')).not.toHaveAttribute('data-spoken-briefing');
   await expect(briefing).toBeHidden();
   await expect(trigger).toBeFocused();
+  const miniBriefing = page.getByRole('complementary', { name: 'Tagesüberblick' });
+  await expect(miniBriefing).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-spoken-briefing', briefingText);
+  await miniBriefing.getByRole('button', { name: 'Wiedergabe stoppen' }).click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-spoken-briefing');
+  await expect(miniBriefing).toBeHidden();
 });
 
 test('migrates old reading history and preserves it across restarts', async ({ browser, baseURL }) => {

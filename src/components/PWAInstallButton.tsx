@@ -121,7 +121,7 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div
       role="status"
-      className="fixed top-[calc(0.75rem+env(safe-area-inset-top,0px))] left-1/2 z-50 -translate-x-1/2 flex items-center gap-2 rounded-full bg-amber-100 px-4 py-1.5 text-xs font-semibold text-amber-950 shadow-lg"
+      className="pointer-events-none fixed top-[calc(0.75rem+env(safe-area-inset-top,0px))] md:top-[calc(4.25rem+env(safe-area-inset-top,0px))] left-1/2 z-40 -translate-x-1/2 flex items-center gap-2 rounded-full bg-amber-100 px-4 py-1.5 text-xs font-semibold text-amber-950 shadow-lg"
     >
       <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
       {t('offlineBanner')}

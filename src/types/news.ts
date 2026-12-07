@@ -24,6 +24,8 @@ export interface NewsSource {
   language: AppLanguage;
   region?: string;
   tags?: string[];
+  /** Alternate names/spellings (other scripts, abbreviations) used by search. */
+  aliases?: readonly string[];
   recommended?: boolean;
   subscribed: boolean;
   accentColor: string;
