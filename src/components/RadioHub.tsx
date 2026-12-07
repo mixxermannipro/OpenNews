@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { ChevronRight, ExternalLink, Pause, Play, Radio, Star } from 'lucide-react';
 import { safeHref } from '../lib/contentIdentity';
 import { useI18n } from '../lib/i18n';
 import type { MediaExtraCopy } from '../lib/mediaCopy';
 import type { RadioFilterGroup, RadioStation } from '../lib/radioCatalog';
 import { ViewStatus } from './ViewStatus';
+
+const COLLAPSED_STATION_COUNT = 12;
 
 const RADIO_GROUPS: readonly RadioFilterGroup[] = [
   'all',
@@ -51,6 +54,9 @@ export function RadioHub({
   onToggleFavorite?: (stationId: string) => void;
 }) {
   const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const collapsible = !hasSearchQuery && radioGroup !== 'favorites' && visibleStations.length > COLLAPSED_STATION_COUNT;
+  const shownStations = collapsible && !expanded ? visibleStations.slice(0, COLLAPSED_STATION_COUNT) : visibleStations;
 
   return (
     <section aria-labelledby="media-radio-heading" className="screen-entry space-y-4">
@@ -102,8 +108,9 @@ export function RadioHub({
           }
         />
       ) : (
+        <>
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleStations.map((station) => {
+          {shownStations.map((station) => {
             const isPlaying = activeAudioUrl === station.streamUrl;
             const isFav = radioFavoritesSet.has(station.id);
             const stationHref = safeHref(station.homepageUrl);
@@ -188,6 +195,18 @@ export function RadioHub({
             );
           })}
         </ul>
+        {collapsible && (
+          <button
+            type="button"
+            className="choice-pill"
+            data-testid="radio-more-stations-toggle"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(value => !value)}
+          >
+            {expanded ? copy.radioFewerStations : copy.radioMoreStations}
+          </button>
+        )}
+        </>
       )}
     </section>
   );

@@ -36,6 +36,7 @@ import { planFeedBatches, runWithConcurrency } from './lib/feedRefresh';
 import { trackNavigationScroll } from './lib/scrollNavigation';
 import { useArticleStorage } from './hooks/useArticleStorage';
 import { useLocalStorage } from './hooks/useLocalStorage';
+import { RADIO_PLAY_COUNTS_STORAGE_KEY, recordRadioPlay } from './lib/radioUsage';
 import { usePreferences } from './hooks/usePreferences';
 import { useSources } from './hooks/useSources';
 import { useAIConfig } from './hooks/useAIConfig';
@@ -277,6 +278,7 @@ export default function App() {
   const [mutedKeywords, setMutedKeywords] = useLocalStorage<MutedKeywordRule[]>('opennews_muted_keywords', []);
   const [trackedKeywords, setTrackedKeywords] = useLocalStorage<string[]>('opennews_tracked_keywords', []);
   const [radioFavorites, setRadioFavorites] = useLocalStorage<string[]>('opennews_radio_favorites', []);
+  const [radioPlayCounts, setRadioPlayCounts] = useLocalStorage<Record<string, number>>(RADIO_PLAY_COUNTS_STORAGE_KEY, {});
   const [androidAutoSettings, setAndroidAutoSettings] = useLocalStorage<AndroidAutoSettings>(
     'opennews_android_auto',
     INITIAL_ANDROID_AUTO_SETTINGS,
@@ -1150,7 +1152,11 @@ export default function App() {
     setBriefingStopSignal(n => n + 1);
     setAudioQueue([]);
     setActiveAudio(track);
-  }, [activeAudio?.media.url]);
+    if (track.radioStation) {
+      const stationId = track.radioStation.id;
+      setRadioPlayCounts(previous => recordRadioPlay(previous, stationId));
+    }
+  }, [activeAudio?.media.url, setRadioPlayCounts]);
 
   const handleToggleRadioFavorite = useCallback((stationId: string) => {
     setRadioFavorites(prev => (
@@ -1640,6 +1646,7 @@ export default function App() {
             activeAudioUrl={activeAudio?.media.url}
             audioPositions={audioPositions}
             radioFavorites={radioFavorites}
+            radioPlayCounts={radioPlayCounts}
             initialClipUrl={pendingClipUrl}
             onClearInitialClip={() => setPendingClipUrl(undefined)}
             onPlayAudio={handlePlayPersistentAudio}
@@ -1679,6 +1686,7 @@ export default function App() {
                 </label>
               </div>
               <p role="status">{backupStatus}</p>
+              <button className="choice-pill" type="button" data-testid="reset-radio-usage" onClick={() => setRadioPlayCounts({})}>{t('settingsRadioUsageReset')}</button>
             </div>
           }
           autoTranslate={autoTranslate} onAutoTranslate={setAutoTranslate}

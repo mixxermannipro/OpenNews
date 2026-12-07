@@ -40,6 +40,8 @@ export interface MediaExtraCopy {
   radioEmptyFavorites: string;
   radioSearchEmpty: string;
   radioAllStations: string;
+  radioMoreStations: string;
+  radioFewerStations: string;
   sleepTimer: string;
   sleepOff: string;
   sleepEndOfEpisode: string;
@@ -87,6 +89,8 @@ const COPY: Record<AppLanguage, MediaExtraCopy> = {
     radioEmptyFavorites: 'Noch keine Radio-Favoriten gespeichert. Tippe auf das Stern-Symbol bei einem Sender.',
     radioSearchEmpty: 'Kein passender Radiosender gefunden.',
     radioAllStations: 'Alle Sender',
+    radioMoreStations: 'Mehr Sender',
+    radioFewerStations: 'Weniger Sender',
     sleepTimer: 'Schlaftimer',
     sleepOff: 'Aus',
     sleepEndOfEpisode: 'Folgenende',
@@ -132,6 +136,8 @@ const COPY: Record<AppLanguage, MediaExtraCopy> = {
     radioEmptyFavorites: 'No favorite radio stations yet. Tap the star icon on any station.',
     radioSearchEmpty: 'No matching radio station found.',
     radioAllStations: 'All stations',
+    radioMoreStations: 'More stations',
+    radioFewerStations: 'Fewer stations',
     sleepTimer: 'Sleep timer',
     sleepOff: 'Off',
     sleepEndOfEpisode: 'End of episode',
@@ -177,6 +183,8 @@ const COPY: Record<AppLanguage, MediaExtraCopy> = {
     radioEmptyFavorites: 'Aucune radio favorite. Touchez l’étoile d’une station.',
     radioSearchEmpty: 'Aucune station de radio trouvée.',
     radioAllStations: 'Toutes les stations',
+    radioMoreStations: 'Plus de stations',
+    radioFewerStations: 'Moins de stations',
     sleepTimer: 'Minuteur de veille',
     sleepOff: 'Désactivé',
     sleepEndOfEpisode: 'Fin de l’épisode',
@@ -222,6 +230,8 @@ const COPY: Record<AppLanguage, MediaExtraCopy> = {
     radioEmptyFavorites: 'Aún no hay emisoras favoritas. Toca la estrella en cualquier emisora.',
     radioSearchEmpty: 'No se encontró ninguna emisora.',
     radioAllStations: 'Todas las emisoras',
+    radioMoreStations: 'Más emisoras',
+    radioFewerStations: 'Menos emisoras',
     sleepTimer: 'Temporizador',
     sleepOff: 'Desactivado',
     sleepEndOfEpisode: 'Fin del episodio',
@@ -267,6 +277,8 @@ const COPY: Record<AppLanguage, MediaExtraCopy> = {
     radioEmptyFavorites: 'Nessuna radio preferita. Tocca la stella su una stazione.',
     radioSearchEmpty: 'Nessuna stazione radio trovata.',
     radioAllStations: 'Tutte le stazioni',
+    radioMoreStations: 'Più stazioni',
+    radioFewerStations: 'Meno stazioni',
     sleepTimer: 'Timer di spegnimento',
     sleepOff: 'Off',
     sleepEndOfEpisode: 'Fine episodio',
@@ -312,6 +324,8 @@ const COPY: Record<AppLanguage, MediaExtraCopy> = {
     radioEmptyFavorites: 'Ainda não há rádios favoritas. Toque na estrela numa estação.',
     radioSearchEmpty: 'Nenhuma estação de rádio encontrada.',
     radioAllStations: 'Todas as estações',
+    radioMoreStations: 'Mais estações',
+    radioFewerStations: 'Menos estações',
     sleepTimer: 'Temporizador',
     sleepOff: 'Desligado',
     sleepEndOfEpisode: 'Fim do episódio',

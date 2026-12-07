@@ -290,6 +290,7 @@ export const EN: Dictionary = {
   settingsBgPlayback: 'Background playback',
   settingsBgPlaybackHelp: 'Audio keeps playing when you leave the app or lock your device.',
   settingsBackupExport: 'Export backup',
+  settingsRadioUsageReset: 'Reset radio usage',
   settingsBackupImport: 'Import backup',
   settingsBackupDesc: 'Back up subscriptions, reactions, and bookmarks as a file. Importing merges entries.',
   settingsPrivacyNote1: 'Your settings, interests, and reading list stay locally on this device. No account needed.',

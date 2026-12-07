@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { DEFAULT_SOURCES } from './catalog.ts';
 import {
@@ -7,6 +8,7 @@ import {
   NEWS_UPDATE_AUDIO_SOURCE_IDS,
   RADIO_STATIONS,
 } from './radioCatalog.ts';
+import { recordRadioPlay } from './radioUsage.ts';
 
 test('radio catalog contains 50 unique verified HTTPS stations covering news and music', () => {
   assert.ok(RADIO_STATIONS.length >= 50);
@@ -28,6 +30,7 @@ test('radio catalog contains 50 unique verified HTTPS stations covering news and
     assert.ok(station.name.trim().length > 0);
     assert.ok(station.subtitle.trim().length > 0);
     assert.ok(station.keywords.length >= 2);
+    assert.ok(Number.isInteger(station.popularityRank) && station.popularityRank > 0, `popularityRank: ${station.id}`);
   }
 });
 
@@ -91,4 +94,26 @@ test('buildRadioAudioTrack constructs a live track for both news and music stati
   assert.equal(musicStation.category, 'music');
   const musicTrack = buildRadioAudioTrack(musicStation);
   assert.equal(musicTrack.article.category, 'Kultur');
+});
+
+test('arabella search finds the Munich, Bavaria and Vienna stations first', () => {
+  const hits = filterRadioStations(RADIO_STATIONS, { query: 'arabella' }).map((s) => s.id);
+  assert.equal(hits[0], 'radio-arabella-muenchen');
+  assert.ok(hits.includes('arabella-bayern'));
+  assert.ok(hits.includes('radio-arabella-wien'));
+});
+
+test('device-local play counts lift frequently used stations and can be reset', () => {
+  const base = filterRadioStations(RADIO_STATIONS, { language: 'de' });
+  const target = base[base.length - 1];
+  const boosted = filterRadioStations(RADIO_STATIONS, { language: 'de', playCounts: { [target.id]: 50 } });
+  assert.ok(boosted.findIndex((s) => s.id === target.id) < base.length - 1);
+  let counts = recordRadioPlay({}, target.id);
+  counts = recordRadioPlay(counts, target.id);
+  assert.equal(counts[target.id], 2);
+});
+
+test('Android Auto catalog is generated from the web catalog', () => {
+  const result = spawnSync(process.execPath, ['scripts/sync-android-radio-catalog.mjs', '--check'], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
 });

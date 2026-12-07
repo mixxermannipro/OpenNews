@@ -290,6 +290,7 @@ export const ES: Dictionary = {
   settingsBgPlayback: 'Reproducción en segundo plano',
   settingsBgPlaybackHelp: 'El audio sigue sonando al salir de la app o bloquear la pantalla.',
   settingsBackupExport: 'Exportar copia',
+  settingsRadioUsageReset: 'Restablecer uso de radio',
   settingsBackupImport: 'Importar copia',
   settingsBackupDesc: 'Guarda suscripciones, reacciones y marcadores en un archivo.',
   settingsPrivacyNote1: 'Tus ajustes, intereses y lista de lectura permanecen en este dispositivo. Sin cuenta.',
