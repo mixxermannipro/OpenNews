@@ -24,6 +24,18 @@ test('syncManifestXml injects AutoArtworkProvider, NotificationActionReceiver, a
   assert.ok(first.includes('OpenNewsAutoMediaService'));
   assert.ok(first.includes('NotificationActionReceiver'));
   assert.ok(first.includes('WidgetRefreshService'));
+  const optOutMeta = [
+    'firebase_messaging_auto_init_enabled" android:value="false"',
+    'firebase_data_collection_default_enabled" android:value="false"',
+    'firebase_analytics_collection_enabled" android:value="false"',
+    'firebase_analytics_collection_deactivated" android:value="true"',
+    'google_analytics_adid_collection_enabled" android:value="false"',
+    'google_analytics_ssaid_collection_enabled" android:value="false"',
+  ];
+  for (const flag of optOutMeta) {
+    assert.ok(first.includes(flag), `Missing manifest opt-out: ${flag}`);
+    assert.equal(first.split(flag).length - 1, 1, `Duplicate manifest opt-out: ${flag}`);
+  }
   assert.equal(first.match(/AutoArtworkProvider/g)?.length, 1);
   assert.equal(first.match(/OpenNewsAutoMediaService/g)?.length, 1);
 });

@@ -225,9 +225,23 @@ for (const adapter of adapters) {
       assert.equal(paywallData.blockedWall, true);
     });
 
-    it('never logs or leaks API keys in logs or error payloads', async () => {
+    it('never logs or leaks API keys or article content across AI/TTS proxy error paths', async () => {
       const secretGoogle = 'AIzaSySECRET_DO_NOT_LOG_1234567890';
       const secretOpenAi = 'sk-proj-SECRET_DO_NOT_LOG_1234567890';
+      const articleMarker = 'SENSITIVE_ARTICLE_BODY_MARKER_235';
+      const aiCases = [
+        { provider: 'google', model: 'gemini-flash-latest', apiKey: secretGoogle },
+        { provider: 'anthropic', model: 'claude-haiku-4-5', apiKey: 'sk-ant-SECRET_DO_NOT_LOG_123456' },
+        { provider: 'openai', model: 'gpt-4o-mini', apiKey: secretOpenAi },
+        { provider: 'mistral', model: 'mistral-small-latest', apiKey: 'mistral-SECRET_DO_NOT_LOG_999' },
+        {
+          provider: 'custom',
+          model: 'meta-llama/llama-3.3-70b',
+          apiKey: 'custom-secret-key-235',
+          customEndpoint: 'https://ai.example.org/v1/chat/completions',
+        },
+      ] as const;
+
       const capturedLogs: string[] = [];
       const origInfo = console.info;
       const origWarn = console.warn;
@@ -240,27 +254,73 @@ for (const adapter of adapters) {
       console.log = capture;
 
       try {
-        const aiRes = await adapter.call(
-          '/api/ai/proxy',
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
-            body: JSON.stringify({
-              provider: 'google',
-              model: 'gemini-flash-latest',
-              apiKey: secretGoogle,
-              prompt: 'Test',
-            }),
-          },
-          async () =>
-            new Response(JSON.stringify({ error: { message: `Invalid key ${secretGoogle}` } }), {
-              status: 401,
-              headers: { 'Content-Type': 'application/json' },
-            }),
-        );
-        assert.equal(aiRes.status, 401);
-        const aiBody = JSON.stringify(await aiRes.json());
-        assert.equal(aiBody.includes(secretGoogle), false);
+        for (const testCase of aiCases) {
+          const jsonErrRes = await adapter.call(
+            '/api/ai/proxy',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+              body: JSON.stringify({
+                ...testCase,
+                prompt: `Fasse zusammen: ${articleMarker}`,
+              }),
+            },
+            async () =>
+              new Response(
+                JSON.stringify({
+                  error: {
+                    message: `Invalid key ${testCase.apiKey} near ${articleMarker} ${'x'.repeat(350)}`,
+                  },
+                }),
+                { status: 401, headers: { 'Content-Type': 'application/json' } },
+              ),
+          );
+          assert.equal(jsonErrRes.status, 401);
+          assert.equal(jsonErrRes.headers.get('cache-control'), 'no-store');
+          const jsonErrBody = JSON.stringify(await jsonErrRes.json());
+          assert.equal(jsonErrBody.includes(testCase.apiKey), false);
+
+          const htmlErrRes = await adapter.call(
+            '/api/ai/proxy',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+              body: JSON.stringify({
+                ...testCase,
+                prompt: `Fasse zusammen: ${articleMarker}`,
+              }),
+            },
+            async () =>
+              new Response(`<html><body>Upstream failed for ${testCase.apiKey}</body></html>`, {
+                status: 502,
+                headers: { 'Content-Type': 'text/html' },
+              }),
+          );
+          assert.equal(htmlErrRes.status, 502);
+          assert.equal(htmlErrRes.headers.get('cache-control'), 'no-store');
+          const htmlErrBody = JSON.stringify(await htmlErrRes.json());
+          assert.equal(htmlErrBody.includes(testCase.apiKey), false);
+
+          const thrownErrRes = await adapter.call(
+            '/api/ai/proxy',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+              body: JSON.stringify({
+                ...testCase,
+                prompt: `Fasse zusammen: ${articleMarker}`,
+              }),
+            },
+            async () => {
+              throw new Error(`Network failure with ${testCase.apiKey} and ${articleMarker}`);
+            },
+          );
+          assert.equal(thrownErrRes.status, 502);
+          assert.equal(thrownErrRes.headers.get('cache-control'), 'no-store');
+          const thrownErrBody = JSON.stringify(await thrownErrRes.json());
+          assert.equal(thrownErrBody.includes(testCase.apiKey), false);
+          assert.equal(thrownErrBody.includes(articleMarker), false);
+        }
 
         const ttsRes = await adapter.call(
           '/api/tts/proxy',
@@ -277,12 +337,15 @@ for (const adapter of adapters) {
           async () => new Response('Unauthorized', { status: 401 }),
         );
         assert.equal(ttsRes.status, 401);
+        assert.equal(ttsRes.headers.get('cache-control'), 'no-store');
         const ttsBody = JSON.stringify(await ttsRes.json());
         assert.equal(ttsBody.includes(secretOpenAi), false);
 
         const joinedLogs = capturedLogs.join('\n');
-        assert.equal(joinedLogs.includes(secretGoogle), false);
-        assert.equal(joinedLogs.includes(secretOpenAi), false);
+        for (const testCase of aiCases) {
+          assert.equal(joinedLogs.includes(testCase.apiKey), false);
+        }
+        assert.equal(joinedLogs.includes(articleMarker), false);
       } finally {
         console.info = origInfo;
         console.warn = origWarn;
