@@ -68,15 +68,20 @@ export function collapseGermanDigraphs(folded: string): string {
 }
 
 function indexWords(values: readonly string[]): IndexedWord[] {
-  const words: IndexedWord[] = [];
+  const byWord = new Map<string, IndexedWord>();
   for (const value of values) {
     const transliterated = hasNonLatinLetters(value);
     for (const token of tokenizeForSearch(value)) {
       const word = collapseGermanDigraphs(token);
-      words.push({ word, skeleton: consonantSkeleton(word), transliterated });
+      const existing = byWord.get(word);
+      if (existing) {
+        if (transliterated) existing.transliterated = true;
+      } else {
+        byWord.set(word, { word, skeleton: consonantSkeleton(word), transliterated });
+      }
     }
   }
-  return words;
+  return [...byWord.values()];
 }
 
 function joinValues(values: readonly string[]): string[] {
@@ -177,6 +182,7 @@ function matchWord(
   tokenNonLatin: boolean,
   entry: IndexedWord,
   extra: number,
+  allowFuzzy = true,
 ): number {
   const { word } = entry;
   if (word === token) return 100;
@@ -186,6 +192,7 @@ function matchWord(
     if (entry.skeleton === tokenSkeleton) return 80;
     if (tokenSkeleton.length >= 3 && entry.skeleton.startsWith(tokenSkeleton)) return 66;
   }
+  if (!allowFuzzy) return 0;
   const baseBudget = word.length <= 5 ? Math.min(typoBudget(token.length), 1) : typoBudget(token.length);
   const budget = baseBudget + extra;
   if (budget > 0 && token.length >= 4 && word.length >= 4) {
@@ -223,7 +230,7 @@ function scoreToken(
   }
   if (best >= 80) return best;
   for (const word of entry.otherWords) {
-    const value = matchWord(token, tokenSkeleton, nonLatinQuery, word, 0);
+    const value = matchWord(token, tokenSkeleton, nonLatinQuery, word, 0, false);
     if (value > 0) best = Math.max(best, Math.round(value * 0.35));
   }
   return best;
