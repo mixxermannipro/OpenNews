@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_AI_CONFIG, migrateAIConfig } from '../lib/aiConfig';
+import { migrateTTSConfig } from '../lib/ttsClient';
 import { getSecureSecret, removeSecureSecret, setSecureSecret } from '../lib/secureSecrets';
 import {
   isWebKeyPersistenceEnabled,
@@ -26,7 +27,7 @@ const INITIAL_TTS_CONFIG: TTSProviderConfig = {
 
 export function useAIConfig() {
   const [storedAIConfig, setAiConfig] = useLocalStorage<AIProviderConfig>('opennews_ai_config', DEFAULT_AI_CONFIG);
-  const [aiConfigMigrated, setAIConfigMigrated] = useLocalStorage('opennews_ai_aliases_migrated', false);
+  const [, setAIConfigMigrated] = useLocalStorage('opennews_ai_aliases_migrated', false);
   const [androidAIKey, setAndroidAIKey] = useState('');
   const [androidTTSKey, setAndroidTTSKey] = useState('');
   const [storedTTSConfig, setStoredTTSConfig] = useLocalStorage<TTSProviderConfig>(
@@ -84,7 +85,7 @@ export function useAIConfig() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const aiConfig = useMemo(() => {
-    const base = aiConfigMigrated ? storedAIConfig : migrateAIConfig(storedAIConfig);
+    const base = migrateAIConfig(storedAIConfig);
     if (isAndroidPlatform && androidAIKey && !base.apiKey) {
       return { ...base, apiKey: androidAIKey };
     }
@@ -92,7 +93,7 @@ export function useAIConfig() {
       return { ...base, apiKey: webAIKey };
     }
     return base;
-  }, [storedAIConfig, aiConfigMigrated, isAndroidPlatform, androidAIKey, webAIKey]);
+  }, [storedAIConfig, isAndroidPlatform, androidAIKey, webAIKey]);
 
   const updateAIConfig = useCallback((next: AIProviderConfig) => {
     const trimmedKey = next.apiKey.trim();
@@ -120,13 +121,14 @@ export function useAIConfig() {
   }, [isAndroidPlatform, persistWebKeys, setAiConfig, setAIConfigMigrated]);
 
   const ttsConfig = useMemo(() => {
-    if (isAndroidPlatform && androidTTSKey && !storedTTSConfig.apiKey) {
-      return { ...storedTTSConfig, apiKey: androidTTSKey };
+    const base = migrateTTSConfig(storedTTSConfig);
+    if (isAndroidPlatform && androidTTSKey && !base.apiKey) {
+      return { ...base, apiKey: androidTTSKey };
     }
-    if (!isAndroidPlatform && webTTSKey && !storedTTSConfig.apiKey) {
-      return { ...storedTTSConfig, apiKey: webTTSKey };
+    if (!isAndroidPlatform && webTTSKey && !base.apiKey) {
+      return { ...base, apiKey: webTTSKey };
     }
-    return storedTTSConfig;
+    return base;
   }, [storedTTSConfig, isAndroidPlatform, androidTTSKey, webTTSKey]);
 
   const updateTTSConfig = useCallback((next: TTSProviderConfig) => {

@@ -231,8 +231,8 @@ for (const adapter of adapters) {
       const articleMarker = 'SENSITIVE_ARTICLE_BODY_MARKER_235';
       const aiCases = [
         { provider: 'google', model: 'gemini-flash-latest', apiKey: secretGoogle },
-        { provider: 'anthropic', model: 'claude-haiku-4-5', apiKey: 'sk-ant-SECRET_DO_NOT_LOG_123456' },
-        { provider: 'openai', model: 'gpt-4o-mini', apiKey: secretOpenAi },
+        { provider: 'anthropic', model: 'claude-haiku-5-5', apiKey: 'sk-ant-SECRET_DO_NOT_LOG_123456' },
+        { provider: 'openai', model: 'gpt-6-luna', apiKey: secretOpenAi },
         { provider: 'mistral', model: 'mistral-small-latest', apiKey: 'mistral-SECRET_DO_NOT_LOG_999' },
         {
           provider: 'custom',
@@ -329,7 +329,7 @@ for (const adapter of adapters) {
             headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
             body: JSON.stringify({
               provider: 'openai',
-              model: 'gpt-4o-mini-tts',
+              model: 'gpt-audio-1.5',
               apiKey: secretOpenAi,
               text: 'Test audio',
             }),

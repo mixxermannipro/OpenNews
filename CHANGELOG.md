@@ -5,6 +5,7 @@ Alle wesentlichen Änderungen an **OpenNews** werden in dieser Datei dokumentier
 ## [Unreleased]
 
 ### Geändert
+- **Aktuelle KI- & TTS-Modellauswahl (#234):** Abgekündigte Modell-IDs durch aktuelle Anbieter-Modelle ersetzt (`claude-haiku-5-5` / `claude-sonnet-5-5` / `claude-opus-5-5`, `gpt-6-luna` bis `gpt-6.2-astra`, `gpt-audio-1.5` über `/v1/chat/completions`, `gemini-flash-latest` / `gemini-3.8-flash`, `mistral-*-latest`, `google/gemini-3.8-flash`, `kokoro`); bestehende lokale Konfigurationen werden automatisch unter Beibehaltung der API-Schlüssel migriert (`migrateAIConfig`, `migrateTTSConfig`), Reasoning-Modelle (`gpt-5*`, `gpt-6*`, `o1`/`o3`/`o4`) verzichten auf `temperature`.
 - **Relizenzierung auf AGPL-3.0-or-later:** Wechsel von „Source Available“ / `UNLICENSED` auf die Open-Source-Lizenz **AGPL-3.0-or-later** (`LICENSE`, `LICENSES/AGPL-3.0-or-later.txt`, `package.json`, `apps/website/package.json`). Bis Commit `d6cd0de2ab7fe5c97678fc9a04e62d2ee5dcd839` bleibt die Historie unter `Apache-2.0`.
 - **Beitragsmodell (DCO):** `CONTRIBUTING.md` auf das Developer Certificate of Origin (`git commit -s`) umgestellt.
 

@@ -338,7 +338,7 @@ describe('storage, migrations, backups, and featureFlags', () => {
     const { storage: localPersist } = createQuotaStorage(0);
     const { storage: sessionPersist } = createQuotaStorage(0);
     localPersist.setItem('opennews_persist_web_keys', 'true');
-    localPersist.setItem('opennews_ai_config', JSON.stringify({ provider: 'openai', model: 'gpt-4.1-mini', apiKey: 'sk-persist' }));
+    localPersist.setItem('opennews_ai_config', JSON.stringify({ provider: 'openai', model: 'gpt-6-luna', apiKey: 'sk-persist' }));
     localPersist.setItem('opennews_tts_config', '{broken-json');
     runStorageMigrations(localPersist, sessionPersist, { isNative: false });
     assert.equal(localPersist.getItem('opennews_web_secret_ai_api_key'), 'sk-persist');

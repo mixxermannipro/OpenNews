@@ -15,8 +15,9 @@ import {
   resolveYouTubeChannelFeed,
   type DiscoveredFeedItem,
 } from './feedDiscovery.ts';
+import { isReasoningModel } from './aiConfig.ts';
 import { parseFeedPayload, repairTruncatedFeedXml } from './rssParser.ts';
-import { ensureWavBytes } from './ttsClient.ts';
+import { ensureWavBytes, isOpenAIChatAudioModel } from './ttsClient.ts';
 import type { NewsArticle, NewsSource } from '../types/news.ts';
 
 export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
@@ -1031,7 +1032,7 @@ export async function handleAiProxy(
       model,
       messages: [{ role: 'user', content: prompt }],
     };
-    if (!/^(?:o1|o3|o4)(?:$|-)/i.test(model)) {
+    if (!isReasoningModel(model)) {
       openaiPayload.temperature = 0.3;
     }
     if (expectJson && (provider === 'openai' || provider === 'mistral')) {
@@ -1223,8 +1224,96 @@ export async function handleTtsProxy(
       };
     }
 
-    const endpoint = provider === 'openai' ? 'https://api.openai.com/v1/audio/speech' : customEndpoint;
-    const targetModel = model || (provider === 'openai' ? 'gpt-4o-mini-tts' : 'tts-1');
+    if (provider === 'openai') {
+      const targetModel = model || 'gpt-audio-1.5';
+      const useChatAudio = isOpenAIChatAudioModel(targetModel);
+      const endpoint = useChatAudio
+        ? 'https://api.openai.com/v1/chat/completions'
+        : 'https://api.openai.com/v1/audio/speech';
+      const systemInstruction = stylePrompt
+        ? `Read the user's text aloud verbatim without adding or omitting words. Style: ${stylePrompt}`
+        : 'Read the user\'s text aloud verbatim without adding or omitting anything.';
+      const requestBody = useChatAudio
+        ? {
+            model: targetModel,
+            modalities: ['text', 'audio'],
+            audio: { voice: voice || 'sage', format: 'mp3' },
+            messages: [
+              { role: 'system', content: systemInstruction },
+              { role: 'user', content: text },
+            ],
+          }
+        : {
+            model: targetModel,
+            input: text,
+            voice: voice || 'sage',
+            speed,
+            response_format: 'mp3',
+          };
+      const resp = await deps.fetchPublic(endpoint, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(requestBody),
+      });
+      if (!resp.ok) {
+        await resp.body?.cancel();
+        const msg =
+          resp.status === 401 || resp.status === 403
+            ? 'API-Key ungültig oder ohne Berechtigung.'
+            : resp.status === 429
+              ? 'Anbieter-Kontingent erreicht (429). Bitte später erneut versuchen.'
+              : `TTS-Anbieter Fehler (${resp.status})`;
+        return { status: resp.status, headers: noStore, body: { error: msg }, kind: 'json' };
+      }
+      if (useChatAudio) {
+        const raw = await deps.readPublicText(resp, Math.ceil(MAX_TTS_BYTES * 1.4));
+        const parsed = JSON.parse(raw) as {
+          choices?: Array<{ message?: { audio?: { data?: string } } }>;
+        };
+        const base64Audio = parsed.choices?.[0]?.message?.audio?.data;
+        if (!base64Audio) {
+          return {
+            status: 502,
+            headers: noStore,
+            body: { error: 'OpenAI hat keine Audiodaten zurückgegeben.' },
+            kind: 'json',
+          };
+        }
+        const rawAudioBytes = base64ToUint8Array(base64Audio.replace(/\s+/g, ''));
+        if (rawAudioBytes.byteLength > MAX_TTS_BYTES) {
+          return {
+            status: 502,
+            headers: noStore,
+            body: { error: 'Die erzeugte Audiodatei ist zu groß.' },
+            kind: 'json',
+          };
+        }
+        return {
+          status: 200,
+          headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' },
+          body: rawAudioBytes,
+          kind: 'bytes',
+        };
+      }
+      const contentType = resp.headers.get('content-type') || 'audio/mpeg';
+      const audio = await readAudioBytesLimited(resp);
+      return {
+        status: 200,
+        headers: {
+          'Content-Type': /^audio\//i.test(contentType) ? contentType : 'audio/mpeg',
+          'Cache-Control': 'no-store',
+        },
+        body: audio,
+        kind: 'bytes',
+      };
+    }
+
+    const endpoint = customEndpoint;
+    const targetModel = model || 'kokoro';
     const resp = await deps.fetchPublic(endpoint, {
       method: 'POST',
       signal: controller.signal,
@@ -1235,9 +1324,8 @@ export async function handleTtsProxy(
       body: JSON.stringify({
         model: targetModel,
         input: text,
-        voice: voice || 'sage',
+        voice: voice || 'alloy',
         speed,
-        ...(stylePrompt && targetModel === 'gpt-4o-mini-tts' ? { instructions: stylePrompt } : {}),
         response_format: 'mp3',
       }),
     });

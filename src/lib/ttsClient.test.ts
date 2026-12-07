@@ -2,13 +2,60 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DEFAULT_TTS_CONFIG,
+  DEPRECATED_TTS_MODEL_IDS,
   ensureWavBytes,
   hasCloudTTS,
+  isOpenAIChatAudioModel,
+  migrateTTSConfig,
   normalizeTTSConfig,
   resolveEffectiveTTSApiKey,
   resolveScenarioTTS,
+  TTS_PROVIDERS,
 } from './ttsClient';
 import { DEFAULT_AI_CONFIG } from './aiClient';
+
+test('TTS_PROVIDERS contain no deprecated model IDs and migrateTTSConfig replaces legacy OpenAI TTS models while keeping apiKey', () => {
+  const deprecatedSet = new Set(DEPRECATED_TTS_MODEL_IDS);
+  for (const provider of TTS_PROVIDERS) {
+    assert.ok(provider.models.length >= 1);
+    for (const model of provider.models) {
+      assert.equal(deprecatedSet.has(model.id), false, `Deprecated TTS model ID found in TTS_PROVIDERS: ${model.id}`);
+    }
+  }
+  assert.equal(isOpenAIChatAudioModel('gpt-audio-1.5'), true);
+  assert.equal(isOpenAIChatAudioModel('kokoro'), false);
+
+  for (const legacyModel of ['gpt-4o-mini-tts', 'tts-1', 'tts-1-hd', 'gpt-audio-mini']) {
+    const migrated = normalizeTTSConfig({
+      provider: 'openai',
+      apiKey: 'sk-tts-keep',
+      model: legacyModel,
+      voice: 'sage',
+      scenarios: {
+        article: { model: legacyModel, voice: 'sage', speed: 1.2 },
+        briefing: { model: 'tts-1', voice: 'nova', speed: 1.1 },
+        focus: { model: 'tts-1-hd', voice: 'onyx', speed: 0.9 },
+      },
+    });
+    assert.equal(migrated.model, 'gpt-audio-1.5');
+    assert.equal(migrated.apiKey, 'sk-tts-keep');
+    assert.equal(migrated.scenarios.article.model, 'gpt-audio-1.5');
+    assert.equal(migrated.scenarios.article.speed, 1.2);
+    assert.equal(migrated.scenarios.briefing.model, 'gpt-audio-1.5');
+    assert.equal(migrated.scenarios.briefing.voice, 'coral');
+    assert.equal(migrated.scenarios.focus.model, 'gpt-audio-1.5');
+    assert.equal(migrated.scenarios.focus.voice, 'cedar');
+  }
+
+  const migratedCustom = migrateTTSConfig({
+    ...DEFAULT_TTS_CONFIG,
+    provider: 'custom',
+    model: 'tts-1',
+    apiKey: 'custom-keep',
+  });
+  assert.equal(migratedCustom.model, 'kokoro');
+  assert.equal(migratedCustom.apiKey, 'custom-keep');
+});
 
 test('normalizeTTSConfig preserves defaults and handles unknown provider safely', () => {
   const fallback = normalizeTTSConfig({ provider: 'unknown' as never });
@@ -99,7 +146,7 @@ test('synthesizeSpeechBlob decouples inflight AbortSignals and sends speed: 1 to
       apiKey: 'sk-test-key',
       scenarios: {
         ...DEFAULT_TTS_CONFIG.scenarios,
-        article: { model: 'gpt-4o-mini-tts', voice: 'sage', speed: 1.4, stylePrompt: '' },
+        article: { model: 'gpt-audio-1.5', voice: 'sage', speed: 1.4, stylePrompt: '' },
       },
     });
     const controllerA = new AbortController();
@@ -134,8 +181,9 @@ test('ttsClient handles provider defaults, validation errors, caching, prefetch,
     synthesizeSpeechBlob,
   } = await import('./ttsClient');
 
-  assert.equal(buildProviderDefaults('openai').model, 'gpt-4o-mini-tts');
+  assert.equal(buildProviderDefaults('openai').model, 'gpt-audio-1.5');
   assert.equal(buildProviderDefaults('elevenlabs').model, 'eleven_flash_v2_5');
+  assert.equal(buildProviderDefaults('custom').model, 'kokoro');
   assert.equal(buildProviderDefaults('custom').voice, 'alloy');
   assert.equal(hasCloudTTS(normalizeTTSConfig({ provider: 'system' })), false);
   assert.equal(hasCloudTTS(normalizeTTSConfig({ provider: 'custom', customEndpoint: '' })), false);
