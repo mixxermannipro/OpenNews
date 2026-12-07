@@ -30,6 +30,12 @@ export const SAFE_MODEL_RE = /^[A-Za-z0-9._:/-]+$/;
 export const RATE_LIMIT_GENERAL = { windowMs: 60_000, limit: 65 } as const;
 export const RATE_LIMIT_AI = { windowMs: 60_000, limit: 10 } as const;
 export const RATE_LIMIT_TTS = { windowMs: 60_000, limit: 20 } as const;
+export const RATE_LIMIT_FEED_FORCE = { windowMs: 60_000, limit: 6 } as const;
+
+export const RATE_LIMIT_FALLBACK_GENERAL = { windowMs: 60_000, limit: 30 } as const;
+export const RATE_LIMIT_FALLBACK_AI = { windowMs: 60_000, limit: 5 } as const;
+export const RATE_LIMIT_FALLBACK_TTS = { windowMs: 60_000, limit: 10 } as const;
+export const RATE_LIMIT_FALLBACK_FEED_FORCE = { windowMs: 60_000, limit: 3 } as const;
 
 export interface ExtractedArticlePayload {
   paragraphs: string[];

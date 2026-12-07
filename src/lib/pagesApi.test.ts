@@ -1,20 +1,41 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSlidingWindowLimiter } from './apiCore.ts';
-import { handlePagesApiRequest, toResponse } from './pagesApi.ts';
+import {
+  createSlidingWindowLimiter,
+  RATE_LIMIT_FALLBACK_AI,
+  RATE_LIMIT_FALLBACK_FEED_FORCE,
+} from './apiCore.ts';
+import {
+  handlePagesApiRequest,
+  resetRateLimitStateForTests,
+  toResponse,
+  type CloudflareRateLimitBinding,
+} from './pagesApi.ts';
 
 const SAME_ORIGIN = { 'sec-fetch-site': 'same-origin' };
 const TEST_DEPS = { disableRateLimit: true } as const;
 
 describe('handlePagesApiRequest', () => {
-  it('returns health status without origin headers', async () => {
+  it('returns health status without origin headers and reports missing bindings safely', async () => {
+    resetRateLimitStateForTests();
     const res = await handlePagesApiRequest(new Request('https://opennews-app.pages.dev/api/health'));
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), {
       ok: true,
       service: 'OpenNews',
       runtime: 'cloudflare-pages',
+      rateLimit: {
+        mode: 'memory-fallback',
+        fallbackActive: true,
+        missingBindings: [
+          'RATE_LIMIT_API',
+          'RATE_LIMIT_AI',
+          'RATE_LIMIT_TTS',
+          'RATE_LIMIT_FEED_FORCE',
+        ],
+      },
     });
+    resetRateLimitStateForTests();
   });
 
   it('rejects requests without Origin and Sec-Fetch-Site: same-origin (e.g. curl)', async () => {
@@ -551,5 +572,142 @@ describe('handlePagesApiRequest', () => {
     assert.equal(concRes.status, 200);
     assert.ok(maxInFlight <= 5, `expected max concurrency <= 5, got ${maxInFlight}`);
     clearPagesFeedCache();
+  });
+
+  it('warns once without bindings, enforces stricter fallback limits, and enforces separate force:true limit', async () => {
+    resetRateLimitStateForTests();
+    const warnings: string[] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => warnings.push(args.map(String).join(' '));
+
+    try {
+      const ipHeaders = { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.42', ...SAME_ORIGIN };
+
+      // First fallback calls trigger exactly one warning naming only missing binding identifiers
+      for (let i = 0; i < RATE_LIMIT_FALLBACK_FEED_FORCE.limit; i++) {
+        const res = await handlePagesApiRequest(
+          new Request('https://opennews-app.pages.dev/api/feeds/fetch', {
+            method: 'POST',
+            headers: ipHeaders,
+            body: JSON.stringify({ feeds: [], force: true }),
+          }),
+        );
+        assert.equal(res.status, 200);
+        assert.equal(res.headers.get('ratelimit-limit'), String(RATE_LIMIT_FALLBACK_FEED_FORCE.limit));
+      }
+
+      assert.equal(warnings.length, 1);
+      assert.match(warnings[0], /RATE_LIMIT_API/);
+      assert.match(warnings[0], /RATE_LIMIT_FEED_FORCE/);
+
+      // Next force:true call hits the stricter fallback limit (429)
+      const limitedForce = await handlePagesApiRequest(
+        new Request('https://opennews-app.pages.dev/api/feeds/fetch', {
+          method: 'POST',
+          headers: ipHeaders,
+          body: JSON.stringify({ feeds: [], force: true }),
+        }),
+      );
+      assert.equal(limitedForce.status, 429);
+      assert.ok(limitedForce.headers.get('retry-after'));
+
+      // Non-force request from same IP still passes under general fallback bucket
+      const normalFetch = await handlePagesApiRequest(
+        new Request('https://opennews-app.pages.dev/api/feeds/fetch', {
+          method: 'POST',
+          headers: ipHeaders,
+          body: JSON.stringify({ feeds: [], force: false }),
+        }),
+      );
+      assert.equal(normalFetch.status, 200);
+
+      // AI proxy fallback enforces stricter limit (5/min) on separate IP
+      const aiHeaders = { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.43', ...SAME_ORIGIN };
+      for (let i = 0; i < RATE_LIMIT_FALLBACK_AI.limit; i++) {
+        const res = await handlePagesApiRequest(
+          new Request('https://opennews-app.pages.dev/api/ai/proxy', {
+            method: 'POST',
+            headers: aiHeaders,
+            body: JSON.stringify({ provider: 'google', model: 'gemini-flash-latest', prompt: '' }),
+          }),
+        );
+        assert.equal(res.status, 400);
+      }
+      const aiBlocked = await handlePagesApiRequest(
+        new Request('https://opennews-app.pages.dev/api/ai/proxy', {
+          method: 'POST',
+          headers: aiHeaders,
+          body: JSON.stringify({ provider: 'google', model: 'gemini-flash-latest', prompt: '' }),
+        }),
+      );
+      assert.equal(aiBlocked.status, 429);
+      // Still only 1 warning for the isolate
+      assert.equal(warnings.length, 1);
+    } finally {
+      console.warn = origWarn;
+      resetRateLimitStateForTests();
+    }
+  });
+
+  it('uses Cloudflare bindings when configured and reports healthy binding mode', async () => {
+    resetRateLimitStateForTests();
+    const calls: string[] = [];
+    const makeBinding = (name: string, allow: boolean): CloudflareRateLimitBinding => ({
+      async limit({ key }) {
+        calls.push(`${name}:${key}`);
+        return { success: allow };
+      },
+    });
+    const env = {
+      RATE_LIMIT_API: makeBinding('api', true),
+      RATE_LIMIT_AI: makeBinding('ai', true),
+      RATE_LIMIT_TTS: makeBinding('tts', true),
+      RATE_LIMIT_FEED_FORCE: makeBinding('force', false),
+    };
+
+    const healthRes = await handlePagesApiRequest(
+      new Request('https://opennews-app.pages.dev/api/health'),
+      env,
+    );
+    assert.equal(healthRes.status, 200);
+    assert.deepEqual(await healthRes.json(), {
+      ok: true,
+      service: 'OpenNews',
+      runtime: 'cloudflare-pages',
+      rateLimit: {
+        mode: 'bindings',
+        fallbackActive: false,
+        missingBindings: [],
+      },
+    });
+
+    const forceRes = await handlePagesApiRequest(
+      new Request('https://opennews-app.pages.dev/api/feeds/fetch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '198.51.100.7', ...SAME_ORIGIN },
+        body: JSON.stringify({ feeds: [], force: true }),
+      }),
+      env,
+    );
+    assert.equal(forceRes.status, 429);
+    assert.deepEqual(calls, ['api:api:198.51.100.7', 'force:feed-force:198.51.100.7']);
+    resetRateLimitStateForTests();
+  });
+
+  it('returns 404 JSON with no-store for unknown /api/* paths across HTTP methods', async () => {
+    for (const method of ['GET', 'POST', 'PUT', 'DELETE']) {
+      const res = await handlePagesApiRequest(
+        new Request('https://opennews-app.pages.dev/api/unknown/route', {
+          method,
+          headers: SAME_ORIGIN,
+        }),
+        {},
+        TEST_DEPS,
+      );
+      assert.equal(res.status, 404);
+      assert.match(res.headers.get('content-type') ?? '', /^application\/json\b/i);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(await res.json(), { error: 'Not found' });
+    }
   });
 });

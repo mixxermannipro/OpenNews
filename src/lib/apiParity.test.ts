@@ -3,7 +3,14 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../server.ts';
 import { extractArticleWithHtmlRewriter, MAX_ARTICLE_HTML_BYTES } from '../../functions/api/[[path]].ts';
-import { checkApiOrigin, fetchPublicWithRedirects, MAX_JSON_BODY_BYTES, readPublicTextFromResponse, redactSecrets } from './apiCore.ts';
+import {
+  checkApiOrigin,
+  fetchPublicWithRedirects,
+  MAX_JSON_BODY_BYTES,
+  RATE_LIMIT_FEED_FORCE,
+  readPublicTextFromResponse,
+  redactSecrets,
+} from './apiCore.ts';
 import { handlePagesApiRequest } from './pagesApi.ts';
 
 interface AdapterCallResult {
@@ -283,6 +290,19 @@ for (const adapter of adapters) {
         console.log = origLog;
       }
     });
+
+    it('returns 404 JSON for unknown /api/* routes across HTTP methods', async () => {
+      for (const method of ['GET', 'POST', 'PUT', 'DELETE']) {
+        const res = await adapter.call('/api/does-not-exist', {
+          method,
+          headers: { 'sec-fetch-site': 'same-origin' },
+        });
+        assert.equal(res.status, 404);
+        assert.match(res.headers.get('content-type') ?? '', /^application\/json\b/i);
+        assert.equal(res.headers.get('cache-control'), 'no-store');
+        assert.deepEqual(await res.json(), { error: 'Not found' });
+      }
+    });
   });
 }
 
@@ -393,6 +413,80 @@ describe('Backend security hardening', () => {
       assert.equal(dataB.articles[0].sourceName, 'Clean Source');
       assert.equal(dataB.articles[0].sourceShortCode, 'CS');
       assert.equal(dataB.articles[0].sourceId, 'src-b');
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+
+  it('never falls through to production index.html on unknown /api/* paths in Express', async () => {
+    const app = createApp({ disableRateLimit: true });
+    // Simulate production SPA fallback mounted after createApp()
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        next();
+        return;
+      }
+      res.status(200).type('text/html').send('<html><body>SPA</body></html>');
+    });
+
+    const server = http.createServer(app);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+      server.close();
+      throw new Error('Failed to bind test server');
+    }
+    try {
+      for (const method of ['GET', 'POST', 'PUT', 'DELETE']) {
+        const res: Response = await fetch(`http://127.0.0.1:${address.port}/api/unknown-endpoint`, {
+          method,
+          headers: { 'sec-fetch-site': 'same-origin' },
+        });
+        assert.equal(res.status, 404);
+        assert.match(res.headers.get('content-type') ?? '', /^application\/json\b/i);
+        assert.deepEqual(await res.json(), { error: 'Not found' });
+      }
+      const spaRes = await fetch(`http://127.0.0.1:${address.port}/some-client-route`);
+      assert.equal(spaRes.status, 200);
+      assert.match(await spaRes.text(), /SPA/);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+
+  it('enforces dedicated lower rate limit for force:true in Express without blocking normal fetches', async () => {
+    const app = createApp();
+    const server = http.createServer(app);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+      server.close();
+      throw new Error('Failed to bind test server');
+    }
+    try {
+      for (let i = 0; i < RATE_LIMIT_FEED_FORCE.limit; i++) {
+        const res: Response = await fetch(`http://127.0.0.1:${address.port}/api/feeds/fetch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+          body: JSON.stringify({ feeds: [], force: true }),
+        });
+        assert.equal(res.status, 200);
+      }
+
+      const blocked = await fetch(`http://127.0.0.1:${address.port}/api/feeds/fetch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+        body: JSON.stringify({ feeds: [], force: true }),
+      });
+      assert.equal(blocked.status, 429);
+      assert.ok(blocked.headers.get('retry-after'));
+
+      const normal = await fetch(`http://127.0.0.1:${address.port}/api/feeds/fetch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+        body: JSON.stringify({ feeds: [], force: false }),
+      });
+      assert.equal(normal.status, 200);
     } finally {
       await new Promise<void>(resolve => server.close(() => resolve()));
     }

@@ -14,6 +14,7 @@ import {
   handleMediaTranscript,
   handleTtsProxy,
   RATE_LIMIT_AI,
+  RATE_LIMIT_FEED_FORCE,
   RATE_LIMIT_GENERAL,
   RATE_LIMIT_TTS,
   type ApiResult,
@@ -175,6 +176,17 @@ export function createApp(options: ServerAppOptions = {}) {
     next();
   });
 
+  const feedForceLimiter = !options.disableRateLimit
+    ? rateLimit({
+        windowMs: RATE_LIMIT_FEED_FORCE.windowMs,
+        limit: RATE_LIMIT_FEED_FORCE.limit,
+        skip: (req) => !(req.body && typeof req.body === 'object' && !Array.isArray(req.body) && (req.body as Record<string, unknown>).force === true),
+        standardHeaders: 'draft-8',
+        legacyHeaders: false,
+        message: { error: 'Zu viele erzwungene Feed-Aktualisierungen. Bitte versuche es gleich erneut.' },
+      })
+    : (_req: express.Request, _res: express.Response, next: express.NextFunction) => next();
+
   if (!options.disableRateLimit) {
     app.use('/api', rateLimit({
       windowMs: RATE_LIMIT_GENERAL.windowMs,
@@ -269,10 +281,18 @@ export function createApp(options: ServerAppOptions = {}) {
   });
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'OpenNews' });
+    res.json({
+      ok: true,
+      service: 'OpenNews',
+      runtime: 'express',
+      rateLimit: {
+        mode: options.disableRateLimit ? 'disabled' : 'memory',
+        fallbackActive: false,
+      },
+    });
   });
 
-  app.post('/api/feeds/fetch', async (req, res) => {
+  app.post('/api/feeds/fetch', feedForceLimiter, async (req, res) => {
     const body = requirePlainJsonBody(req, res);
     if (!body) return;
     const forceRefresh = body.force === true;
@@ -344,6 +364,12 @@ export function createApp(options: ServerAppOptions = {}) {
     await sendApiResult(req, res, await handleTtsProxy(body, runtimeDeps));
   });
 
+  app.use('/api', (_req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(404).json({ error: 'Not found' });
+  });
+
   app.use('/api', (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     void err;
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -372,6 +398,12 @@ export async function start() {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
     app.use((req, res, next) => {
+      if (req.path === '/api' || req.path.startsWith('/api/')) {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(404).json({ error: 'Not found' });
+        return;
+      }
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         next();
         return;

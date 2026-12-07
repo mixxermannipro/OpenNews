@@ -39,7 +39,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 
 | Methode | Route | Eingabe | Ausgabe |
 | --- | --- | --- | --- |
-| `GET` | `/api/health` | — | `{ ok: true, service: "OpenNews" }` |
+| `GET` | `/api/health` | — | `{ ok: true, service: "OpenNews", runtime, rateLimit }` |
 | `POST` | `/api/feeds/fetch` | `{ feeds: NewsSource[], force?: boolean }` | `{ articles, feedStatuses }` (inkl. `ETag`/`If-Modified-Since`/HTTP `304`, Concurrency max. 5) |
 | `GET` | `/api/feeds/discover?q=` | URL oder Domain | `{ discovered: [{ name, url, format }] }` |
 | `GET` | `/api/media/transcript?url=` | Transkript-URL (VTT/SRT/Text) | `{ text }` oder `{ error }` |
@@ -48,7 +48,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | `POST` | `/api/tts/proxy` | `{ provider, apiKey, model, voice, text, stylePrompt?, speed?, language?, customEndpoint? }` | Binär-Audio oder `{ error }` |
 | `GET` / `POST` | `/api/diagnostics` | `{ event }` | `{ enabled }` bzw. `204` (nur aktiv mit `OPENNEWS_DIAGNOSTICS=1`) |
 
-**Schutzgrenzen:** Beide Serverpfade (`src/lib/apiCore.ts`) erzwingen `Origin`-/`Sec-Fetch-Site: same-origin`-Prüfungen (außer `/api/health`), Rate-Limiting (`65` API-, `10` KI-, `20` TTS-Anfragen/Min.), SSRF-/Privat-IP-Blockierung, Redirect-Header-Bereinigung und Secret-Redaction in Fehlermeldungen. Express ergänzt DNS-Pinning (`src/lib/publicHttp.ts`).
+**Schutzgrenzen:** Beide Serverpfade (`src/lib/apiCore.ts`) erzwingen `Origin`-/`Sec-Fetch-Site: same-origin`-Prüfungen (außer `/api/health`; Hinweis zur Skript-Grenze in [docs/api-limits.md](api-limits.md)), Rate-Limiting (`65` API-, `6` `force: true`-Feed-, `10` KI-, `20` TTS-Anfragen/Min.; strengerer Fallback `30`/`3`/`5`/`10` ohne Pages-Bindings), `404`-JSON für unbekannte `/api/*`-Pfade, SSRF-/Privat-IP-Blockierung, Redirect-Header-Bereinigung und Secret-Redaction in Fehlermeldungen. Express ergänzt DNS-Pinning (`src/lib/publicHttp.ts`).
 
 ## Umgebungsvariablen
 
@@ -60,7 +60,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | `OPENNEWS_ORIGIN` | Anfrage-Host | Erlaubte Origin für `/api/*` hinter einem Reverse-Proxy |
 | `OPENNEWS_TRUST_PROXY` | nicht gesetzt | Kommagetrennte Reverse-Proxy-IPs/CIDRs |
 | `OPENNEWS_TRUST_XFF` | nicht gesetzt | `1` erlaubt `X-Forwarded-For` als Rate-Limit-Fallback in Cloudflare Pages Functions (nur für lokale Tests/vertraute Proxys; Standard nutzt ausschließlich `CF-Connecting-IP`) |
-| `RATE_LIMIT_API`, `RATE_LIMIT_AI`, `RATE_LIMIT_TTS` | optional | Cloudflare-Workers-Rate-Limit-Bindings (mit Sliding-Window-Fallback) |
+| `RATE_LIMIT_API`, `RATE_LIMIT_AI`, `RATE_LIMIT_TTS`, `RATE_LIMIT_FEED_FORCE` | optional | Cloudflare-Workers-Rate-Limit-Bindings (siehe `wrangler.toml.example`; ohne Bindings greift ein strengerer In-Memory-Fallback pro Isolate) |
 | `OPENNEWS_DIAGNOSTICS` | nicht gesetzt | `1` aktiviert den anonymisierten Diagnose-Empfang unter `/api/diagnostics` |
 | `OPENNEWS_OPTOUT_DOMAINS` | nicht gesetzt | Kommagetrennte Verlags-Domains für Volltext-Sperre |
 | `OPENNEWS_FIREBASE_PROJECT` | nicht gesetzt | Firebase-Projekt-ID für `npm run push:worker` |
