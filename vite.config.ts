@@ -1,20 +1,61 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { defineConfig } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { buildVersionPayload, readAppVersion, readGitShortSha } from './scripts/lib/appVersion.mjs';
 
 export default defineConfig(() => {
+  const rootDir = fileURLToPath(new URL('.', import.meta.url));
+  const { version, versionCode } = readAppVersion(rootDir);
+  const commit = readGitShortSha(rootDir);
+  const builtAt = new Date().toISOString();
+  const versionPayload = JSON.stringify(
+    buildVersionPayload({ version, versionCode, commit, builtAt }),
+    null,
+    2,
+  );
   const rawBase = process.env.VITE_APP_BASE || '/';
   const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  const opennewsVersionPlugin: Plugin = {
+    name: 'opennews-version-json',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const reqPath = req.url?.split('?')[0] ?? '';
+        if (reqPath === '/version.json' || reqPath === `${base}version.json`) {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(`${versionPayload}\n`);
+          return;
+        }
+        next();
+      });
+    },
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: `${versionPayload}\n`,
+      });
+    },
+  };
   return {
     base,
+    define: {
+      __APP_VERSION__: JSON.stringify(version),
+      __APP_VERSION_CODE__: JSON.stringify(versionCode),
+      __APP_COMMIT__: JSON.stringify(commit),
+      __APP_BUILT_AT__: JSON.stringify(builtAt),
+    },
     build: { manifest: true },
     plugins: [
       react(),
       tailwindcss(),
+      opennewsVersionPlugin,
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         injectRegister: false,
         includeAssets: ['logo.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
@@ -50,7 +91,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['index.html', 'icon.svg', 'theme-init.js'],
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /\/version\.json$/],
           runtimeCaching: [
             {
               urlPattern: /\/assets\/.*\.(?:js|css)$/i,

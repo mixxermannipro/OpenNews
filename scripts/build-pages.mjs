@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { buildVersionPayload, readAppVersion, readGitShortSha } from './lib/appVersion.mjs';
 
 const root = process.cwd();
 const websiteDir = join(root, 'apps', 'website');
@@ -49,7 +50,26 @@ const appHeaders = `
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' https: data:; media-src 'self' https: blob:; frame-src https://www.youtube.com https://www.youtube-nocookie.com; frame-ancestors 'self'; connect-src 'self' https:; worker-src 'self' blob:
 `;
-const finalHeaders = `${baseHeaders}\n${appHeaders}`;
+const { version, versionCode } = readAppVersion(root);
+const commit = readGitShortSha(root);
+const versionJson = `${JSON.stringify(buildVersionPayload({ version, versionCode, commit }), null, 2)}\n`;
+writeFileSync(join(outDir, 'version.json'), versionJson);
+writeFileSync(join(outDir, 'app', 'version.json'), versionJson);
+
+const versionHeaders = `
+/version.json
+  Cache-Control: no-store
+
+/app/version.json
+  Cache-Control: no-store
+
+/app/sw.js
+  Cache-Control: no-cache
+
+/app/registerSW.js
+  Cache-Control: no-cache
+`;
+const finalHeaders = `${baseHeaders}\n${appHeaders}\n${versionHeaders}`;
 writeFileSync(headersPath, finalHeaders);
 
 const redirectsPath = join(outDir, '_redirects');

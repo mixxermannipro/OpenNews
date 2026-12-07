@@ -1,4 +1,4 @@
-# OpenNews – Produktumfang (v0.2)
+# OpenNews – Produktumfang (v0.2.1)
 
 OpenNews bündelt Nachrichten aus selbst gewählten RSS-, Atom-, JSON- und Podcast-Feeds ohne Benutzerkonto, Werbung oder externes Tracking. Auswahl, Personalisierung, Lesezeichen und Einstellungen bleiben lokal auf dem Gerät.
 

@@ -8,7 +8,7 @@
 
 Datenschutzfreundliche Nachrichten-App für RSS-, Atom-, JSON- und Podcast-Feeds — lokal personalisiert, ohne Konto und ohne Werbung.
 
-![Version](https://img.shields.io/badge/version-0.2.0-blue?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.2.1-blue?style=flat-square)
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Capacitor](https://img.shields.io/badge/Capacitor-8-119EFF?style=flat-square&logo=capacitor&logoColor=white)
@@ -19,7 +19,7 @@ Datenschutzfreundliche Nachrichten-App für RSS-, Atom-, JSON- und Podcast-Feeds
 ---
 
 > [!NOTE]
-> **Aktueller Stand (`0.2.0`):** Die [Web-App](https://opennews-app.pages.dev/app/) (inkl. PWA) und die [Produktwebsite](https://opennews-app.pages.dev/) sind produktiv über Cloudflare Pages nutzbar. Die Android-App steht über Google Play / AAB-Release bereit (inkl. automatisiertem Cloud-Release-Workflow, siehe [PLAY_RELEASE_SETUP.md](PLAY_RELEASE_SETUP.md)). **iOS / WidgetKit** ist derzeit **nicht gebaut, nicht getestet und nicht verfügbar** (siehe [docs/ios-widget.md](docs/ios-widget.md)).
+> **Aktueller Stand (`0.2.1`):** Die [Web-App](https://opennews-app.pages.dev/app/) (inkl. PWA) und die [Produktwebsite](https://opennews-app.pages.dev/) sind produktiv über Cloudflare Pages nutzbar. Die Android-App steht über Google Play / AAB-Release bereit (inkl. automatisiertem Cloud-Release-Workflow, siehe [PLAY_RELEASE_SETUP.md](PLAY_RELEASE_SETUP.md)). **iOS / WidgetKit** ist derzeit **nicht gebaut, nicht getestet und nicht verfügbar** (siehe [docs/ios-widget.md](docs/ios-widget.md)).
 
 ## Was ist OpenNews?
 
@@ -83,7 +83,7 @@ OpenNews/
 └── docs/                       # Vertiefende Dokumentation
 ```
 
-## Plattform-Status (`0.2.0`)
+## Plattform-Status (`0.2.1`)
 
 | Bereich | Status | Hinweis |
 | --- | --- | --- |
@@ -103,9 +103,9 @@ npm run android:release -- 10
 
 ## Tests & Qualitätssicherung
 
-- **Web-Unit-Tests:** 273 Tests in 42 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
+- **Web-Unit-Tests:** 281 Tests in 43 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
 - **Android-JUnit-Tests:** 24 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
-- **Playwright E2E:** 19 Browsertests in 3 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`)
+- **Playwright E2E:** 20 Browsertests in 4 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `version-info.spec.ts`)
 - **CI & Sicherheit:** Web-Budget-Limit (`170 KiB` gzip), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrikprüfung
 
 ## Dokumentation
@@ -115,7 +115,7 @@ Alle Details zu Funktionen, API-Routen, Umgebungsvariablen, Datenschutz und Rele
 | Dokument | Thema |
 | --- | --- |
 | [docs/funktionen.md](docs/funktionen.md) | Vollständige Funktionsreferenz, Server-API, Env-Variablen & Speicher-Schlüssel |
-| [PRODUCT.md](PRODUCT.md) | Abgrenzung Kernfunktionen (v0.2) vs. optionale Feature-Flags & Plattformstatus |
+| [PRODUCT.md](PRODUCT.md) | Abgrenzung Kernfunktionen (v0.2.1) vs. optionale Feature-Flags & Plattformstatus |
 | [CHANGELOG.md](CHANGELOG.md) | Versionshistorie und Änderungen ab `0.2.0` |
 | [docs/datenschutz.md](docs/datenschutz.md) | Datenschutzerklärung für Web und Android |
 | [docs/api-limits.md](docs/api-limits.md) | API-Rate-Limits (Express vs. Pages), Fallback, `force`-Limit & `wrangler.toml.example` |
@@ -124,6 +124,7 @@ Alle Details zu Funktionen, API-Routen, Umgebungsvariablen, Datenschutz und Rele
 | [docs/android-release.md](docs/android-release.md) | Play-Store-Signierung, Android Vitals, 30/60-Min.-Intervall & Checkliste |
 | [docs/android-widget.md](docs/android-widget.md) | Einrichtung und Größen des Android-Widgets |
 | [docs/ios-widget.md](docs/ios-widget.md) | Hinweis zum nicht verfügbaren iOS-Status & Xcode-Referenz |
+| [docs/web-deployment.md](docs/web-deployment.md) | Einheitliche Versionierung (`version.properties`), `/version.json`, Pages-Deployment & PWA-Updates |
 | [SECURITY.md](SECURITY.md) | Sicherheitsmodell und Meldeweg |
 | [AGENTS.md](AGENTS.md) / [CONTRIBUTING.md](CONTRIBUTING.md) | Entwicklungsregeln, Git-Workflow & Beitragsrichtlinien |
 
@@ -135,6 +136,6 @@ Open Source, **AGPL-3.0-or-later** ([LICENSE](LICENSE), [LICENSES/AGPL-3.0-or-la
 
 <div align="center">
 
-**OpenNews** · `0.2.0` · November 2026
+**OpenNews** · `0.2.1` · Dezember 2026
 
 </div>

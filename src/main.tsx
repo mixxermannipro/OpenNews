@@ -6,6 +6,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 import { installDiagnostics } from './lib/diagnostics';
 import { loadLanguageDictionary, resolveLanguage } from './lib/i18n';
+import { notifyUpdateAvailable } from './lib/pwaUpdates';
 
 installDiagnostics();
 
@@ -32,7 +33,11 @@ async function start() {
       }
     }
   } else {
-    registerSW();
+    const updateSW = registerSW({
+      onNeedRefresh() {
+        notifyUpdateAvailable(() => updateSW(true));
+      },
+    });
   }
   const initialLang = resolveLanguage(readStoredLanguage());
   await loadLanguageDictionary(initialLang).catch(() => {});

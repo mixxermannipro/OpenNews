@@ -24,10 +24,12 @@ import {
   type ArticleExtractLimits,
 } from './src/lib/articleExtractPool.ts';
 import { hasPaywallMarkup, hasRobotsNoArchiveOrNoAi } from './src/lib/publisherPolicy.ts';
+import fs from 'node:fs';
 import http from 'node:http';
 import { isIP } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildVersionPayload, readAppVersion, readGitShortSha } from './scripts/lib/appVersion.mjs';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { createServer as createViteServer } from 'vite';
@@ -394,6 +396,23 @@ export function createApp(options: ServerAppOptions = {}) {
     void err;
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.status(500).json({ error: 'Interner Serverfehler.' });
+  });
+
+  app.get('/version.json', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const distVersionPath = path.resolve(__dirname, 'dist', 'version.json');
+    if (fs.existsSync(distVersionPath)) {
+      try {
+        const raw = fs.readFileSync(distVersionPath, 'utf8');
+        res.type('application/json').send(raw);
+        return;
+      } catch {
+        // Fallback to live version computation if cached asset is unreadable
+      }
+    }
+    const { version, versionCode } = readAppVersion(__dirname);
+    const commit = readGitShortSha(__dirname);
+    res.json(buildVersionPayload({ version, versionCode, commit }));
   });
 
   return app;
