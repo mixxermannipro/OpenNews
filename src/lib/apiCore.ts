@@ -161,6 +161,11 @@ export function redactSecrets(input: string, apiKey?: string): string {
   return redacted;
 }
 
+function safeUpstreamErrorMessage(raw: unknown, fallback: string, apiKey: string): string {
+  const text = typeof raw === 'string' && raw.trim() ? raw.trim().slice(0, 300) : fallback;
+  return redactSecrets(text, apiKey);
+}
+
 function readHeaderValue(
   headers: Headers | Record<string, string | string[] | undefined>,
   name: string,
@@ -967,7 +972,7 @@ export async function handleAiProxy(
         return {
           status: resp.status,
           headers: noStore,
-          body: { error: redactSecrets(json.error?.message || 'Google AI Studio Fehler', apiKey) },
+          body: { error: safeUpstreamErrorMessage(json.error?.message, 'Google AI Studio Fehler', apiKey) },
           kind: 'json',
         };
       }
@@ -1002,7 +1007,7 @@ export async function handleAiProxy(
         return {
           status: resp.status,
           headers: noStore,
-          body: { error: redactSecrets(json.error?.message || 'Anthropic Fehler', apiKey) },
+          body: { error: safeUpstreamErrorMessage(json.error?.message, 'Anthropic Fehler', apiKey) },
           kind: 'json',
         };
       }
@@ -1050,7 +1055,7 @@ export async function handleAiProxy(
       return {
         status: resp.status,
         headers: noStore,
-        body: { error: redactSecrets(json.error?.message || 'KI-Provider Fehler', apiKey) },
+        body: { error: safeUpstreamErrorMessage(json.error?.message, 'KI-Provider Fehler', apiKey) },
         kind: 'json',
       };
     }

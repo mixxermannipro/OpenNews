@@ -44,11 +44,7 @@ SHA-256-Zertifikatfingerabdruck aus. Einen bereits vorhandenen Versionscode
 überschreibt er am Ausgabeort nicht. Im PR prüft GitHub denselben Weg mit einem
 Einmalschlüssel. Das Paket aus dieser Prüfung bleibt auf dem Runner.
 
-Für den vorgeschlagenen ersten Beta-Build einen frischen Android-Baum ohne
-`android/app/google-services.json` verwenden. Das Firebase-SDK bleibt derzeit
-im Paket. Android-Cloud-Backups sind deaktiviert. Greife für eine manuelle
-Sicherung auf die Exportfunktion in der App zurück. Vor dem finalen Datensicherheitsformular das Update- und
-Netzwerkverhalten des konkreten Buildstands prüfen.
+Android-Builds entstehen ohne `android/app/google-services.json`. Das Paket bindet zwar `firebase-messaging:26.0.1` sowie Google ML Kit (`translate`, `genai-summarization`) ein, setzt in `native/android/push-manifest.xml` aber sämtliche Opt-out-Metadaten (`firebase_messaging_auto_init_enabled=false`, `firebase_data_collection_default_enabled=false`, `firebase_analytics_collection_enabled=false`, `firebase_analytics_collection_deactivated=true`, `google_analytics_adid_collection_enabled=false`, `google_analytics_ssaid_collection_enabled=false`), sodass Benachrichtigungsprüfungen lokal über `JobScheduler` (`mode: "local"`) laufen. Android-Cloud-Backups bleiben deaktiviert; für manuelle Sicherungen dient der In-App-Export. Vor dem finalen Datensicherheitsformular das Update- und Netzwerkverhalten des konkreten Release-Stands prüfen.
 
 ## Freigabe protokollieren
 
@@ -159,10 +155,14 @@ auf den gesamten Lese- und Medienablauf.
   E-Mail-Feedback und die Standortwahl für die Datenschutzseite separat
   berücksichtigen. [Google-Hilfe zur Datensicherheit](https://support.google.com/googleplay/android-developer/answer/10787469)
 - **Übertragungen prüfen.** Anbieter von Feeds, Bildern und Medien
-  können Verbindungsdaten erhalten. Bei externer KI kommen je nach Funktion
-  Artikel- und Auswahlinhalte sowie eingegebene Fragen hinzu. Das
-  Formular muss auch die Diagnose- und Nutzungsdaten der ML-Kit-SDKs
-  berücksichtigen. Fehlende Firebase-Push-Projektkonfiguration lässt die
+  können Verbindungsdaten erhalten. Bei externer KI bzw. Cloud-TTS kommen je
+  nach Funktion Artikel- und Auswahlinhalte sowie eingegebene Fragen hinzu
+  (Android ruft konfigurierte Endpunkte direkt vom Gerät auf). Das
+  `AndroidManifest.xml` deaktiviert zwar alle Firebase-Messaging-/Analytics-/ADID-/SSAID-Flags
+  (`native/android/push-manifest.xml`, Push ohne `google-services.json` lokal
+  per `JobScheduler`), das Data-Safety-Formular muss dennoch die Diagnose- und
+  Nutzungsdaten der eingebundenen Google-ML-Kit-SDKs (`translate`,
+  `genai-summarization`) berücksichtigen — fehlende FCM-Konfiguration lässt die
   ML-Kit-Datenflüsse unberührt. Vor einer pauschalen Aussage zur
   Verschlüsselung sämtliche unterstützten Abrufwege einschließlich
   eigener Feed-Adressen und eigener KI-Endpunkte prüfen.
