@@ -290,6 +290,7 @@ export const FR: Dictionary = {
   settingsBgPlayback: 'Lecture en arrière-plan',
   settingsBgPlaybackHelp: 'Le son continue lorsque vous quittez l’application ou verrouillez l’écran.',
   settingsBackupExport: 'Exporter la sauvegarde',
+  settingsRadioUsageReset: 'Réinitialiser l’usage de la radio',
   settingsBackupImport: 'Importer une sauvegarde',
   settingsBackupDesc: 'Sauvegardez abonnements, réactions et favoris dans un fichier.',
   settingsPrivacyNote1: 'Vos réglages, intérêts et liste de lecture restent sur cet appareil. Aucun compte requis.',

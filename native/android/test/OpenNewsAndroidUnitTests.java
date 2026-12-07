@@ -55,6 +55,7 @@ public class OpenNewsAndroidUnitTests {
 
     @Test
     public void autoCatalogFindAndLocalizationLabels() {
+        assertNotNull(AutoAudioCatalog.findRadio("radio-arabella-muenchen"));
         AutoAudioCatalog.RadioSpec swr3 = AutoAudioCatalog.findRadio("swr3");
         assertNotNull(swr3);
         assertTrue(swr3.musicCategory);

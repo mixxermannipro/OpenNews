@@ -72,6 +72,7 @@ export function MediaView({
   activeAudioUrl,
   audioPositions = {},
   radioFavorites = [],
+  radioPlayCounts,
   initialClipUrl,
   onClearInitialClip,
   onPlayAudio,
@@ -97,6 +98,7 @@ export function MediaView({
   activeAudioUrl?: string;
   audioPositions?: Record<string, AudioPositionEntry>;
   radioFavorites?: string[];
+  radioPlayCounts?: Record<string, number>;
   initialClipUrl?: string;
   onClearInitialClip?: () => void;
   onPlayAudio?: (article: NewsArticle, media: PlayableMedia, queue?: ActiveAudioTrack[]) => void;
@@ -236,8 +238,8 @@ export function MediaView({
   };
 
   const quickRadioStations = useMemo(
-    () => filterRadioStations(RADIO_STATIONS, { language: lang, favoriteIds: radioFavorites }).slice(0, 8),
-    [lang, radioFavorites],
+    () => filterRadioStations(RADIO_STATIONS, { language: lang, favoriteIds: radioFavorites, playCounts: radioPlayCounts }).slice(0, 8),
+    [lang, radioFavorites, radioPlayCounts],
   );
 
   const visibleRadioStations = useMemo(
@@ -246,8 +248,9 @@ export function MediaView({
       group: radioGroup,
       language: lang,
       favoriteIds: radioFavorites,
+      playCounts: radioPlayCounts,
     }),
-    [mediaQuery, radioGroup, lang, radioFavorites],
+    [mediaQuery, radioGroup, lang, radioFavorites, radioPlayCounts],
   );
 
   const filterCounts: Record<MediaTabFilter, number> = {
