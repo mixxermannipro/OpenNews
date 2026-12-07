@@ -29,6 +29,12 @@ zu den Quellen kann die App damit nur teilweise prüfen.
 Der Test in `src/lib/aiClient.test.ts` prüft, dass ein präparierter Artikel
 mit einem eingebetteten Trenner den Datenblock nicht verlassen kann.
 
+## CI/CD-Sicherheit und GitHub Actions
+
+- **Commit-SHA-Pinning:** Alle Drittanbieter-Actions in `.github/workflows/*.yml` sind fest auf einen geprüften 40-stelligen Commit-SHA statt auf veränderliche Tags gepinnt (`# vX` dient nur der Lesbarkeit). `.github/dependabot.yml` hält die Action-Pins im wöchentlichen Rhythmus automatisch aktuell.
+- **Minimale Workflow-Rechte:** Jeder Workflow setzt als Standard `permissions: contents: read`. Erweiterte Schreibrechte sind auf den jeweiligen Job begrenzt (`issues: write` im Job `check-feeds` von `feed-health-check.yml`, `contents: write` nur bei `publish-release` in `android-test-apk.yml`, `contents: write` und `pull-requests: write` ausschließlich im Job `build-and-publish` von `play-store-release.yml` für `version.properties`, Release-Tag bzw. Fallback-PR).
+- **Test-APK nicht öffentlich:** `.github/workflows/android-test-apk.yml` speichert das Debug-Build standardmäßig ausschließlich als nicht-öffentliches Workflow-Artefakt (`retention-days: 7`). Ein öffentlicher GitHub-Pre-Release der debug-signierten APK wird nur bei manuellem `workflow_dispatch` mit explizit gesetztem `publish_release: true` erstellt.
+
 ## Offengelegte Zugangsdaten
 
 Widerrufe oder rotiere einen versehentlich eingecheckten Schlüssel sofort beim Aussteller. Melde den betroffenen Commit und die Art des Schlüssels vertraulich, damit der Projektinhaber die Bereinigung abstimmen kann.
