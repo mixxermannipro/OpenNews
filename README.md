@@ -103,8 +103,8 @@ npm run android:release -- 10
 
 ## Tests & Qualitätssicherung
 
-- **Web-Unit-Tests:** 271 Tests in 42 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
-- **Android-JUnit-Tests:** 19 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
+- **Web-Unit-Tests:** 272 Tests in 42 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
+- **Android-JUnit-Tests:** 24 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
 - **Playwright E2E:** 19 Browsertests in 3 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`)
 - **CI & Sicherheit:** Web-Budget-Limit (`170 KiB` gzip), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrikprüfung
 

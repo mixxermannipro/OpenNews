@@ -1,4 +1,23 @@
-import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { isSafeHttpUrl } from './publicHttpUrl.ts';
+
+export interface SafeFetchImageResult {
+  data: string;
+  contentType: string;
+}
+
+interface SafeFetchPlugin {
+  fetchImage(options: { url: string; maxBytes?: number }): Promise<SafeFetchImageResult>;
+}
+
+const SafeFetch = registerPlugin<SafeFetchPlugin>('SafeFetch');
+
+type NativeImageFetcher = (options: { url: string; maxBytes?: number }) => Promise<SafeFetchImageResult>;
+let nativeImageFetcherOverride: NativeImageFetcher | null = null;
+
+export function setNativeImageFetcherForTests(fetcher: NativeImageFetcher | null): void {
+  nativeImageFetcherOverride = fetcher;
+}
 
 export interface OfflineArticle {
   paragraphs: string[];
@@ -119,18 +138,16 @@ async function fetchOfflineImageBlob(imageUrl: string): Promise<Blob | undefined
       ? location.origin
       : 'https://opennews.local';
     const resolved = new URL(imageUrl, baseOrigin);
-    if (resolved.protocol !== 'https:' && resolved.protocol !== 'http:') return undefined;
+    if (!isSafeHttpUrl(resolved.href)) return undefined;
 
-    if (Capacitor.isNativePlatform()) {
-      const resp = await CapacitorHttp.get({
+    if (nativeImageFetcherOverride || Capacitor.isNativePlatform()) {
+      const fetchNative = nativeImageFetcherOverride ?? ((opts: { url: string; maxBytes?: number }) => SafeFetch.fetchImage(opts));
+      const resp = await fetchNative({
         url: resolved.href,
-        connectTimeout: 4000,
-        readTimeout: 5000,
-        responseType: 'blob',
+        maxBytes: MAX_OFFLINE_IMAGE_BYTES,
       });
-      if (resp.status < 200 || resp.status >= 300 || typeof resp.data !== 'string') return undefined;
-      const contentType = Object.entries(resp.headers ?? {}).find(([k]) => k.toLowerCase() === 'content-type')?.[1] ?? '';
-      const mime = String(contentType).split(';')[0].trim().toLowerCase() || 'image/jpeg';
+      if (!resp || typeof resp.data !== 'string') return undefined;
+      const mime = String(resp.contentType || '').split(';')[0].trim().toLowerCase() || 'image/jpeg';
       if (!IMAGE_MIME_RE.test(mime)) return undefined;
       const blob = base64ToBlob(resp.data, mime);
       return blob.size > 0 && blob.size <= MAX_OFFLINE_IMAGE_BYTES ? blob : undefined;

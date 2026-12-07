@@ -122,17 +122,29 @@ public class SecureSecrets extends Plugin {
         return generator.generateKey();
     }
 
+    static byte[][] encryptWithKey(SecretKey secretKey, String value) throws Exception {
+        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey);
+        byte[] iv = cipher.getIV();
+        byte[] encrypted = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
+        return new byte[][] { iv, encrypted };
+    }
+
+    static String decryptWithKey(SecretKey secretKey, byte[] iv, byte[] encrypted) throws Exception {
+        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+        cipher.init(Cipher.DECRYPT_MODE, secretKey, new GCMParameterSpec(GCM_TAG_BITS, iv));
+        byte[] plain = cipher.doFinal(encrypted);
+        return new String(plain, StandardCharsets.UTF_8);
+    }
+
     private static boolean writeSecret(Context context, String key, String value) {
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
                 SecretKey secretKey = getOrCreateKey();
-                Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-                cipher.init(Cipher.ENCRYPT_MODE, secretKey);
-                byte[] iv = cipher.getIV();
-                byte[] encrypted = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
-                String encoded = Base64.encodeToString(iv, Base64.NO_WRAP)
+                byte[][] parts = encryptWithKey(secretKey, value);
+                String encoded = Base64.encodeToString(parts[0], Base64.NO_WRAP)
                     + ":"
-                    + Base64.encodeToString(encrypted, Base64.NO_WRAP);
+                    + Base64.encodeToString(parts[1], Base64.NO_WRAP);
                 prefs(context).edit().putString(key, encoded).apply();
                 return true;
             } catch (Exception err) {
@@ -155,10 +167,7 @@ public class SecureSecrets extends Plugin {
             byte[] iv = Base64.decode(stored.substring(0, sep), Base64.NO_WRAP);
             byte[] encrypted = Base64.decode(stored.substring(sep + 1), Base64.NO_WRAP);
             SecretKey secretKey = getOrCreateKey();
-            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.DECRYPT_MODE, secretKey, new GCMParameterSpec(GCM_TAG_BITS, iv));
-            byte[] plain = cipher.doFinal(encrypted);
-            return new String(plain, StandardCharsets.UTF_8);
+            return decryptWithKey(secretKey, iv, encrypted);
         } catch (Exception err) {
             NativeDiagnostics.record(context, "secure_secrets_read", err);
             return null;

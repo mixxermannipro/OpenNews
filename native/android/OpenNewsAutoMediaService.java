@@ -408,6 +408,20 @@ public class OpenNewsAutoMediaService extends MediaLibraryService {
         return null;
     }
 
+    static boolean isAllowedController(
+        @Nullable String packageName,
+        @Nullable String ownPackageName,
+        boolean isTrusted,
+        boolean isMediaNotification,
+        boolean isAutoCompanion,
+        boolean isAutomotive
+    ) {
+        if (isMediaNotification || isAutoCompanion || isAutomotive || isTrusted) {
+            return true;
+        }
+        return ownPackageName != null && !ownPackageName.isEmpty() && ownPackageName.equals(packageName);
+    }
+
     private final class LibraryCallback implements MediaLibrarySession.Callback {
         @Override
         @NonNull
@@ -415,6 +429,17 @@ public class OpenNewsAutoMediaService extends MediaLibraryService {
             @NonNull MediaSession session,
             @NonNull MediaSession.ControllerInfo controller
         ) {
+            boolean allowed = isAllowedController(
+                controller.getPackageName(),
+                getPackageName(),
+                controller.isTrusted(),
+                session.isMediaNotificationController(controller),
+                session.isAutoCompanionController(controller),
+                session.isAutomotiveController(controller)
+            );
+            if (!allowed) {
+                return MediaSession.ConnectionResult.reject();
+            }
             MediaSession.ConnectionResult base = MediaLibrarySession.Callback.super.onConnect(session, controller);
             SessionCommand replayCmd = new SessionCommand(ACTION_REPLAY_15, Bundle.EMPTY);
             SessionCommand forwardCmd = new SessionCommand(ACTION_FORWARD_15, Bundle.EMPTY);

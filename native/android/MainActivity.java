@@ -23,6 +23,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AndroidAutoSync.class);
         registerPlugin(SecureSecrets.class);
         registerPlugin(NativeAudioPlayer.class);
+        registerPlugin(SafeFetch.class);
         super.onCreate(state);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override

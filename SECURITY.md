@@ -39,6 +39,13 @@ mit einem eingebetteten Trenner den Datenblock nicht verlassen kann.
 - **Minimale Workflow-Rechte:** Jeder Workflow setzt als Standard `permissions: contents: read`. Erweiterte Schreibrechte sind auf den jeweiligen Job begrenzt (`issues: write` im Job `check-feeds` von `feed-health-check.yml`, `contents: write` nur bei `publish-release` in `android-test-apk.yml`, `contents: write` und `pull-requests: write` ausschließlich im Job `build-and-publish` von `play-store-release.yml` für `version.properties`, Release-Tag bzw. Fallback-PR).
 - **Test-APK nicht öffentlich:** `.github/workflows/android-test-apk.yml` speichert das Debug-Build standardmäßig ausschließlich als nicht-öffentliches Workflow-Artefakt (`retention-days: 7`). Ein öffentlicher GitHub-Pre-Release der debug-signierten APK wird nur bei manuellem `workflow_dispatch` mit explizit gesetztem `publish_release: true` erstellt.
 
+## Android-Sicherheit
+
+- **Android-Auto-Controller (`OpenNewsAutoMediaService`):** `LibraryCallback.onConnect` erlaubt ausschließlich Android Auto (`isAutoCompanionController`), Android Automotive (`isAutomotiveController`), den Medien-Benachrichtigungs-Controller (`isMediaNotificationController`), vom System vertraute Controller (`controller.isTrusted()`) sowie die eigene App; fremde Dritt-Apps werden mit `MediaSession.ConnectionResult.reject()` abgewiesen.
+- **Native SSRF- & Redirect-Härtung (`SafeHttp`):** `SafeHttp.isPublicHost` blockiert Loopback, private IPv4/IPv6-Bereiche, CGNAT, ULA, Link-Local, IPv4-mapped IPv6 sowie `.local` / `.localdomain` / `.home.arpa` / `.internal`, lehnt Steuer-/Leerzeichen ab und normalisiert Unicode-Punkte und IDN-Hosts via `IDN.toASCII` (Punycode) vor der Prüfung. Bei domänenübergreifenden Weiterleitungen entfernt `openSafeConnection` sensible Header (`Authorization`, `Cookie`, `Proxy-Authorization`, `X-Api-Key`, `X-Goog-Api-Key`).
+- **Offline-Bilder via `SafeFetch`:** Auf Android werden Titelbilder beim Offline-Speichern (`src/lib/offlineArticle.ts`) nicht mehr über `CapacitorHttp.get` geladen, sondern nach `isSafeHttpUrl`-Prüfung ausschließlich über das native Plugin `SafeFetch` (`SafeHttp.openSafeConnection` + MIME-Whitelist für Rasterbilder + `readBounded`-Limit bis 2 MB).
+- **Android-JUnit-Tests:** `native/android/test/OpenNewsAndroidUnitTests.java` prüft SSRF-/IDN-/Redirect-Regeln, `SafeFetch`-MIME-Filter, die Android-Auto-Controller-Allowlist sowie die AES-GCM-Helfer in `SecureSecrets`.
+
 ## Offengelegte Zugangsdaten
 
 Widerrufe oder rotiere einen versehentlich eingecheckten Schlüssel sofort beim Aussteller. Melde den betroffenen Commit und die Art des Schlüssels vertraulich, damit der Projektinhaber die Bereinigung abstimmen kann.
