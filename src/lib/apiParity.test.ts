@@ -123,13 +123,13 @@ for (const adapter of adapters) {
     });
 
     it('enforces oversized response limits cleanly', async () => {
-      const hugeChunk = new Uint8Array(3 * 1024 * 1024);
+      const hugeChunk = new Uint8Array(2 * 1024 * 1024);
       const res = await adapter.call(
         '/api/article/extract?url=https%3A%2F%2Fexample.org%2Fhuge',
         { headers: { 'sec-fetch-site': 'same-origin' } },
         async () => new Response(hugeChunk, { status: 200, headers: { 'Content-Type': 'text/html' } }),
       );
-      assert.equal(res.status, 200);
+      assert.equal(res.status, 413);
       assert.equal((await res.json()).unavailable, true);
     });
 

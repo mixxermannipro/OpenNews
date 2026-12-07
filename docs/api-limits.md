@@ -48,3 +48,16 @@ Eine Vorlage ohne echte Account- oder Namespace-IDs liegt in [`wrangler.toml.exa
 2. **Umgebungsvariablen prüfen:** Unter **Settings → Environment variables** mindestens `OPENNEWS_ORIGIN=https://opennews-app.pages.dev` setzen; optional `OPENNEWS_OPTOUT_DOMAINS` oder `OPENNEWS_DIAGNOSTICS`. `OPENNEWS_TRUST_XFF` in Produktion nicht setzen.
 3. **Prüfung nach dem Deployment:** `GET /api/health` aufrufen; dort sollte `rateLimit.mode` auf `"bindings"` und `rateLimit.fallbackActive` auf `false` stehen.
 4. **Optionaler Edge-Schutz:** Für globale/strikte Limits über alle Edge-Standorte hinweg im Cloudflare Dashboard ergänzend **Security → WAF → Rate limiting rules** für `/api/*` und `/api/feeds/fetch` anlegen (Workers Rate-Limit-Bindings selbst werden dort nicht angezeigt).
+
+## 5. Worker-Isolation beim Volltext-Abruf (`/api/article/extract`)
+
+Auf dem Express-Server (`server.ts` → `src/lib/articleExtractPool.ts`) läuft das HTML-Parsing (JSDOM + Readability) isoliert in einem wiederverwendbaren `node:worker_threads`-Pool, sodass komplexe oder tief verschachtelte Seiten den Haupt-Event-Loop nicht blockieren:
+
+| Grenze / Verhalten | Umgebungsvariable | Standard | HTTP-Status bei Überschreitung |
+| --- | --- | --- | --- |
+| Maximale HTML-Größe | `OPENNEWS_ARTICLE_MAX_BYTES` | `1048576` (1 MiB) | `413` JSON |
+| Timeout je Parse-Job | `OPENNEWS_ARTICLE_PARSE_TIMEOUT_MS` | `3000` ms (`3 s`) | `504` JSON (Worker wird beendet) |
+| Parallele Worker-Threads | `OPENNEWS_ARTICLE_PARSE_CONCURRENCY` | `2` | Warteschlange |
+| Maximale Warteschlange | `OPENNEWS_ARTICLE_PARSE_MAX_QUEUE` | `8` | `503` JSON mit `Retry-After: 5` |
+
+- `GET /api/article/extract` prüft Robots-Direktiven und Paywall-Marker vor dem Einreihen in einen Worker-Thread; auf Cloudflare Pages nutzt der Endpunkt statt JSDOM den streamingfähigen `HTMLRewriter` mit demselben `1 MiB`-Limit.
