@@ -103,7 +103,7 @@ npm run android:release -- 10
 
 ## Tests & Qualitätssicherung
 
-- **Web-Unit-Tests:** 281 Tests in 43 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
+- **Web-Unit-Tests:** 285 Tests in 44 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
 - **Android-JUnit-Tests:** 24 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
 - **Playwright E2E:** 20 Browsertests in 4 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `version-info.spec.ts`)
 - **CI & Sicherheit:** Web-Budget-Limit (`170 KiB` gzip), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrikprüfung
@@ -125,6 +125,7 @@ Alle Details zu Funktionen, API-Routen, Umgebungsvariablen, Datenschutz und Rele
 | [docs/android-widget.md](docs/android-widget.md) | Einrichtung und Größen des Android-Widgets |
 | [docs/ios-widget.md](docs/ios-widget.md) | Hinweis zum nicht verfügbaren iOS-Status & Xcode-Referenz |
 | [docs/web-deployment.md](docs/web-deployment.md) | Einheitliche Versionierung (`version.properties`), `/version.json`, Pages-Deployment & PWA-Updates |
+| [docs/icon.md](docs/icon.md) | App-Symbol (`#2A2A2A` / `#F6F5F2`), Adaptive/Monochrome Android, iOS 18 & Vorschau |
 | [SECURITY.md](SECURITY.md) | Sicherheitsmodell und Meldeweg |
 | [AGENTS.md](AGENTS.md) / [CONTRIBUTING.md](CONTRIBUTING.md) | Entwicklungsregeln, Git-Workflow & Beitragsrichtlinien |
 
