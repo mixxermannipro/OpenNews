@@ -218,6 +218,66 @@ const CATALOG_ENTRIES: readonly SourceTuple[] = [
   ['ilpost-scienza', 'Il Post – Ci vuole una scienza', 'https://www.ilpost.it/podcasts/ci-vuole-una-scienza/feed/', 'podcast', 'Wissenschaft', 'Podcast settimanale di scienza e tecnologia del Post.', 'it', 'IT', 'POST', '#2563EB', true, ['podcast', 'audio', 'scienza']],
 ];
 
+/** Multilingual aliases (other scripts, abbreviations, common misspellings) for search. */
+export const SOURCE_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  aljazeera: ['الجزيرة', 'Аль-Джазира', 'Αλ Τζαζίρα', 'aljazeera', 'al jazeera', 'jazeera'],
+  'aljazeera-yt': ['الجزيرة', 'Аль-Джазира', 'al jazeera video'],
+  bbc: ['بي بي سي', 'Би-би-си', 'ΜΠΙ ΜΠΙ ΣΙ', 'british broadcasting'],
+  'bbc-sport': ['бибиси спорт'],
+  dw: ['دويتشه فيله', 'Дойче Велле', 'deutsche welle', 'dw'],
+  'dw-en': ['دويتشه فيله', 'Дойче Велле', 'deutsche welle english'],
+  'euronews-en': ['يورونيوز', 'Евроньюс', 'Ευρωνιούζ'],
+  'euronews-yt': ['يورونيوز', 'Евроньюс'],
+  'france24-en': ['فرانس 24', 'Франс 24', 'france vingt quatre'],
+  'france24-fr': ['فرانس 24', 'Франс 24'],
+  'nytimes-world': ['nytimes', 'new york times', 'nyt', 'ny times', 'نيويورك تايمز', 'нью йорк таймс'],
+  guardian: ['guardian', 'the guardian', 'الغارديان', 'Гардиан'],
+  npr: ['national public radio', 'нпр'],
+  tagesschau: ['tagesschau', 'тагесшау', 'ταγκεσσάου', 'ard tagesschau'],
+  zdfheute: ['zdf', 'zdf heute', 'ЦДФ'],
+  deutschlandfunk: ['dlf', 'deutschlandfunk', 'дойчландфунк'],
+  spiegel: ['spiegel', 'der spiegel', 'шпигель', 'ديرشبيغل'],
+  zeit: ['die zeit', 'zeit online', 'цайт'],
+  sueddeutsche: ['sz', 'sueddeutsche', 'sueddeutsche zeitung', 'suddeutsche', 'süddeutsche', 'süddt'],
+  faz: ['frankfurter allgemeine', 'faz net', 'ФАЦ'],
+  welt: ['die welt', 'welt online'],
+  handelsblatt: ['handelsblatt', 'хандельсблатт'],
+  nzz: ['neue zuercher zeitung', 'neue zurcher zeitung', 'nzz'],
+  srf: ['schweizer radio und fernsehen', 'srf news'],
+  orf: ['oesterreichischer rundfunk', 'orf news', 'орф'],
+  standard: ['derstandard', 'der standard'],
+  heise: ['heise online', 'heise de', 'c t'],
+  golem: ['golem de'],
+  t3n: ['t3n magazin', 'tedreen'],
+  lemonde: ['le monde', 'lemonde', 'ле монд', 'لوموند', 'Λε Μοντ'],
+  lefigaro: ['le figaro', 'figaro', 'лe фигаро'],
+  liberation: ['liberation', 'libé', 'libe'],
+  lesechos: ['les echos', 'lesechos'],
+  lequipe: ['l equipe', 'lequipe', 'equipe'],
+  elpais: ['el pais', 'elpais', 'эль паис', 'إل بايس'],
+  elmundo: ['el mundo', 'elmundo'],
+  lavanguardia: ['la vanguardia', 'vanguardia'],
+  marca: ['marca deportes'],
+  repubblica: ['la repubblica', 'repubblica'],
+  corriere: ['corriere della sera', 'corsera', 'corriere'],
+  ilsole24ore: ['il sole 24 ore', 'sole 24 ore', 'sole24ore'],
+  gazzetta: ['gazzetta dello sport', 'la gazzetta', 'gazza'],
+  folha: ['folha de sao paulo', 'folha sp', 'folha'],
+  g1: ['globo g1', 'g um'],
+  publico: ['publico', 'público'],
+  observador: ['observador'],
+  hackernews: ['hacker news', 'hn', 'ycombinator', 'y combinator'],
+  arstechnica: ['ars technica', 'ars'],
+  theverge: ['the verge', 'verge'],
+  nasa: ['национальное управление', 'ناسا', 'ΝΑΣΑ'],
+  'rfi-fr': ['radio france internationale', 'rfi', 'ррфи', 'إذاعة فرنسا الدولية'],
+  rtve: ['radiotelevision espanola', 'rtve es'],
+  'kurzgesagt-en': ['kurzgesagt', 'курцгезагт'],
+  'kurzgesagt-de': ['kurzgesagt', 'dinge erklaert'],
+  'mkbhd-yt': ['mkbhd', 'marques brownlee'],
+  'tagesschau-youtube': ['tagesschau youtube'],
+};
+
 const catalogSources: NewsSource[] = CATALOG_ENTRIES.map(
   ([id, name, url, format, category, description, language, region, shortCode, accentColor, recommended, tags]) => ({
     id,
@@ -229,6 +289,7 @@ const catalogSources: NewsSource[] = CATALOG_ENTRIES.map(
     language,
     region,
     tags: tags ? [...tags] : undefined,
+    aliases: SOURCE_ALIASES[id],
     recommended: Boolean(recommended),
     subscribed: false,
     accentColor,
@@ -238,7 +299,7 @@ const catalogSources: NewsSource[] = CATALOG_ENTRIES.map(
 
 export const DEFAULT_SOURCES: NewsSource[] = [
   ...catalogSources,
-  ...clipSources,
+  ...clipSources.map(source => ({ ...source, aliases: SOURCE_ALIASES[source.id] })),
 ];
 
 export interface StarterPack {

@@ -1,4 +1,14 @@
 import type { AppLanguage, NewsCategory, NewsSource } from '../types/news';
+import {
+  CATEGORY_SEARCH_SYNONYMS,
+  consonantSkeleton,
+  damerauLevenshtein,
+  foldToLatin,
+  hasNonLatinLetters,
+  LANGUAGE_ALIASES,
+  REGION_ALIASES,
+  typoBudget,
+} from './textTransliteration.ts';
 
 export type SourceTypeFilter = 'all' | 'news' | 'podcast' | 'custom';
 
@@ -11,41 +21,13 @@ export interface SourceSearchFilters {
   locale?: string;
 }
 
-const LANGUAGE_ALIASES: Record<AppLanguage, string[]> = {
-  de: ['de', 'deutsch', 'german', 'allemand', 'aleman', 'tedesco', 'alemao', 'dach'],
-  en: ['en', 'english', 'englisch', 'anglais', 'ingles', 'inglese', 'international', 'global'],
-  fr: ['fr', 'francais', 'franzosisch', 'french', 'frances', 'francese', 'frankreich', 'france'],
-  es: ['es', 'espanol', 'spanisch', 'spanish', 'espagnol', 'spagnolo', 'espanhol', 'spanien', 'spain'],
-  it: ['it', 'italiano', 'italienisch', 'italian', 'italien', 'italy', 'italia'],
-  pt: ['pt', 'portugues', 'portugiesisch', 'portuguese', 'portugais', 'portoghese', 'brasil', 'brazil', 'portugal'],
-};
-
-const REGION_ALIASES: Record<string, string[]> = {
-  DE: ['de', 'deutschland', 'germany', 'allemagne', 'alemania', 'germania', 'dach'],
-  AT: ['at', 'osterreich', 'austria', 'autriche', 'dach'],
-  CH: ['ch', 'schweiz', 'switzerland', 'suisse', 'svizzera', 'suiza', 'dach'],
-  UK: ['uk', 'gb', 'grobbritannien', 'grossbritannien', 'britain', 'england', 'london', 'vereinigte konigreich'],
-  US: ['us', 'usa', 'amerika', 'america', 'united states', 'vereinigte staaten'],
-  FR: ['fr', 'frankreich', 'france', 'francia', 'paris'],
-  ES: ['es', 'spanien', 'spain', 'espana', 'espagne', 'spagna', 'madrid'],
-  IT: ['it', 'italien', 'italy', 'italia', 'italie', 'rom', 'roma'],
-  PT: ['pt', 'portugal', 'lisboa', 'lissabon'],
-  BR: ['br', 'brasilien', 'brazil', 'brasil', 'bresil', 'brasile'],
-  EU: ['eu', 'europa', 'europe', 'brussel', 'brussels'],
-  INT: ['int', 'international', 'welt', 'world', 'global', 'monde', 'mundo'],
-};
-
 /**
- * Normalizes text for accent- and umlaut-insensitive search.
- * Maps e.g. "Süddeutsche" -> "suddeutsche" (and expands ä/ö/ü/ß digraph matches).
+ * Normalizes text for Unicode-, accent-, umlaut- and transliteration-aware search.
+ * Maps e.g. "Süddeutsche" -> "suddeutsche" and transliterates Cyrillic/Greek/Arabic to Latin.
  */
 export function normalizeSearchText(input: string): string {
-  return input
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/ß/g, 'ss')
-    .replace(/[^a-z0-9.]+/g, ' ')
+  return foldToLatin(input)
+    .replace(/[^\p{L}\p{N}.]+/gu, ' ')
     .trim();
 }
 
@@ -64,19 +46,23 @@ function extractDomain(url: string): string {
   }
 }
 
-const CATEGORY_SEARCH_SYNONYMS: Record<NewsSource['category'], string> = {
-  Politik: 'politik politics politique politica',
-  Wirtschaft: 'wirtschaft business economy economie economia finanza finanzas financas',
-  Technologie: 'technologie technology tech technologie tecnologia',
-  Wissenschaft: 'wissenschaft science sciences ciencia scienza ciencias',
-  Europa: 'europa europe eu',
-  Gesellschaft: 'gesellschaft society societe sociedad societa sociedade',
-  Kultur: 'kultur culture cultura',
-  Sport: 'sport sports deportes sport desporto esportes',
-};
-
 function categorySearchTerms(category: NewsSource['category']): string {
   return CATEGORY_SEARCH_SYNONYMS[category] ?? normalizeSearchText(category);
+}
+
+function fuzzyWordMatch(token: string, words: readonly string[]): number {
+  const budget = typoBudget(token.length);
+  if (budget <= 0 || token.length < 4) return 0;
+  let best = 0;
+  for (const word of words) {
+    if (word.length < 4) continue;
+    const effective = word.length <= 5 ? Math.min(budget, 1) : budget;
+    const dist = damerauLevenshtein(token, word, effective);
+    if (dist <= effective && dist < Math.min(token.length, word.length) - 1) {
+      best = Math.max(best, 56 - dist * 10);
+    }
+  }
+  return best;
 }
 
 export function scoreSourceMatch(source: NewsSource, rawQuery: string): number {
@@ -85,15 +71,22 @@ export function scoreSourceMatch(source: NewsSource, rawQuery: string): number {
   const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
   if (!tokens.length) return 1;
 
+  const nonLatinQuery = hasNonLatinLetters(rawQuery);
   const name = normalizeSearchText(source.name);
   const nameFolded = foldGermanDigraphs(name);
+  const nameWords = nameFolded.split(/\s+/).filter(Boolean);
+  const aliases = (source.aliases ?? []).map((alias) => normalizeSearchText(alias)).filter(Boolean);
+  const aliasesFolded = aliases.map(foldGermanDigraphs);
+  const aliasWords = aliasesFolded.flatMap((alias) => alias.split(/\s+/).filter(Boolean));
   const shortCode = normalizeSearchText(source.shortCode);
   const domain = extractDomain(source.url);
   const description = normalizeSearchText(source.description);
   const descriptionFolded = foldGermanDigraphs(description);
   const categories = categorySearchTerms(source.category);
-  const langTerms = (LANGUAGE_ALIASES[source.language] ?? [source.language]).join(' ');
-  const regionTerms = source.region ? (REGION_ALIASES[source.region] ?? [source.region.toLowerCase()]).join(' ') : '';
+  const langTerms = normalizeSearchText((LANGUAGE_ALIASES[source.language] ?? [source.language]).join(' '));
+  const regionTerms = source.region
+    ? normalizeSearchText((REGION_ALIASES[source.region] ?? [source.region]).join(' '))
+    : '';
   const tags = source.tags ? normalizeSearchText(source.tags.join(' ')) : '';
   const format = source.format.toLowerCase();
 
@@ -105,28 +98,53 @@ export function scoreSourceMatch(source: NewsSource, rawQuery: string): number {
 
     if (name === token || nameFolded === foldedToken) {
       tokenScore = 120;
+    } else if (aliases.includes(token) || aliasesFolded.includes(foldedToken)) {
+      tokenScore = 110;
     } else if (name.startsWith(token) || nameFolded.startsWith(foldedToken)) {
       tokenScore = 90;
-    } else if (name.split(' ').some(word => word.startsWith(token) || foldGermanDigraphs(word).startsWith(foldedToken))) {
+    } else if (aliases.some(a => a.startsWith(token)) || aliasesFolded.some(a => a.startsWith(foldedToken))) {
+      tokenScore = 86;
+    } else if (nameWords.some(word => word.startsWith(token) || word.startsWith(foldedToken))) {
       tokenScore = 76;
-    } else if (name.includes(token) || nameFolded.includes(foldedToken)) {
-      tokenScore = 62;
-    } else if (shortCode === token) {
-      tokenScore = 60;
-    } else if (domain.includes(token)) {
-      tokenScore = 54;
-    } else if (categories.includes(token) || categories.includes(foldedToken)) {
-      tokenScore = 44;
-    } else if (langTerms.split(' ').some(w => w === token || w.startsWith(token))) {
-      tokenScore = 40;
-    } else if (regionTerms && regionTerms.split(' ').some(w => w === token || w.startsWith(token))) {
-      tokenScore = 38;
-    } else if (tags.includes(token) || tags.includes(foldedToken)) {
-      tokenScore = 34;
-    } else if (description.includes(token) || descriptionFolded.includes(foldedToken)) {
-      tokenScore = 24;
-    } else if (format === token || (token === 'video' && (format === 'podcast' || tags.includes('video')))) {
-      tokenScore = 20;
+    } else if (aliasWords.some(word => word.startsWith(token) || word.startsWith(foldedToken))) {
+      tokenScore = 74;
+    } else if (nonLatinQuery) {
+      const tokenSkel = consonantSkeleton(foldedToken);
+      if (
+        tokenSkel.length >= 2 &&
+        [...nameWords, ...aliasWords].some(w => {
+          const skel = consonantSkeleton(w);
+          return skel === tokenSkel || (tokenSkel.length >= 3 && skel.startsWith(tokenSkel));
+        })
+      ) {
+        tokenScore = 72;
+      }
+    }
+
+    if (tokenScore === 0) {
+      if (name.includes(token) || nameFolded.includes(foldedToken)) {
+        tokenScore = 62;
+      } else if (aliases.some(a => a.includes(token)) || aliasesFolded.some(a => a.includes(foldedToken))) {
+        tokenScore = 60;
+      } else if (shortCode === token) {
+        tokenScore = 60;
+      } else if (domain.includes(token)) {
+        tokenScore = 54;
+      } else if (categories.includes(token) || categories.includes(foldedToken)) {
+        tokenScore = 44;
+      } else if (langTerms.split(' ').some(w => w === token || w.startsWith(token))) {
+        tokenScore = 40;
+      } else if (regionTerms && regionTerms.split(' ').some(w => w === token || w.startsWith(token))) {
+        tokenScore = 38;
+      } else if (tags.includes(token) || tags.includes(foldedToken)) {
+        tokenScore = 34;
+      } else if (description.includes(token) || descriptionFolded.includes(foldedToken)) {
+        tokenScore = 24;
+      } else if (format === token || (token === 'video' && (format === 'podcast' || tags.includes('video')))) {
+        tokenScore = 20;
+      } else {
+        tokenScore = Math.max(fuzzyWordMatch(foldedToken, nameWords), fuzzyWordMatch(foldedToken, aliasWords));
+      }
     }
 
     if (tokenScore === 0) return 0;

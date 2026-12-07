@@ -16,7 +16,9 @@ import {
 import type { AppLanguage, FeedHealth, NewsCategory, NewsSource } from '../types/news';
 import { APP_LANGUAGES, useI18n } from '../lib/i18n';
 import { STARTER_PACKS, type StarterPack } from '../lib/catalog';
+import { getDiscoverCopy } from '../lib/discoverCopy';
 import { searchAndFilterSources, type SourceTypeFilter } from '../lib/sourceSearch';
+import { buildUnifiedIndex, searchUnified } from '../lib/unifiedSearch';
 import { publicHttpUrl } from '../lib/nativeFeed';
 import { SourceIcon } from './SourceIcon';
 import { CustomSourcePanel } from './sources/CustomSourcePanel';
@@ -126,6 +128,15 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
       return base.filter(src => isSourceFailing(src));
     },
     [sources, query, selectedLang, selectedCategory, sourceType, onlySelected, onlyFailed, feedHealth, locale],
+  );
+
+  const sourcesIndex = useMemo(() => buildUnifiedIndex(sources), [sources]);
+  const didYouMean = useMemo(
+    () =>
+      filteredSources.length === 0 && query.trim()
+        ? searchUnified(sourcesIndex, query, { limit: 1, language: lang, allowSuggestion: true }).suggestion
+        : undefined,
+    [filteredSources.length, query, sourcesIndex, lang],
   );
 
   const orderedPacks = useMemo(() => {
@@ -444,6 +455,16 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
           <p className="view-status-title">{t('sourcesEmptyTitle')}</p>
           <p className="view-status-detail mx-auto max-w-md">{t('sourcesEmptyDesc')}</p>
           <div className="flex flex-wrap justify-center gap-2 pt-1">
+            {didYouMean && (
+              <button
+                type="button"
+                data-testid="sources-did-you-mean"
+                className="choice-pill"
+                onClick={() => setQuery(didYouMean)}
+              >
+                {getDiscoverCopy(lang).didYouMean(didYouMean)}
+              </button>
+            )}
             {hasActiveFilters && (
               <button type="button" className="choice-pill inline-flex items-center gap-1.5" onClick={resetFilters}>
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />

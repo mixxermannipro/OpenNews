@@ -18,6 +18,14 @@ export interface DiscoverExtraCopy {
   liveTopicsLabel: string;
   radarActiveMatches: string;
   themenwelten: string;
+  typeRadio: string;
+  typeNews: string;
+  typePodcast: string;
+  typeVideo: string;
+  typeCustom: string;
+  suggestedSourcesLabel: string;
+  didYouMean: (suggestion: string) => string;
+  addCustomSourceCta: string;
 }
 
 const COPY: Record<AppLanguage, DiscoverExtraCopy> = {
@@ -39,6 +47,14 @@ const COPY: Record<AppLanguage, DiscoverExtraCopy> = {
     liveTopicsLabel: 'Aktuell im Feed',
     radarActiveMatches: 'Treffer aus deinem Stichwort-Radar',
     themenwelten: 'Themenwelten',
+    typeRadio: 'Radio',
+    typeNews: 'Nachricht',
+    typePodcast: 'Podcast',
+    typeVideo: 'Video',
+    typeCustom: 'Eigene',
+    suggestedSourcesLabel: 'Beliebte Sender & Quellen',
+    didYouMean: (suggestion) => `Meintest du „${suggestion}“?`,
+    addCustomSourceCta: 'Eigene Quelle / URL hinzufügen',
   },
   en: {
     sortRelevance: 'Relevance',
@@ -58,6 +74,14 @@ const COPY: Record<AppLanguage, DiscoverExtraCopy> = {
     liveTopicsLabel: 'Live in your feed',
     radarActiveMatches: 'Matches from your keyword radar',
     themenwelten: 'Topic spotlights',
+    typeRadio: 'Radio',
+    typeNews: 'News',
+    typePodcast: 'Podcast',
+    typeVideo: 'Video',
+    typeCustom: 'Custom',
+    suggestedSourcesLabel: 'Popular stations & sources',
+    didYouMean: (suggestion) => `Did you mean "${suggestion}"?`,
+    addCustomSourceCta: 'Add custom source / URL',
   },
   fr: {
     sortRelevance: 'Pertinence',
@@ -77,6 +101,14 @@ const COPY: Record<AppLanguage, DiscoverExtraCopy> = {
     liveTopicsLabel: 'Sujets du moment',
     radarActiveMatches: 'Résultats de votre radar',
     themenwelten: 'Thématiques',
+    typeRadio: 'Radio',
+    typeNews: 'Actualité',
+    typePodcast: 'Podcast',
+    typeVideo: 'Vidéo',
+    typeCustom: 'Perso',
+    suggestedSourcesLabel: 'Stations & sources populaires',
+    didYouMean: (suggestion) => `Vouliez-vous dire « ${suggestion} » ?`,
+    addCustomSourceCta: 'Ajouter une source / URL',
   },
   es: {
     sortRelevance: 'Relevancia',
@@ -96,6 +128,14 @@ const COPY: Record<AppLanguage, DiscoverExtraCopy> = {
     liveTopicsLabel: 'Ahora en tu feed',
     radarActiveMatches: 'Coincidencias de tu radar',
     themenwelten: 'Temas destacados',
+    typeRadio: 'Radio',
+    typeNews: 'Noticias',
+    typePodcast: 'Podcast',
+    typeVideo: 'Vídeo',
+    typeCustom: 'Propia',
+    suggestedSourcesLabel: 'Emisoras y fuentes populares',
+    didYouMean: (suggestion) => `¿Quisiste decir «${suggestion}»?`,
+    addCustomSourceCta: 'Añadir fuente / URL propia',
   },
   it: {
     sortRelevance: 'Rilevanza',
@@ -115,6 +155,14 @@ const COPY: Record<AppLanguage, DiscoverExtraCopy> = {
     liveTopicsLabel: 'Temi del momento',
     radarActiveMatches: 'Risultati dal tuo radar',
     themenwelten: 'Aree tematiche',
+    typeRadio: 'Radio',
+    typeNews: 'Notizie',
+    typePodcast: 'Podcast',
+    typeVideo: 'Video',
+    typeCustom: 'Personale',
+    suggestedSourcesLabel: 'Emittenti e fonti popolari',
+    didYouMean: (suggestion) => `Forse cercavi «${suggestion}»?`,
+    addCustomSourceCta: 'Aggiungi fonte / URL personalizzata',
   },
   pt: {
     sortRelevance: 'Relevância',
@@ -134,6 +182,14 @@ const COPY: Record<AppLanguage, DiscoverExtraCopy> = {
     liveTopicsLabel: 'Em destaque agora',
     radarActiveMatches: 'Correspondências do radar',
     themenwelten: 'Temas em foco',
+    typeRadio: 'Rádio',
+    typeNews: 'Notícias',
+    typePodcast: 'Podcast',
+    typeVideo: 'Vídeo',
+    typeCustom: 'Própria',
+    suggestedSourcesLabel: 'Estações e fontes populares',
+    didYouMean: (suggestion) => `Queria dizer «${suggestion}»?`,
+    addCustomSourceCta: 'Adicionar fonte / URL própria',
   },
 };
 

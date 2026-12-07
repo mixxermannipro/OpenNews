@@ -22,6 +22,7 @@ import { TOPICS } from '../lib/preferences';
 import { CompactArticleCard, HeadlineArticleCard } from './ArticleCards';
 import { BentoArticleCard, HeroArticleCard } from './DiscoverCards';
 import { DiscoverSearch } from './DiscoverSearch';
+import type { ActiveAudioTrack } from './MiniAudioPlayer';
 import { SourceIcon } from './SourceIcon';
 import { ViewStatus } from './ViewStatus';
 import type { ReadingProgressEntry } from '../lib/readerExtras';
@@ -45,6 +46,9 @@ interface DiscoverViewProps {
   onToggleLike: (article: NewsArticle) => void;
   onToggleQueue?: (article: NewsArticle) => void;
   onOpenSourcesSettings: () => void;
+  activeAudioUrl?: string;
+  radioPlayCounts?: Record<string, number>;
+  onPlayRadio?: (track: ActiveAudioTrack) => void;
 }
 
 const DISCOVER_CATEGORIES = ['Alle', ...TOPICS] as const;
@@ -77,6 +81,9 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   onToggleLike,
   onToggleQueue,
   onOpenSourcesSettings,
+  activeAudioUrl,
+  radioPlayCounts,
+  onPlayRadio,
 }) => {
   const { lang, t, categoryLabel, formatRelative } = useI18n();
   const copy = getDiscoverCopy(lang);
@@ -187,6 +194,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         onOpenArticle={onOpenArticle}
         onToggleBookmark={onToggleBookmark}
         onToggleLike={onToggleLike}
+        activeAudioUrl={activeAudioUrl}
+        radioPlayCounts={radioPlayCounts}
+        onPlayRadio={onPlayRadio}
+        onOpenSourcesSettings={onOpenSourcesSettings}
         radarToggle={
           <button
             type="button"

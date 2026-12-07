@@ -1,0 +1,502 @@
+[
+ {
+  "query": "arabella",
+  "expect": "radio-arabella-muenchen"
+ },
+ {
+  "query": "radio arabella",
+  "expect": "radio-arabella-muenchen"
+ },
+ {
+  "query": "arabela",
+  "expect": "radio-arabella-muenchen"
+ },
+ {
+  "query": "arabella münchen",
+  "expect": "radio-arabella-muenchen"
+ },
+ {
+  "query": "arabella muenchen",
+  "expect": "radio-arabella-muenchen"
+ },
+ {
+  "query": "arabella bayern",
+  "expect": "arabella-bayern"
+ },
+ {
+  "query": "arabella wien",
+  "expect": "radio-arabella-wien"
+ },
+ {
+  "query": "antenne bayern",
+  "expect": "antenne-bayern"
+ },
+ {
+  "query": "antene bayern",
+  "expect": "antenne-bayern"
+ },
+ {
+  "query": "rock antenne",
+  "expect": "rock-antenne"
+ },
+ {
+  "query": "bayern 1",
+  "expect": "bayern1"
+ },
+ {
+  "query": "bayern3",
+  "expect": "bayern3"
+ },
+ {
+  "query": "swr3",
+  "expect": "swr3"
+ },
+ {
+  "query": "1live",
+  "expect": "1live"
+ },
+ {
+  "query": "einslive",
+  "expect": "1live"
+ },
+ {
+  "query": "wdr 2",
+  "expect": "wdr2"
+ },
+ {
+  "query": "ndr2",
+  "expect": "ndr2"
+ },
+ {
+  "query": "ffh",
+  "expect": "hit-radio-ffh"
+ },
+ {
+  "query": "kronehit",
+  "expect": "kronehit"
+ },
+ {
+  "query": "krone hit",
+  "expect": "kronehit"
+ },
+ {
+  "query": "ö3",
+  "expect": "oe3"
+ },
+ {
+  "query": "oe3",
+  "expect": "oe3"
+ },
+ {
+  "query": "hitradio ö3",
+  "expect": "oe3"
+ },
+ {
+  "query": "fm4",
+  "expect": "fm4"
+ },
+ {
+  "query": "oe1",
+  "expect": "orf-oe1"
+ },
+ {
+  "query": "srf 3",
+  "expect": "srf3"
+ },
+ {
+  "query": "radio gong",
+  "expect": "radio-gong-963"
+ },
+ {
+  "query": "bbc world service",
+  "expect": "bbc-world-service"
+ },
+ {
+  "query": "lbc",
+  "expect": "lbc-uk"
+ },
+ {
+  "query": "classic fm",
+  "expect": "classic-fm-uk"
+ },
+ {
+  "query": "kexp",
+  "expect": "kexp"
+ },
+ {
+  "query": "soma fm",
+  "expect": "somafm-groovesalad"
+ },
+ {
+  "query": "groove salad",
+  "expect": "somafm-groovesalad"
+ },
+ {
+  "query": "france inter",
+  "expect": "france-inter"
+ },
+ {
+  "query": "franceinfo radio",
+  "expect": "france-info"
+ },
+ {
+  "query": "franceinfo",
+  "expect": "franceinfo"
+ },
+ {
+  "query": "europe 1",
+  "expect": "europe1-fr"
+ },
+ {
+  "query": "skyrock",
+  "expect": "skyrock-fr"
+ },
+ {
+  "query": "cadena ser",
+  "expect": "cadena-ser"
+ },
+ {
+  "query": "los 40",
+  "expect": "los40-es"
+ },
+ {
+  "query": "rne radio 5",
+  "expect": "rne-radio5"
+ },
+ {
+  "query": "rai radio 1",
+  "expect": "rai-radio1"
+ },
+ {
+  "query": "rtl 102.5",
+  "expect": "rtl-1025-it"
+ },
+ {
+  "query": "radio 105",
+  "expect": "radio-105-it"
+ },
+ {
+  "query": "rádio comercial",
+  "expect": "radio-comercial-pt"
+ },
+ {
+  "query": "renascenca",
+  "expect": "renascenca-pt"
+ },
+ {
+  "query": "bandnews",
+  "expect": "bandnews-br"
+ },
+ {
+  "query": "dlf nova",
+  "expect": "dlf-nova"
+ },
+ {
+  "query": "br24 radio",
+  "expect": "br24"
+ },
+ {
+  "query": "sueddeutsche",
+  "expect": "sueddeutsche"
+ },
+ {
+  "query": "süddeutsche",
+  "expect": "sueddeutsche"
+ },
+ {
+  "query": "sz",
+  "expect": "sueddeutsche"
+ },
+ {
+  "query": "suddeutsche zeitung",
+  "expect": "sueddeutsche"
+ },
+ {
+  "query": "spiegel",
+  "expect": "spiegel"
+ },
+ {
+  "query": "shpigel",
+  "expect": "spiegel"
+ },
+ {
+  "query": "tagesschau",
+  "expect": "tagesschau"
+ },
+ {
+  "query": "tagesshau",
+  "expect": "tagesschau"
+ },
+ {
+  "query": "tagesschaw",
+  "expect": "tagesschau"
+ },
+ {
+  "query": "faz",
+  "expect": "faz"
+ },
+ {
+  "query": "frankfurter allgemeine",
+  "expect": "faz"
+ },
+ {
+  "query": "handelsblatt",
+  "expect": "handelsblatt"
+ },
+ {
+  "query": "handelsblat",
+  "expect": "handelsblatt"
+ },
+ {
+  "query": "neue zürcher",
+  "expect": "nzz"
+ },
+ {
+  "query": "nzz",
+  "expect": "nzz"
+ },
+ {
+  "query": "heise",
+  "expect": "heise"
+ },
+ {
+  "query": "golem",
+  "expect": "golem"
+ },
+ {
+  "query": "t3n",
+  "expect": "t3n"
+ },
+ {
+  "query": "le monde",
+  "expect": "lemonde"
+ },
+ {
+  "query": "lemond",
+  "expect": "lemonde"
+ },
+ {
+  "query": "le figaro",
+  "expect": "lefigaro"
+ },
+ {
+  "query": "libération",
+  "expect": "liberation"
+ },
+ {
+  "query": "liberacion",
+  "expect": "liberation"
+ },
+ {
+  "query": "les échos",
+  "expect": "lesechos"
+ },
+ {
+  "query": "l equipe",
+  "expect": "lequipe"
+ },
+ {
+  "query": "el país",
+  "expect": "elpais"
+ },
+ {
+  "query": "el pais",
+  "expect": "elpais"
+ },
+ {
+  "query": "elmundo",
+  "expect": "elmundo"
+ },
+ {
+  "query": "la vanguardia",
+  "expect": "lavanguardia"
+ },
+ {
+  "query": "repubblica",
+  "expect": "repubblica"
+ },
+ {
+  "query": "corriere",
+  "expect": "corriere"
+ },
+ {
+  "query": "gazzetta",
+  "expect": "gazzetta"
+ },
+ {
+  "query": "folha",
+  "expect": "folha"
+ },
+ {
+  "query": "publico",
+  "expect": "publico"
+ },
+ {
+  "query": "observador",
+  "expect": "observador"
+ },
+ {
+  "query": "guardian",
+  "expect": "guardian"
+ },
+ {
+  "query": "nytimes",
+  "expect": "nytimes-world"
+ },
+ {
+  "query": "new york times",
+  "expect": "nytimes-world"
+ },
+ {
+  "query": "hacker news",
+  "expect": "hackernews"
+ },
+ {
+  "query": "ars technica",
+  "expect": "arstechnica"
+ },
+ {
+  "query": "techcrunch",
+  "expect": "techcrunch"
+ },
+ {
+  "query": "techcrunsh",
+  "expect": "techcrunch"
+ },
+ {
+  "query": "nasa",
+  "expect": "nasa"
+ },
+ {
+  "query": "deutsche welle",
+  "expect": "dw"
+ },
+ {
+  "query": "euronews",
+  "expect": "euronews-en"
+ },
+ {
+  "query": "aljazeera",
+  "expect": "aljazeera"
+ },
+ {
+  "query": "al jazeera",
+  "expect": "aljazeera"
+ },
+ {
+  "query": "aljazira",
+  "expect": "aljazeera"
+ },
+ {
+  "query": "الجزيرة",
+  "expect": "aljazeera"
+ },
+ {
+  "query": "Аль-Джазира",
+  "expect": "aljazeera"
+ },
+ {
+  "query": "Αλ Τζαζίρα",
+  "expect": "aljazeera"
+ },
+ {
+  "query": "دويتشه فيله",
+  "expect": "dw"
+ },
+ {
+  "query": "Дойче Велле",
+  "expect": "dw"
+ },
+ {
+  "query": "لوموند",
+  "expect": "lemonde"
+ },
+ {
+  "query": "ле монд",
+  "expect": "lemonde"
+ },
+ {
+  "query": "Шпигель",
+  "expect": "spiegel"
+ },
+ {
+  "query": "Евроньюс",
+  "expect": "euronews-en"
+ },
+ {
+  "query": "أرابيلا",
+  "expect": "radio-arabella-muenchen"
+ },
+ {
+  "query": "арабелла",
+  "expect": "radio-arabella-muenchen"
+ },
+ {
+  "query": "Аrabella",
+  "expect": "radio-arabella-muenchen"
+ },
+ {
+  "query": "αραμπέλα",
+  "expect": "radio-arabella-muenchen"
+ },
+ {
+  "query": "بي بي سي",
+  "expect": "bbc"
+ },
+ {
+  "query": "Λε Μοντ",
+  "expect": "lemonde"
+ },
+ {
+  "query": "ناسا",
+  "expect": "nasa"
+ },
+ {
+  "query": "ΝΑΣΑ",
+  "expect": "nasa"
+ },
+ {
+  "query": "kurzgesagt",
+  "expect": "kurzgesagt-de"
+ },
+ {
+  "query": "kurzgesagt english",
+  "expect": "kurzgesagt-en"
+ },
+ {
+  "query": "mrwissen2go",
+  "expect": "mrwissen2go-clips"
+ },
+ {
+  "query": "finanzfluss",
+  "expect": "finanzfluss-clips"
+ },
+ {
+  "query": "veritasium",
+  "expect": "veritasium-yt"
+ },
+ {
+  "query": "vergecast",
+  "expect": "vergecast"
+ },
+ {
+  "query": "planet money",
+  "expect": "npr-planet-money"
+ },
+ {
+  "query": "lage der nation",
+  "expect": "lage-der-nation"
+ },
+ {
+  "query": "hugodecrypte",
+  "expect": "hugodecrypte"
+ },
+ {
+  "query": "visualpolitik",
+  "expect": "visualpolitik"
+ },
+ {
+  "query": "mkbhd",
+  "expect": "mkbhd-yt"
+ }
+]

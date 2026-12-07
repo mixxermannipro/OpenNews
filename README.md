@@ -103,9 +103,9 @@ npm run android:release -- 10
 
 ## Tests & Qualitätssicherung
 
-- **Web-Unit-Tests:** 285 Tests in 44 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
+- **Web-Unit-Tests:** 293 Tests in 45 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
 - **Android-JUnit-Tests:** 24 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
-- **Playwright E2E:** 20 Browsertests in 4 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `version-info.spec.ts`)
+- **Playwright E2E:** 21 Browsertests in 5 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`)
 - **CI & Sicherheit:** Web-Budget-Limit (`170 KiB` gzip), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrikprüfung
 
 ## Dokumentation
@@ -121,6 +121,8 @@ Alle Details zu Funktionen, API-Routen, Umgebungsvariablen, Datenschutz und Rele
 | [docs/api-limits.md](docs/api-limits.md) | API-Rate-Limits (Express vs. Pages), Fallback, `force`-Limit & `wrangler.toml.example` |
 | [docs/artikelvolltext.md](docs/artikelvolltext.md) | Opt-in-Volltext, Readability, Opt-out & Offline-Kopien |
 | [docs/quellen-rechte.md](docs/quellen-rechte.md) | Feed-Quellen, Urheberrecht, Paywalls & Takedown-Ablauf |
+| [docs/radio-catalog.md](docs/radio-catalog.md) | Kuratierter Radio-Katalog (Hörerzahlen 2026), Android-Auto-Sync & Stream-Prüfung |
+| [docs/search-quality.md](docs/search-quality.md) | Einheitliche mehrsprachige Suche, Benchmarks Vorher/Nachher & Transliteration |
 | [docs/android-release.md](docs/android-release.md) | Play-Store-Signierung, Android Vitals, 30/60-Min.-Intervall & Checkliste |
 | [docs/android-widget.md](docs/android-widget.md) | Einrichtung und Größen des Android-Widgets |
 | [docs/ios-widget.md](docs/ios-widget.md) | Hinweis zum nicht verfügbaren iOS-Status & Xcode-Referenz |
