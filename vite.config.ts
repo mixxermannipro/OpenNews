@@ -97,7 +97,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['index.html', 'icon.svg', 'theme-init.js'],
+          globPatterns: ['index.html', 'assets/*.{js,css}', 'icon.svg', 'theme-init.js'],
           navigateFallbackDenylist: [/^\/api\//, /\/version\.json$/],
           runtimeCaching: [
             {

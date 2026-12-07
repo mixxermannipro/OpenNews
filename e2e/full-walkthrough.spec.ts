@@ -242,23 +242,23 @@ test('switches UI language from German to English and preserves BYOK keys in ses
   await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Profil', exact: true }).click();
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
   await page.getByRole('button', { name: 'Darstellung', exact: true }).click();
-  await page.getByRole('button', { name: 'English' }).click();
+  await page.getByLabel('Sprache').selectOption('en');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('navigation', { name: /Main navigation/i })).toBeVisible();
 
   // Verify BYOK API key stays in sessionStorage (not localStorage) when opt-in is off
   await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByRole('button', { name: /AI & Reading Aloud|KI & Vorlesen/i }).click();
-  const keyInput = page.locator('input[type="password"]').first();
-  if (await keyInput.isVisible()) {
-    await keyInput.fill('AIzaSyTestSessionOnlyKey123');
-    const storageCheck = await page.evaluate(() => ({
-      inLocal: JSON.stringify(localStorage).includes('AIzaSyTestSessionOnlyKey123'),
-      inSession: JSON.stringify(sessionStorage).includes('AIzaSyTestSessionOnlyKey123'),
-    }));
-    expect(storageCheck.inLocal).toBe(false);
-    expect(storageCheck.inSession).toBe(true);
-  }
+  await page.getByRole('button', { name: /AI & personalization/i }).click();
+  await page.getByRole('button', { name: /Connect AI provider/i }).click();
+  const keyInput = page.locator('#ai-apikey');
+  await expect(keyInput).toBeVisible();
+  await keyInput.fill('AIzaSyTestSessionOnlyKey123');
+  const storageCheck = await page.evaluate(() => ({
+    inLocal: JSON.stringify(localStorage).includes('AIzaSyTestSessionOnlyKey123'),
+    inSession: JSON.stringify(sessionStorage).includes('AIzaSyTestSessionOnlyKey123'),
+  }));
+  expect(storageCheck.inLocal).toBe(false);
+  expect(storageCheck.inSession).toBe(true);
 });
 
 test('handles feed fetch failures gracefully without uncaught errors', async ({ page }) => {
