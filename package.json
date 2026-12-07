@@ -18,6 +18,7 @@
     "test:coverage": "node --import tsx --experimental-test-coverage --test src/lib/*.test.ts",
     "android:sync": "npm run build && npx cap sync android && bash native/android/sync-plugins.sh && bash native/android/sync-icons.sh",
     "android:release": "bash native/android/build-release.sh",
+    "icons:generate": "node scripts/generate-icons.mjs",
     "push:worker": "tsx scripts/push-news.ts",
     "test:e2e": "playwright test"
   },

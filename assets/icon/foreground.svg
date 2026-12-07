@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="leftGrad" x1="114" y1="142" x2="214" y2="384" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#C9D1DC" />
+      <stop offset="1" stop-color="#E8EDF3" />
+    </linearGradient>
+    <linearGradient id="rightGrad" x1="298" y1="128" x2="398" y2="370" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#BCC5D1" />
+      <stop offset="1" stop-color="#E2E7EE" />
+    </linearGradient>
+    <linearGradient id="ribbonGrad" x1="114" y1="142" x2="398" y2="370" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" />
+      <stop offset="1" stop-color="#DFE5EE" />
+    </linearGradient>
+  </defs>
+  <path d="M114.00,158.00 Q114.00,142.00 130.00,142.00 L198.00,142.00 Q214.00,142.00 214.00,158.00 L214.00,328.00 Q214.00,344.00 199.14,349.94 L128.86,378.06 Q114.00,384.00 114.00,368.00 Z" fill="url(#leftGrad)" />
+  <path d="M134.00,236.00 L194.00,222.00" stroke="#6B7482" stroke-width="11" stroke-linecap="round" />
+  <path d="M134.00,262.00 L194.00,248.00" stroke="#6B7482" stroke-width="11" stroke-linecap="round" />
+  <path d="M134.00,296.00 Q134.00,288.00 141.79,286.18 L186.21,275.82 Q194.00,274.00 194.00,282.00 L194.00,318.00 Q194.00,326.00 186.27,328.06 L141.73,339.94 Q134.00,342.00 134.00,334.00 Z" fill="#6B7482" />
+  <path d="M298.00,184.00 Q298.00,168.00 312.86,162.06 L383.14,133.94 Q398.00,128.00 398.00,144.00 L398.00,354.00 Q398.00,370.00 382.00,370.00 L314.00,370.00 Q298.00,370.00 298.00,354.00 Z" fill="url(#rightGrad)" />
+  <path d="M318.00,198.00 L378.00,174.00" stroke="#6B7482" stroke-width="11" stroke-linecap="round" />
+  <path d="M318.00,224.00 L378.00,200.00" stroke="#6B7482" stroke-width="11" stroke-linecap="round" />
+  <path d="M318.00,250.00 L378.00,226.00" stroke="#6B7482" stroke-width="11" stroke-linecap="round" />
+  <path d="M126.10,160.41 Q116.00,148.00 132.00,147.68 L200.00,146.32 Q216.00,146.00 226.42,158.14 L387.58,345.86 Q398.00,358.00 382.21,360.58 L315.79,371.42 Q300.00,374.00 289.90,361.59 Z" fill="rgba(15, 18, 24, 0.24)" />
+  <path d="M124.18,154.34 Q114.00,142.00 130.00,142.00 L194.00,142.00 Q210.00,142.00 220.18,154.34 L387.82,357.66 Q398.00,370.00 382.00,370.00 L318.00,370.00 Q302.00,370.00 291.82,357.66 Z" fill="url(#ribbonGrad)" />
+</svg>

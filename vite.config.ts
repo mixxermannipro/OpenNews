@@ -57,13 +57,20 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'prompt',
         injectRegister: false,
-        includeAssets: ['logo.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+        includeAssets: [
+          'icon.svg',
+          'logo.png',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         manifest: {
           id: base,
           name: 'OpenNews — Freie Nachrichten',
           short_name: 'OpenNews',
           description: 'Minimalistische Nachrichten-App für freie RSS-, Atom- und JSON-Feeds mit lokaler Personalisierung und BYOK-KI.',
-          theme_color: '#f6f5f2',
+          theme_color: '#2a2a2a',
           background_color: '#f6f5f2',
           display: 'standalone',
           start_url: base,
