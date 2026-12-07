@@ -6,6 +6,7 @@ import {
   MAX_PRELOAD_OFFLINE_ARTICLES,
   readOfflineArticle,
   removeOfflineArticle,
+  setNativeImageFetcherForTests,
   setOfflineStoreAdapterForTests,
   storeOfflineArticle,
   type OfflineArticleRecord,
@@ -145,6 +146,91 @@ test('degrades gracefully to text-only when image fetch fails or exceeds 2 MB li
     assert.ok(await readOfflineArticle('https://example.org/huge-img'));
   } finally {
     globalThis.fetch = originalFetch;
+    setOfflineStoreAdapterForTests(null);
+  }
+});
+
+test('blocks private, loopback, link-local, and local image URLs and routes native fetches through SafeFetch', async () => {
+  const adapter = createMemoryAdapter();
+  setOfflineStoreAdapterForTests(adapter);
+  const originalFetch = globalThis.fetch;
+  let webFetchCalls = 0;
+  let nativeCalls = 0;
+
+  globalThis.fetch = (async () => {
+    webFetchCalls++;
+    throw new Error('Must not be called');
+  }) as typeof fetch;
+
+  setNativeImageFetcherForTests(async ({ url, maxBytes }) => {
+    nativeCalls++;
+    assert.equal(maxBytes, MAX_OFFLINE_IMAGE_BYTES);
+    if (url.endsWith('/svg.svg')) {
+      return { data: Buffer.from('<svg/>').toString('base64'), contentType: 'image/svg+xml' };
+    }
+    if (url.endsWith('/fail.jpg')) {
+      throw new Error('Blocked by SafeHttp');
+    }
+    return { data: Buffer.from([1, 2, 3, 4]).toString('base64'), contentType: 'image/png; charset=binary' };
+  });
+
+  try {
+    const unsafeUrls = [
+      'http://127.0.0.1/internal.jpg',
+      'http://192.168.1.50/nas.png',
+      'http://169.254.169.254/latest/meta-data',
+      'https://printer.local/logo.png',
+      'https://user:pass@cdn.example.org/secret.png',
+    ];
+    for (const [idx, badUrl] of unsafeUrls.entries()) {
+      const hasImg = await storeOfflineArticle(
+        `https://example.org/unsafe-${idx}`,
+        ['Sicherer Text.'],
+        [],
+        badUrl,
+        { manual: true },
+      );
+      assert.equal(hasImg, false);
+    }
+    assert.equal(webFetchCalls, 0);
+    assert.equal(nativeCalls, 0);
+
+    // Valid public URL uses SafeFetch native hook
+    const okImg = await storeOfflineArticle(
+      'https://example.org/native-ok',
+      ['Nativer Artikel.'],
+      [],
+      'https://cdn.example.org/photo.png',
+      { manual: true },
+    );
+    assert.equal(okImg, true);
+    assert.equal(nativeCalls, 1);
+    const saved = await readOfflineArticle('https://example.org/native-ok');
+    assert.equal(saved?.image?.size, 4);
+    assert.equal(saved?.image?.type, 'image/png');
+
+    // Disallowed MIME (SVG) or native error degrades cleanly to text-only
+    const svgImg = await storeOfflineArticle(
+      'https://example.org/native-svg',
+      ['Text bleibt.'],
+      [],
+      'https://cdn.example.org/svg.svg',
+      { manual: true },
+    );
+    assert.equal(svgImg, false);
+
+    const errImg = await storeOfflineArticle(
+      'https://example.org/native-err',
+      ['Text bleibt.'],
+      [],
+      'https://cdn.example.org/fail.jpg',
+      { manual: true },
+    );
+    assert.equal(errImg, false);
+    assert.equal(webFetchCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    setNativeImageFetcherForTests(null);
     setOfflineStoreAdapterForTests(null);
   }
 });

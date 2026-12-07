@@ -4,9 +4,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.IDN;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.net.URI;
 import java.net.URL;
 import java.util.Locale;
 import java.util.Map;
@@ -82,10 +84,24 @@ final class SafeHttp {
     }
 
     static boolean isPublicHost(String host) {
-        if (host == null) return false;
-        String clean = host.trim().toLowerCase(Locale.ROOT);
+        if (host == null || host.isEmpty()) return false;
+        for (int i = 0; i < host.length(); i++) {
+            char c = host.charAt(i);
+            if (c <= 0x20 || c == 0x7F) return false;
+        }
+        String normalizedDots = host
+            .replace('\u3002', '.')
+            .replace('\uFF0E', '.')
+            .replace('\uFF61', '.');
+        String clean = normalizedDots.toLowerCase(Locale.ROOT);
         if (clean.startsWith("[") && clean.endsWith("]")) {
             clean = clean.substring(1, clean.length() - 1);
+        } else if (!looksLikeIpLiteral(clean)) {
+            try {
+                clean = IDN.toASCII(clean, IDN.ALLOW_UNASSIGNED).toLowerCase(Locale.ROOT);
+            } catch (IllegalArgumentException ignored) {
+                return false;
+            }
         }
         while (clean.endsWith(".")) {
             clean = clean.substring(0, clean.length() - 1);
@@ -94,6 +110,8 @@ final class SafeHttp {
         if ("localhost".equals(clean)
             || clean.endsWith(".localhost")
             || clean.endsWith(".local")
+            || clean.endsWith(".localdomain")
+            || clean.endsWith(".home.arpa")
             || clean.endsWith(".internal")
             || clean.endsWith(".lan")
             || clean.endsWith(".home")
@@ -144,8 +162,18 @@ final class SafeHttp {
 
     private static boolean isSafeUrl(String rawUrl, boolean httpsOnly) {
         if (rawUrl == null || rawUrl.isEmpty()) return false;
+        for (int i = 0; i < rawUrl.length(); i++) {
+            char c = rawUrl.charAt(i);
+            if (c < 0x20 || c == 0x7F) return false;
+        }
+        String trimmed = rawUrl.trim();
+        if (trimmed.isEmpty()) return false;
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c <= 0x20 || c == 0x7F) return false;
+        }
         try {
-            URL url = new URL(rawUrl.trim());
+            URL url = new URL(trimmed);
             String protocol = url.getProtocol().toLowerCase(Locale.ROOT);
             if (httpsOnly ? !"https".equals(protocol) : (!"https".equals(protocol) && !"http".equals(protocol))) {
                 return false;
@@ -160,6 +188,43 @@ final class SafeHttp {
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    static boolean isSameOrigin(URI a, URI b) {
+        if (a == null || b == null) return false;
+        String schemeA = a.getScheme() == null ? "" : a.getScheme().toLowerCase(Locale.ROOT);
+        String schemeB = b.getScheme() == null ? "" : b.getScheme().toLowerCase(Locale.ROOT);
+        if (schemeA.isEmpty() || !schemeA.equals(schemeB)) return false;
+        String hostA = a.getHost() == null ? "" : normalizeHostForCompare(a.getHost());
+        String hostB = b.getHost() == null ? "" : normalizeHostForCompare(b.getHost());
+        if (hostA.isEmpty() || !hostA.equals(hostB)) return false;
+        return effectivePort(a, schemeA) == effectivePort(b, schemeB);
+    }
+
+    private static String normalizeHostForCompare(String host) {
+        try {
+            return IDN.toASCII(host.trim(), IDN.ALLOW_UNASSIGNED).toLowerCase(Locale.ROOT);
+        } catch (IllegalArgumentException ignored) {
+            return host.trim().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    private static int effectivePort(URI uri, String scheme) {
+        int port = uri.getPort();
+        if (port != -1) return port;
+        if ("https".equals(scheme)) return 443;
+        if ("http".equals(scheme)) return 80;
+        return -1;
+    }
+
+    static boolean isSensitiveHeader(String name) {
+        if (name == null) return false;
+        String lower = name.trim().toLowerCase(Locale.ROOT);
+        return "authorization".equals(lower)
+            || "cookie".equals(lower)
+            || "proxy-authorization".equals(lower)
+            || "x-api-key".equals(lower)
+            || "x-goog-api-key".equals(lower);
     }
 
     static byte[] readBounded(InputStream input, int maxBytes) throws IOException {
@@ -184,18 +249,35 @@ final class SafeHttp {
         int maxRedirects,
         Map<String, String> headers
     ) throws IOException {
-        String current = rawUrl;
+        String current = rawUrl == null ? "" : rawUrl.trim();
+        URI initialUri;
+        try {
+            initialUri = new URL(current).toURI();
+        } catch (Exception err) {
+            throw new IOException("Invalid URL: " + current, err);
+        }
         for (int hop = 0; hop <= maxRedirects; hop++) {
             if (!isSafeWebUrl(current)) {
                 throw new IOException("Unsafe URL blocked: " + current);
             }
-            HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
+            URL url = new URL(current);
+            URI currentUri;
+            try {
+                currentUri = url.toURI();
+            } catch (Exception err) {
+                throw new IOException("Invalid redirect URL: " + current, err);
+            }
+            boolean sameOrigin = isSameOrigin(initialUri, currentUri);
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(connectTimeoutMs);
             conn.setReadTimeout(readTimeoutMs);
             conn.setRequestProperty("User-Agent", USER_AGENT);
             if (headers != null) {
                 for (Map.Entry<String, String> entry : headers.entrySet()) {
+                    if (!sameOrigin && isSensitiveHeader(entry.getKey())) {
+                        continue;
+                    }
                     conn.setRequestProperty(entry.getKey(), entry.getValue());
                 }
             }
@@ -210,7 +292,7 @@ final class SafeHttp {
                 if (location == null || location.isEmpty()) {
                     throw new IOException("Redirect without Location header");
                 }
-                current = new URL(new URL(current), location).toString();
+                current = new URL(url, location).toString().trim();
                 continue;
             }
             return conn;

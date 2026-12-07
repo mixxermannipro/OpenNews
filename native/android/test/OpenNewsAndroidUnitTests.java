@@ -4,8 +4,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collections;
@@ -13,11 +16,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class OpenNewsAndroidUnitTests {
 
@@ -307,5 +315,122 @@ public class OpenNewsAndroidUnitTests {
         assertEquals(32, FeedTextUtils.sha256Prefix("https://example.org/test", 32).length());
         assertEquals(0L, FeedTextUtils.parseDateMillis("2026-99-99T12:00:00Z"));
         assertTrue(FeedTextUtils.parseDateMillis("2026-11-26T12:00:00Z") > 0L);
+    }
+
+    @Test
+    public void safeHttpBlocksPrivateLoopbackLinkLocalLocalDomainsAndIdnBypasses() {
+        assertFalse(SafeHttp.isPublicHost(null));
+        assertFalse(SafeHttp.isPublicHost(""));
+        assertFalse(SafeHttp.isPublicHost("127.0.0.1"));
+        assertFalse(SafeHttp.isPublicHost("10.0.0.5"));
+        assertFalse(SafeHttp.isPublicHost("172.16.0.1"));
+        assertFalse(SafeHttp.isPublicHost("192.168.1.1"));
+        assertFalse(SafeHttp.isPublicHost("169.254.169.254"));
+        assertFalse(SafeHttp.isPublicHost("224.0.0.1"));
+        assertFalse(SafeHttp.isPublicHost("::1"));
+        assertFalse(SafeHttp.isPublicHost("[::1]"));
+        assertFalse(SafeHttp.isPublicHost("fe80::1"));
+        assertFalse(SafeHttp.isPublicHost("localhost"));
+        assertFalse(SafeHttp.isPublicHost("app.localhost"));
+        assertFalse(SafeHttp.isPublicHost("nas.local"));
+        assertFalse(SafeHttp.isPublicHost("box.localdomain"));
+        assertFalse(SafeHttp.isPublicHost("router.home.arpa"));
+        assertFalse(SafeHttp.isPublicHost("metadata.google.internal"));
+        assertFalse(SafeHttp.isPublicHost("localhost\u3002"));
+        assertFalse(SafeHttp.isPublicHost("printer\uFF0Elocal"));
+        assertFalse(SafeHttp.isPublicHost("127\u30020\u30020\u30021"));
+        assertFalse(SafeHttp.isPublicHost("bad host.org"));
+        assertFalse(SafeHttp.isPublicHost("1.1.1.1\n"));
+        assertFalse(SafeHttp.isPublicHost("singlelabel"));
+        assertTrue(SafeHttp.isPublicHost("8.8.8.8"));
+    }
+
+    @Test
+    public void safeHttpValidatesSchemesAudioUrlsSameOriginAndBoundedReads() throws Exception {
+        assertTrue(SafeHttp.isSafeWebUrl("http://1.1.1.1/feed.xml"));
+        assertTrue(SafeHttp.isSafeHttpsUrl("https://1.1.1.1:8443/feed.xml"));
+        assertFalse(SafeHttp.isSafeHttpsUrl("ftp://1.1.1.1/file"));
+        assertFalse(SafeHttp.isSafeHttpsUrl("https://127.0.0.1/feed.xml"));
+        assertFalse(SafeHttp.isSafeHttpsUrl("https://169.254.169.254/latest"));
+        assertFalse(SafeHttp.isSafeAudioStreamUrl("http://1.1.1.1/stream.mp3"));
+        assertFalse(SafeHttp.isSafeAudioStreamUrl("https://[fe80::1]/stream.mp3"));
+        assertFalse(SafeHttp.isSafeHttpsUrl("https://1.1.1.1/bad\nline"));
+
+        assertTrue(SafeHttp.isSameOrigin(new URI("https://cdn.example.org/a"), new URI("HTTPS://cdn.example.org:443/b")));
+        assertFalse(SafeHttp.isSameOrigin(new URI("https://cdn.example.org/a"), new URI("https://other.example.org/b")));
+        assertFalse(SafeHttp.isSameOrigin(new URI("https://cdn.example.org/a"), new URI("http://cdn.example.org/b")));
+        assertTrue(SafeHttp.isSensitiveHeader("Authorization"));
+        assertTrue(SafeHttp.isSensitiveHeader("x-goog-api-key"));
+        assertFalse(SafeHttp.isSensitiveHeader("Accept"));
+
+        byte[] payload = new byte[] { 10, 20, 30, 40 };
+        assertArrayEquals(payload, SafeHttp.readBounded(new ByteArrayInputStream(payload), 4));
+        try {
+            SafeHttp.readBounded(new ByteArrayInputStream(payload), 3);
+            fail("Expected IOException when exceeding maxBytes");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("max bytes"));
+        }
+    }
+
+    @Test
+    public void safeFetchAllowsRasterImageMimesAndRejectsSvgOrHtml() {
+        assertTrue(SafeFetch.isAllowedImageMime("image/jpeg"));
+        assertTrue(SafeFetch.isAllowedImageMime("IMAGE/PNG; charset=binary"));
+        assertTrue(SafeFetch.isAllowedImageMime("image/webp"));
+        assertTrue(SafeFetch.isAllowedImageMime("image/gif"));
+        assertTrue(SafeFetch.isAllowedImageMime("image/avif"));
+        assertEquals("image/png", SafeFetch.normalizeMime(" image/PNG ; charset=utf-8 "));
+        assertFalse(SafeFetch.isAllowedImageMime("image/svg+xml"));
+        assertFalse(SafeFetch.isAllowedImageMime("text/html"));
+        assertFalse(SafeFetch.isAllowedImageMime("application/javascript"));
+        assertFalse(SafeFetch.isAllowedImageMime(null));
+        assertFalse(SafeFetch.isAllowedImageMime(""));
+    }
+
+    @Test
+    public void autoMediaServiceRestrictsControllersToTrustedAutoNotificationAndOwnApp() {
+        String ownPkg = "io.opennews.app";
+        assertTrue(OpenNewsAutoMediaService.isAllowedController(ownPkg, ownPkg, false, false, false, false));
+        assertTrue(OpenNewsAutoMediaService.isAllowedController("com.android.systemui", ownPkg, false, true, false, false));
+        assertTrue(OpenNewsAutoMediaService.isAllowedController("com.google.android.projection.gearhead", ownPkg, false, false, true, false));
+        assertTrue(OpenNewsAutoMediaService.isAllowedController("com.android.car.media", ownPkg, false, false, false, true));
+        assertTrue(OpenNewsAutoMediaService.isAllowedController("com.android.bluetooth", ownPkg, true, false, false, false));
+
+        assertFalse(OpenNewsAutoMediaService.isAllowedController("com.evil.rogueapp", ownPkg, false, false, false, false));
+        assertFalse(OpenNewsAutoMediaService.isAllowedController(null, ownPkg, false, false, false, false));
+    }
+
+    @Test
+    public void secureSecretsEncryptDecryptRoundTripAndTamperDetection() throws Exception {
+        assertTrue(SecureSecrets.isValidKey("openai_api_key-1.v2"));
+        assertFalse(SecureSecrets.isValidKey(""));
+        assertFalse(SecureSecrets.isValidKey("../bad"));
+
+        KeyGenerator keyGen = KeyGenerator.getInstance("AES");
+        keyGen.init(256);
+        SecretKey key = keyGen.generateKey();
+        SecretKey wrongKey = keyGen.generateKey();
+
+        String plaintext = "sk-proj-geheimerSchlüssel-üöä-12345";
+        byte[][] first = SecureSecrets.encryptWithKey(key, plaintext);
+        byte[][] second = SecureSecrets.encryptWithKey(key, plaintext);
+        assertFalse(Arrays.equals(first[0], second[0]));
+        assertEquals(plaintext, SecureSecrets.decryptWithKey(key, first[0], first[1]));
+
+        byte[] tampered = Arrays.copyOf(first[1], first[1].length);
+        tampered[0] ^= 0x01;
+        try {
+            SecureSecrets.decryptWithKey(key, first[0], tampered);
+            fail("Expected AEADBadTagException on tampered ciphertext");
+        } catch (Exception expected) {
+            assertNotNull(expected);
+        }
+        try {
+            SecureSecrets.decryptWithKey(wrongKey, first[0], first[1]);
+            fail("Expected AEADBadTagException with wrong key");
+        } catch (Exception expected) {
+            assertNotNull(expected);
+        }
     }
 }
