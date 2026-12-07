@@ -52,6 +52,7 @@ import { runStorageMigrations } from './lib/storageMigrations';
 import type { SettingsSectionTab } from './components/SettingsView';
 
 import { OfflineIndicator, PWAUpdateBanner } from './components/PWAInstallButton';
+import { MobileDock } from './components/MobileDock';
 
 import { resolveHomeTab, type AppPreferences, type HomeTab } from './lib/preferences';
 import { clearAIResults, pruneAIResults } from './lib/aiCache';
@@ -206,6 +207,7 @@ export default function App() {
     let hidden = false;
 
     const onScroll = () => {
+      if (mobileNav?.getAttribute('data-scrubbing') === 'true') return;
       const nextHidden = trackScroll(scroller.scrollTop, scroller.scrollHeight - scroller.clientHeight);
       if (nextHidden === hidden) return;
       hidden = nextHidden;
@@ -1352,6 +1354,7 @@ export default function App() {
     },
   ] as const;
   const navIsActive = (id: string) => activeTab === id || (id === 'profile' && ['settings', 'saved'].includes(activeTab));
+  const activeNavIndex = Math.max(0, navItems.findIndex(item => navIsActive(item.id)));
   const appearance = { theme, onTheme: setTheme, preferences, onPreferences: updatePreferences };
   const profileStats = useMemo(() => ({
     sources: activeSources.length,
@@ -1761,22 +1764,14 @@ export default function App() {
         </ErrorBoundary>
       </main>
 
-      <nav ref={mobileNavRef} aria-label={t('navMobileAria')} className="mobile-navigation"
-        data-scroll-hidden="false" inert={activeArticle ? true : undefined}>
-        <div className="liquid-glass-dock">
-          {navItems.map(({ id, label, shortLabel, icon: Icon, action }) => {
-            const active = navIsActive(id);
-            return (
-              <button key={id} type="button" onClick={action}
-                aria-current={active ? 'page' : undefined} aria-label={label} className="dock-tab">
-                {active && <span className="dock-selection" />}
-                <Icon size={21} strokeWidth={active ? 2.25 : 1.9} aria-hidden="true" />
-                <span className="dock-label" aria-hidden="true">{shortLabel}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      <MobileDock
+        navRef={mobileNavRef}
+        ariaLabel={t('navMobileAria')}
+        items={navItems}
+        activeIndex={activeNavIndex}
+        inert={Boolean(activeArticle)}
+        motionPreference={preferences.motion}
+      />
 
       {/* Persistent Daily Briefing Dialog + Cross-Tab Mini-Player */}
       {featureFlags.dailyBriefing && (Boolean(location.briefing) || briefingActive) && (
