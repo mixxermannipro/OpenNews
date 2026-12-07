@@ -61,19 +61,22 @@ export const TTS_PROVIDERS: TTSProviderMeta[] = [
   {
     id: 'openai',
     name: 'OpenAI Speech',
-    freeTierHint: 'API-Key aus platform.openai.com. Nutzt optional deinen OpenAI-Key von oben.',
+    freeTierHint: 'API-Key aus developers.openai.com. Nutzt optional deinen OpenAI-Key von oben.',
     keyPlaceholder: 'sk-proj-... (oder leer für OpenAI-Key von oben)',
     models: [
-      { id: 'gpt-4o-mini-tts', label: 'GPT-4o mini TTS (Steuerbarer Stil)' },
-      { id: 'tts-1', label: 'TTS-1 (Schnell & sparsam)' },
-      { id: 'tts-1-hd', label: 'TTS-1 HD (Studioqualität)' },
+      { id: 'gpt-audio-1.5', label: 'GPT Audio 1.5 (Natürlich & Aktuell)' },
     ],
     voices: [
       { id: 'sage', label: 'Sage', tone: 'Redaktionell & ruhig' },
-      { id: 'nova', label: 'Nova', tone: 'Klar & freundlich' },
-      { id: 'onyx', label: 'Onyx', tone: 'Tief & seriös' },
+      { id: 'marin', label: 'Marin', tone: 'Klar & modern' },
+      { id: 'cedar', label: 'Cedar', tone: 'Warm & seriös' },
       { id: 'alloy', label: 'Alloy', tone: 'Ausgewogen' },
+      { id: 'ash', label: 'Ash', tone: 'Sachlich & präzise' },
+      { id: 'ballad', label: 'Ballad', tone: 'Ruhig & erzählend' },
+      { id: 'coral', label: 'Coral', tone: 'Freundlich & lebendig' },
+      { id: 'echo', label: 'Echo', tone: 'Ruhig & klar' },
       { id: 'shimmer', label: 'Shimmer', tone: 'Sanft & warm' },
+      { id: 'verse', label: 'Verse', tone: 'Expressiv' },
     ],
   },
   {
@@ -95,11 +98,11 @@ export const TTS_PROVIDERS: TTSProviderMeta[] = [
   {
     id: 'custom',
     name: 'OpenAI-kompatibler TTS-Endpunkt',
-    freeTierHint: 'Für eigene HTTPS-Endpunkte (z. B. Groq PlayAI, Kokoro-FastAPI).',
+    freeTierHint: 'Für eigene HTTPS-Endpunkte (z. B. Kokoro-FastAPI, Groq PlayAI, Speaches).',
     keyPlaceholder: 'API-Key (optional)',
     models: [
-      { id: 'playai-tts', label: 'PlayAI TTS (Groq)' },
       { id: 'kokoro', label: 'Kokoro TTS (Open Source)' },
+      { id: 'playai-tts', label: 'PlayAI TTS (Groq)' },
     ],
     voices: [
       { id: 'alloy', label: 'Alloy / Standard', tone: 'Standard' },
@@ -107,6 +110,29 @@ export const TTS_PROVIDERS: TTSProviderMeta[] = [
     ],
   },
 ];
+
+export const DEPRECATED_TTS_MODEL_IDS: readonly string[] = [
+  'gpt-4o-mini-tts',
+  'gpt-4o-mini-tts-2025-03-20',
+  'gpt-4o-mini-tts-2025-12-15',
+  'tts-1',
+  'tts-1-hd',
+  'gpt-audio',
+  'gpt-audio-mini',
+  'gpt-audio-mini-2025-10-06',
+  'gpt-audio-mini-2025-12-15',
+];
+
+const DEPRECATED_OPENAI_TTS_SET = new Set(DEPRECATED_TTS_MODEL_IDS);
+
+export function isOpenAIChatAudioModel(model: string): boolean {
+  return /^(?:gpt-audio|gpt-4o-audio)(?:$|-)/i.test(model.trim());
+}
+
+function isDeprecatedOpenAITtsModel(model: string): boolean {
+  const m = model.trim();
+  return DEPRECATED_OPENAI_TTS_SET.has(m) || /^(?:gpt-4o-mini-tts|tts-1|gpt-audio-mini)(?:-|$)/i.test(m) || m === 'gpt-audio';
+}
 
 export const TTS_SCENARIOS: Record<TTSScenarioId, TTSScenarioMeta> = {
   article: {
@@ -124,7 +150,7 @@ export const TTS_SCENARIOS: Record<TTSScenarioId, TTSScenarioMeta> = {
     defaultStylePrompt: 'Crisp, engaging morning radio news anchor delivering a daily briefing.',
     recommendedGoogleModel: 'gemini-3.8-flash-tts',
     recommendedGoogleVoice: 'Puck',
-    recommendedOpenAIVoice: 'nova',
+    recommendedOpenAIVoice: 'coral',
     recommendedElevenVoice: 'onwK4e9ZLuTAKqWW03F9',
   },
   focus: {
@@ -133,7 +159,7 @@ export const TTS_SCENARIOS: Record<TTSScenarioId, TTSScenarioMeta> = {
     defaultStylePrompt: 'Warm, relaxed, unhurried evening narrator for calm longform reading.',
     recommendedGoogleModel: 'gemini-3.8-flash-lite-tts',
     recommendedGoogleVoice: 'Charon',
-    recommendedOpenAIVoice: 'onyx',
+    recommendedOpenAIVoice: 'cedar',
     recommendedElevenVoice: 'EXAVITQu4vr4xnSDxMaL',
   },
 };
@@ -188,12 +214,12 @@ export function buildProviderDefaults(provider: TTSProviderId): Pick<TTSProvider
   }
   if (provider === 'openai') {
     return {
-      model: 'gpt-4o-mini-tts',
+      model: 'gpt-audio-1.5',
       voice: 'sage',
       scenarios: {
-        article: { model: 'gpt-4o-mini-tts', voice: 'sage', speed: 1, stylePrompt: TTS_SCENARIOS.article.defaultStylePrompt },
-        briefing: { model: 'gpt-4o-mini-tts', voice: 'nova', speed: 1.05, stylePrompt: TTS_SCENARIOS.briefing.defaultStylePrompt },
-        focus: { model: 'tts-1-hd', voice: 'onyx', speed: 0.92, stylePrompt: TTS_SCENARIOS.focus.defaultStylePrompt },
+        article: { model: 'gpt-audio-1.5', voice: 'sage', speed: 1, stylePrompt: TTS_SCENARIOS.article.defaultStylePrompt },
+        briefing: { model: 'gpt-audio-1.5', voice: 'coral', speed: 1.05, stylePrompt: TTS_SCENARIOS.briefing.defaultStylePrompt },
+        focus: { model: 'gpt-audio-1.5', voice: 'cedar', speed: 0.92, stylePrompt: TTS_SCENARIOS.focus.defaultStylePrompt },
       },
     };
   }
@@ -219,13 +245,51 @@ export function buildProviderDefaults(provider: TTSProviderId): Pick<TTSProvider
   };
 }
 
+export function migrateTTSConfig(config: TTSProviderConfig): TTSProviderConfig {
+  if (config.provider === 'openai') {
+    const migrateModel = (value: string | undefined): string | undefined =>
+      value && isDeprecatedOpenAITtsModel(value) ? 'gpt-audio-1.5' : value;
+    const migrateVoice = (value: string | undefined): string | undefined =>
+      value === 'nova' ? 'coral' : value === 'onyx' ? 'cedar' : value;
+    const scenarios = config.scenarios
+      ? {
+          article: {
+            ...config.scenarios.article,
+            model: migrateModel(config.scenarios.article?.model) || 'gpt-audio-1.5',
+            voice: migrateVoice(config.scenarios.article?.voice) || 'sage',
+          },
+          briefing: {
+            ...config.scenarios.briefing,
+            model: migrateModel(config.scenarios.briefing?.model) || 'gpt-audio-1.5',
+            voice: migrateVoice(config.scenarios.briefing?.voice) || 'coral',
+          },
+          focus: {
+            ...config.scenarios.focus,
+            model: migrateModel(config.scenarios.focus?.model) || 'gpt-audio-1.5',
+            voice: migrateVoice(config.scenarios.focus?.voice) || 'cedar',
+          },
+        }
+      : config.scenarios;
+    return {
+      ...config,
+      model: migrateModel(config.model) || 'gpt-audio-1.5',
+      voice: migrateVoice(config.voice) || 'sage',
+      scenarios,
+    };
+  }
+  if (config.provider === 'custom' && (config.model === 'tts-1' || config.model === 'tts-1-hd')) {
+    return { ...config, model: 'kokoro' };
+  }
+  return config;
+}
+
 export function normalizeTTSConfig(raw?: Partial<TTSProviderConfig> | null): TTSProviderConfig {
   const provider: TTSProviderId =
     raw?.provider && ['system', 'google', 'openai', 'elevenlabs', 'custom'].includes(raw.provider)
       ? raw.provider
       : 'system';
   const defaults = buildProviderDefaults(provider);
-  return {
+  const merged: TTSProviderConfig = {
     provider,
     apiKey: typeof raw?.apiKey === 'string' ? raw.apiKey : '',
     model: typeof raw?.model === 'string' && raw.model.trim() ? raw.model.trim() : defaults.model,
@@ -237,6 +301,7 @@ export function normalizeTTSConfig(raw?: Partial<TTSProviderConfig> | null): TTS
       focus: { ...defaults.scenarios.focus, ...(raw?.scenarios?.focus ?? {}) },
     },
   };
+  return migrateTTSConfig(merged);
 }
 
 export function resolveEffectiveTTSApiKey(ttsConfig: TTSProviderConfig, aiConfig?: AIProviderConfig): string {
@@ -547,9 +612,59 @@ export async function synthesizeSpeechBlob(
       return blob;
     }
 
-    const endpoint = resolved.provider === 'openai'
-      ? 'https://api.openai.com/v1/audio/speech'
-      : resolved.customEndpoint || 'https://api.openai.com/v1/audio/speech';
+    if (resolved.provider === 'openai') {
+      const targetModel = resolved.model || 'gpt-audio-1.5';
+      const systemInstruction = resolved.stylePrompt
+        ? `Read the user's text aloud verbatim without adding or omitting words. Style: ${resolved.stylePrompt}`
+        : 'Read the user\'s text aloud verbatim without adding or omitting anything.';
+      const useChatAudio = isOpenAIChatAudioModel(targetModel);
+      const endpoint = useChatAudio
+        ? 'https://api.openai.com/v1/chat/completions'
+        : 'https://api.openai.com/v1/audio/speech';
+      const body = useChatAudio
+        ? {
+            model: targetModel,
+            modalities: ['text', 'audio'],
+            audio: { voice: resolved.voice || 'sage', format: 'mp3' },
+            messages: [
+              { role: 'system', content: systemInstruction },
+              { role: 'user', content: text },
+            ],
+          }
+        : {
+            model: targetModel,
+            input: text,
+            voice: resolved.voice || 'sage',
+            speed: 1,
+            response_format: 'mp3',
+          };
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        signal: sharedController.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${resolved.apiKey}`,
+        },
+        body: JSON.stringify(body),
+      });
+      if (!resp.ok) throw new Error(`TTS-Anbieter Fehler (${resp.status})`);
+      if (useChatAudio) {
+        const json = (await resp.json()) as {
+          choices?: Array<{ message?: { audio?: { data?: string } } }>;
+        };
+        const base64Audio = json.choices?.[0]?.message?.audio?.data;
+        if (!base64Audio) throw new Error('Keine Audiodaten von OpenAI erhalten.');
+        const mp3 = base64ToUint8Array(base64Audio.replace(/\s+/g, ''));
+        const blob = new Blob([mp3.buffer as ArrayBuffer], { type: 'audio/mpeg' });
+        storeInAudioCache(key, blob);
+        return blob;
+      }
+      const blob = await resp.blob();
+      storeInAudioCache(key, blob);
+      return blob;
+    }
+
+    const endpoint = resolved.customEndpoint || 'https://api.openai.com/v1/audio/speech';
     const resp = await fetch(endpoint, {
       method: 'POST',
       signal: sharedController.signal,
@@ -558,11 +673,10 @@ export async function synthesizeSpeechBlob(
         ...(resolved.apiKey ? { Authorization: `Bearer ${resolved.apiKey}` } : {}),
       },
       body: JSON.stringify({
-        model: resolved.model || 'gpt-4o-mini-tts',
+        model: resolved.model || 'kokoro',
         input: text,
-        voice: resolved.voice || 'sage',
+        voice: resolved.voice || 'alloy',
         speed: 1,
-        ...(resolved.stylePrompt && resolved.model === 'gpt-4o-mini-tts' ? { instructions: resolved.stylePrompt } : {}),
         response_format: 'mp3',
       }),
     });

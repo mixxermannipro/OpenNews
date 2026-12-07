@@ -1,5 +1,6 @@
-import type { AIProviderConfig } from '../types/news';
+import type { AIProviderConfig, TTSProviderConfig } from '../types/news';
 import { migrateAIConfig } from './aiConfig';
+import { migrateTTSConfig } from './ttsClient';
 import { STORAGE_SCHEMA_KEY, STORAGE_SCHEMA_VERSION } from './storage';
 
 function getLocal(): Storage | null {
@@ -42,7 +43,7 @@ export function runStorageMigrations(
     return currentVersion;
   }
 
-  // Migration v1: normalize legacy AI model aliases (e.g. gemini-2.5-flash -> gemini-flash-latest)
+  // Migration v1: normalize deprecated AI & TTS model aliases to current provider defaults
   if (currentVersion < 1) {
     try {
       const rawAi = local.getItem('opennews_ai_config');
@@ -50,6 +51,12 @@ export function runStorageMigrations(
         const parsed = JSON.parse(rawAi) as AIProviderConfig;
         const migrated = migrateAIConfig(parsed);
         local.setItem('opennews_ai_config', JSON.stringify(migrated));
+      }
+      const rawTts = local.getItem('opennews_tts_config');
+      if (rawTts) {
+        const parsedTts = JSON.parse(rawTts) as TTSProviderConfig;
+        const migratedTts = migrateTTSConfig(parsedTts);
+        local.setItem('opennews_tts_config', JSON.stringify(migratedTts));
       }
       local.setItem('opennews_ai_aliases_migrated', 'true');
     } catch {

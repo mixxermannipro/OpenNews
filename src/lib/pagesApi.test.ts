@@ -197,7 +197,7 @@ describe('handlePagesApiRequest', () => {
       new Request('https://opennews-app.pages.dev/api/ai/proxy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...SAME_ORIGIN },
-        body: JSON.stringify({ provider: 'google', model: 'gemini-2.5-flash', prompt: 'Hi' }),
+        body: JSON.stringify({ provider: 'google', model: 'gemini-flash-latest', prompt: 'Hi' }),
       }),
       {},
       TEST_DEPS,
@@ -212,7 +212,7 @@ describe('handlePagesApiRequest', () => {
         headers: { 'Content-Type': 'application/json', ...SAME_ORIGIN },
         body: JSON.stringify({
           provider: 'google',
-          model: 'gemini-2.5-flash',
+          model: 'gemini-flash-latest',
           apiKey: 'secret',
           prompt: 'a'.repeat(60_001),
         }),
@@ -246,7 +246,7 @@ describe('handlePagesApiRequest', () => {
         headers: { 'Content-Type': 'application/json', ...SAME_ORIGIN },
         body: JSON.stringify({
           provider: 'google',
-          model: 'gemini-2.5-flash',
+          model: 'gemini-flash-latest',
           apiKey: 'secret',
           prompt: 'Fasse zusammen',
         }),
@@ -356,8 +356,10 @@ describe('handlePagesApiRequest', () => {
     assert.equal(String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]), 'WAVE');
   });
 
-  it('proxies OpenAI TTS MP3 bytes with no-store headers', async () => {
+  it('proxies OpenAI gpt-audio-1.5 MP3 bytes via chat completions with no-store headers', async () => {
     const mp3Stub = new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00]);
+    const base64Audio = Buffer.from(mp3Stub).toString('base64');
+    let upstreamUrl = '';
     const res = await handlePagesApiRequest(
       new Request('https://opennews-app.pages.dev/api/tts/proxy', {
         method: 'POST',
@@ -365,7 +367,7 @@ describe('handlePagesApiRequest', () => {
         body: JSON.stringify({
           provider: 'openai',
           apiKey: 'sk-test',
-          model: 'gpt-4o-mini-tts',
+          model: 'gpt-audio-1.5',
           voice: 'sage',
           text: 'Kurzmeldung am Morgen.',
         }),
@@ -373,13 +375,16 @@ describe('handlePagesApiRequest', () => {
       {},
       {
         ...TEST_DEPS,
-        fetchImpl: async () =>
-          new Response(mp3Stub, {
-            status: 200,
-            headers: { 'Content-Type': 'audio/mpeg' },
-          }),
+        fetchImpl: async (url) => {
+          upstreamUrl = String(url);
+          return new Response(
+            JSON.stringify({ choices: [{ message: { audio: { data: base64Audio } } }] }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        },
       },
     );
+    assert.equal(upstreamUrl, 'https://api.openai.com/v1/chat/completions');
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('content-type'), 'audio/mpeg');
     assert.equal(res.headers.get('cache-control'), 'no-store');

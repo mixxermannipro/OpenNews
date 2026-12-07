@@ -1,17 +1,74 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AI_PROVIDERS, buildSummaryPrompt, DEFAULT_AI_CONFIG, isReasoningModel, migrateAIConfig } from './aiClient';
+import { DEPRECATED_AI_MODEL_IDS } from './aiConfig';
 import { handleAiProxy } from './apiCore';
 
 import { buildGroundedPrompt, parseArticleAnswer, parseBriefingText, parseModelObject, parseSourcedReport, parseSummaryBullets } from './aiResponse';
-test('Google offers moving aliases and migrates the previous Flash defaults', () => {
+
+test('AI_PROVIDERS and DEFAULT_AI_CONFIG contain only active models and migrateAIConfig replaces all deprecated IDs preserving apiKey', () => {
   assert.deepEqual(AI_PROVIDERS.find(provider => provider.id === 'google')?.models.map(model => model.id), [
-    'gemini-flash-latest', 'gemini-flash-lite-latest',
+    'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-3.8-flash',
   ]);
   assert.equal(DEFAULT_AI_CONFIG.model, 'gemini-flash-latest');
-  assert.equal(migrateAIConfig({ ...DEFAULT_AI_CONFIG, model: 'gemini-2.5-flash-lite' }).model, 'gemini-flash-lite-latest');
-  assert.equal(migrateAIConfig({ ...DEFAULT_AI_CONFIG, model: 'gemini-2.5-pro' }).model, 'gemini-2.5-pro');
-  assert.equal(migrateAIConfig({ ...DEFAULT_AI_CONFIG, provider: 'custom', model: 'gemini-2.5-flash' }).model, 'gemini-2.5-flash');
+
+  const deprecatedSet = new Set(DEPRECATED_AI_MODEL_IDS);
+  for (const provider of AI_PROVIDERS) {
+    assert.ok(provider.models.length >= 1, `Provider ${provider.id} must expose models`);
+    for (const model of provider.models) {
+      assert.equal(deprecatedSet.has(model.id), false, `Deprecated AI model ID found in AI_PROVIDERS: ${model.id}`);
+    }
+  }
+
+  // Google migrations
+  assert.equal(migrateAIConfig({ ...DEFAULT_AI_CONFIG, apiKey: 'AIza-keep', model: 'gemini-2.5-flash' }).model, 'gemini-flash-latest');
+  assert.equal(migrateAIConfig({ ...DEFAULT_AI_CONFIG, apiKey: 'AIza-keep', model: 'gemini-2.5-flash-lite' }).model, 'gemini-flash-lite-latest');
+  assert.equal(migrateAIConfig({ ...DEFAULT_AI_CONFIG, apiKey: 'AIza-keep', model: 'gemini-2.5-pro' }).model, 'gemini-3.8-flash');
+  assert.equal(migrateAIConfig({ ...DEFAULT_AI_CONFIG, apiKey: 'AIza-keep', model: 'gemini-2.5-flash' }).apiKey, 'AIza-keep');
+
+  // Anthropic migrations preserve apiKey & autoSummarize
+  for (const oldClaude of [
+    'claude-3-5-haiku-latest',
+    'claude-3-5-haiku-20241022',
+    'claude-3-7-sonnet-latest',
+    'claude-sonnet-4-5',
+    'claude-opus-4-5',
+  ]) {
+    const migrated = migrateAIConfig({
+      ...DEFAULT_AI_CONFIG,
+      provider: 'anthropic',
+      model: oldClaude,
+      apiKey: 'sk-ant-keep-me',
+      autoSummarize: false,
+    });
+    assert.equal(migrated.model, 'claude-haiku-5-5', `Expected ${oldClaude} to migrate`);
+    assert.equal(migrated.apiKey, 'sk-ant-keep-me');
+    assert.equal(migrated.autoSummarize, false);
+  }
+
+  // OpenAI migrations preserve apiKey & settings
+  for (const oldOpenAI of ['o4-mini', 'o3', 'gpt-4o', 'gpt-4o-mini', 'gpt-4.1-mini', 'gpt-5', 'gpt-5-mini']) {
+    const migrated = migrateAIConfig({
+      ...DEFAULT_AI_CONFIG,
+      provider: 'openai',
+      model: oldOpenAI,
+      apiKey: 'sk-proj-keep-me',
+      summaryStyle: 'plain',
+    });
+    assert.equal(migrated.model, 'gpt-6-luna', `Expected ${oldOpenAI} to migrate`);
+    assert.equal(migrated.apiKey, 'sk-proj-keep-me');
+    assert.equal(migrated.summaryStyle, 'plain');
+  }
+
+  // OpenRouter custom migrations
+  const migratedCustom = migrateAIConfig({
+    ...DEFAULT_AI_CONFIG,
+    provider: 'custom',
+    model: 'google/gemini-2.5-flash',
+    apiKey: 'sk-or-keep',
+  });
+  assert.equal(migratedCustom.model, 'google/gemini-3.8-flash');
+  assert.equal(migratedCustom.apiKey, 'sk-or-keep');
 });
 
 test('serializes untrusted article instructions inside the data block', () => {
@@ -91,9 +148,13 @@ test('parseModelObject, parseSummaryBullets, parseArticleAnswer, parseBriefingTe
   }), 8));
 });
 
-test('handleAiProxy forwards JSON mode, omits temperature for o4-mini, and reads Anthropic text past thinking blocks', async () => {
-  assert.equal(isReasoningModel('o4-mini'), true);
-  assert.equal(isReasoningModel('gpt-4.1-mini'), false);
+test('handleAiProxy forwards JSON mode, omits temperature for reasoning models, and reads Anthropic text past thinking blocks', async () => {
+  assert.equal(isReasoningModel('gpt-6-luna'), true);
+  assert.equal(isReasoningModel('gpt-6.2-astra'), true);
+  assert.equal(isReasoningModel('o3'), true);
+  assert.equal(isReasoningModel('claude-haiku-5-5'), false);
+  assert.equal(isReasoningModel('mistral-small-latest'), false);
+  assert.equal(isReasoningModel('gemini-flash-latest'), false);
 
   const captured: Array<{ url: string; payload: Record<string, unknown> }> = [];
   const makeDeps = (responseBody: unknown) => ({
@@ -112,7 +173,7 @@ test('handleAiProxy forwards JSON mode, omits temperature for o4-mini, and reads
   assert.equal((captured[0].payload.generationConfig as Record<string, unknown>).responseMimeType, 'application/json');
 
   const openaiRes = await handleAiProxy(
-    { provider: 'openai', apiKey: 'test-key-2', model: 'o4-mini', prompt: 'Hi', expectJson: true },
+    { provider: 'openai', apiKey: 'test-key-2', model: 'gpt-6.2-astra', prompt: 'Hi', expectJson: true },
     makeDeps({ choices: [{ message: { content: '{"ok":true}' } }] }),
   );
   assert.equal(openaiRes.status, 200);
@@ -120,7 +181,7 @@ test('handleAiProxy forwards JSON mode, omits temperature for o4-mini, and reads
   assert.deepEqual(captured[1].payload.response_format, { type: 'json_object' });
 
   const anthropicRes = await handleAiProxy(
-    { provider: 'anthropic', apiKey: 'test-key-3', model: 'claude-sonnet-4-5', prompt: 'Hi', expectJson: true },
+    { provider: 'anthropic', apiKey: 'test-key-3', model: 'claude-sonnet-5-5', prompt: 'Hi', expectJson: true },
     makeDeps({
       content: [
         { type: 'thinking', thinking: 'internal' },
@@ -198,7 +259,7 @@ test('hasCloudAI, analyzeArticleWithBYOK, testAIConnection, and grounded AI help
     };
     const anthropicSummary = await analyzeArticleWithBYOK(
       sampleArticle,
-      { ...DEFAULT_AI_CONFIG, provider: 'anthropic', apiKey: 'sk-ant-1', model: 'claude-sonnet-4-5' },
+      { ...DEFAULT_AI_CONFIG, provider: 'anthropic', apiKey: 'sk-ant-1', model: 'claude-sonnet-5-5' },
       'de',
     );
     assert.deepEqual(anthropicSummary.bullets, ['Direkt Anthropic']);
@@ -223,7 +284,7 @@ test('hasCloudAI, analyzeArticleWithBYOK, testAIConnection, and grounded AI help
     const missingKey = await testAIConnection({ ...DEFAULT_AI_CONFIG, provider: 'openai', apiKey: '' });
     assert.equal(missingKey.ok, false);
     nextHandler = async () => new Response(JSON.stringify({ error: 'Invalid key' }), { status: 401 });
-    const connFail = await testAIConnection({ ...DEFAULT_AI_CONFIG, provider: 'openai', apiKey: 'sk-bad', model: 'gpt-4.1-mini' });
+    const connFail = await testAIConnection({ ...DEFAULT_AI_CONFIG, provider: 'openai', apiKey: 'sk-bad', model: 'gpt-6-luna' });
     assert.equal(connFail.ok, false);
 
     // 6. Audio briefing, Q&A, perspectives, context, weekly review, transcript summary

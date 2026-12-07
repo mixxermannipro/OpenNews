@@ -3,8 +3,9 @@ import { AI_OUTPUT_LANGUAGE_NAMES, getSummaryInstruction, resolveSummaryStyle, S
 import { withAIResult } from './aiCache';
 import { Capacitor } from '@capacitor/core';
 import { buildGroundedPrompt, parseArticleAnswer, parseBriefingText, parseSourcedReport, parseSummaryBullets } from './aiResponse';
+import { isReasoningModel } from './aiConfig';
 import type { AIProviderConfig, AIProviderId, AISummaryResult, AppLanguage, NewsArticle, SummaryStyle } from '../types/news';
-export { DEFAULT_AI_CONFIG, migrateAIConfig } from './aiConfig';
+export { DEFAULT_AI_CONFIG, isReasoningModel, migrateAIConfig } from './aiConfig';
 
 export interface AIProviderMeta {
   id: AIProviderId;
@@ -21,30 +22,32 @@ export const AI_PROVIDERS: AIProviderMeta[] = [
     keyPlaceholder: 'AIzaSy...',
     docsHint: 'Kostenloser oder Pay-as-you-go Key aus Google AI Studio.',
     models: [
-      { id: 'gemini-flash-latest', label: 'Gemini Flash Latest' },
-      { id: 'gemini-flash-lite-latest', label: 'Gemini Flash Lite Latest' },
+      { id: 'gemini-flash-latest', label: 'Gemini Flash Latest (Schnell & Günstig)' },
+      { id: 'gemini-flash-lite-latest', label: 'Gemini Flash Lite Latest (Ultra-sparsam)' },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Stark & aktuell)' },
     ],
   },
   {
     id: 'openai',
     name: 'OpenAI',
     keyPlaceholder: 'sk-proj-...',
-    docsHint: 'API-Schlüssel aus platform.openai.com.',
+    docsHint: 'API-Schlüssel aus developers.openai.com.',
     models: [
-      { id: 'gpt-4o-mini', label: 'GPT-4o mini (Schnell & sparsam)' },
-      { id: 'gpt-4.1-mini', label: 'GPT-4.1 mini (Modern & ausgewogen)' },
-      { id: 'gpt-4o', label: 'GPT-4o (Flaggschiff)' },
-      { id: 'o4-mini', label: 'o4-mini (Reasoning)' },
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna (Schnell & Günstig)' },
+      { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra (Ausgewogen & Präzise)' },
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol (Stark & Redaktionell)' },
+      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra (Flaggschiff & Reasoning)' },
     ],
   },
   {
     id: 'anthropic',
     name: 'Anthropic (Claude)',
     keyPlaceholder: 'sk-ant-...',
-    docsHint: 'API-Schlüssel aus console.anthropic.com.',
+    docsHint: 'API-Schlüssel aus platform.claude.com.',
     models: [
-      { id: 'claude-3-5-haiku-latest', label: 'Claude 3.5 Haiku (Schnell)' },
-      { id: 'claude-3-7-sonnet-latest', label: 'Claude 3.7 Sonnet (Redaktionell stark)' },
+      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (Schnell & Günstig)' },
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (Ausgewogen)' },
+      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (Max. Qualität)' },
     ],
   },
   {
@@ -53,8 +56,9 @@ export const AI_PROVIDERS: AIProviderMeta[] = [
     keyPlaceholder: 'mistral-...',
     docsHint: 'Europäischer KI-Anbieter aus Paris (console.mistral.ai).',
     models: [
-      { id: 'mistral-small-latest', label: 'Mistral Small (Schnell & DSGVO-nah)' },
-      { id: 'mistral-large-latest', label: 'Mistral Large (Komplexe Einordnung)' },
+      { id: 'mistral-small-latest', label: 'Mistral Small 4 (Schnell & DSGVO-nah)' },
+      { id: 'mistral-medium-latest', label: 'Mistral Medium 3.5 (Ausgewogen)' },
+      { id: 'mistral-large-latest', label: 'Mistral Large 4 (Komplexe Einordnung)' },
     ],
   },
   {
@@ -63,8 +67,9 @@ export const AI_PROVIDERS: AIProviderMeta[] = [
     keyPlaceholder: 'sk-or-... oder leer bei lokalem Ollama',
     docsHint: 'Kompatibel mit OpenRouter, Groq, Together oder lokalem Ollama.',
     models: [
+      { id: 'google/gemini-3.8-flash', label: 'Gemini 3.8 Flash (via OpenRouter)' },
       { id: 'meta-llama/llama-3.3-70b-instruct', label: 'Llama 3.3 70B Instruct' },
-      { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (via OpenRouter)' },
+      { id: 'qwen/qwen4-35b-a3b', label: 'Qwen 4 35B A3B (via OpenRouter)' },
       { id: 'qwen2.5:7b', label: 'Qwen 2.5 7B (Lokal / Ollama)' },
     ],
   },
@@ -121,10 +126,6 @@ async function analyzeOnDevice(
   } finally {
     if (session) void session.then(model => model.destroy()).catch(() => {});
   }
-}
-
-export function isReasoningModel(model: string): boolean {
-  return /^(?:o1|o3|o4)(?:$|-)/i.test(model.trim());
 }
 
 function combineAbortSignal(timeoutMs: number, externalSignal?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
