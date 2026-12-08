@@ -10,7 +10,7 @@ async function openSettingsMenu(page: Page) {
   await expect(page.getByTestId('settings-search-input')).toBeVisible();
 }
 
-test('every setting group and advanced option in docs/settings-map.md is reachable without loss', async ({ page }) => {
+test('every setting group and advanced option in docs/product/settings-map.md is reachable without loss', async ({ page }) => {
   await openSettingsMenu(page);
 
   // 1. Inhalte (Region, Languages, Formats, Topics, Start view, Hero/Images + collapsed advanced)

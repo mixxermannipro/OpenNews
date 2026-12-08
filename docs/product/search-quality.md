@@ -4,7 +4,7 @@ Dieses Dokument beschreibt Architektur, Qualitätsmetriken und Datenschutz der e
 
 ## Suchqualität Vorher / Nachher
 
-Basis ist das Benchmark-Fixture [`src/lib/__fixtures__/search-queries.json`](../src/lib/__fixtures__/search-queries.json) mit **125 Testanfragen** (**52** Radio-, **73** Nachrichten-/Podcast-/Video-Anfragen inkl. Teilnamen, Tippfehler, Umlauten, Abkürzungen, Länder-/Typkombinationen sowie arabischen, kyrillischen und griechischen Schreibweisen):
+Basis ist das Benchmark-Fixture [`src/lib/__fixtures__/search-queries.json`](../../src/lib/__fixtures__/search-queries.json) mit **125 Testanfragen** (**52** Radio-, **73** Nachrichten-/Podcast-/Video-Anfragen inkl. Teilnamen, Tippfehler, Umlauten, Abkürzungen, Länder-/Typkombinationen sowie arabischen, kyrillischen und griechischen Schreibweisen):
 
 | Kennzahl | Vorher (`sourceSearch.ts` allein) | Nachher (`unifiedSearch.ts`) | Mindestziel (Unit-Test) |
 | --- | --- | --- | --- |

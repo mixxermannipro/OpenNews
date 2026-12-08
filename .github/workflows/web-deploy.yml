@@ -44,7 +44,7 @@ jobs:
         run: |
           npm run lint
           npm test
-          node scripts/check-docs-metrics.mjs
+          npm run docs:check
           npm run build:pages
 
       - name: Verify /version.json artifacts

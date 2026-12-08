@@ -4,7 +4,7 @@
 
 Emuliertes Pixel 7 im Browser, 412 CSS-Pixel breit, Deutsch, frische Profile ohne Anmeldung. Erhebung zwischen 18:46 und 18:48 Uhr (Berlin). Die Aufnahmen zeigen den ersten Bildschirm. Ein Zustimmungsdialog oder eine blockierte Seite zählt als Zugangsbeschränkung. Die Untersuchung erfasst öffentliche mobile Webseiten. Die Platzierungslogik der Anbieter ist aus einer Aufnahme nicht ableitbar.
 
-![Mobile Startseiten der DACH-Stichprobe](screenshots/benchmark-72/dach-2026-11-14.jpg)
+![Mobile Startseiten der DACH-Stichprobe](benchmark-72/dach-2026-11-14.jpg)
 
 | Angebot | Sichtbarer erster Bildschirm | Schluss für OpenNews |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ Apple News und Google Discover im nativen Einsatz sowie historische Artifact-Dat
 
 Nachstichprobe am selben Tag gegen 19:08 Uhr. Beim ZDF zählen die ersten zwölf Einträge im eigentlichen Ticker. Der redaktionelle Block „Wichtige Meldungen“ oberhalb des Tickers ist separat. Bei SRF zählen die ersten zwölf Karten der Detailansicht.
 
-![Neueste Meldungen bei SRF, ZDFheute und Tagesschau](screenshots/benchmark-72/chronologie-2026-11-14.jpg)
+![Neueste Meldungen bei SRF, ZDFheute und Tagesschau](benchmark-72/chronologie-2026-11-14.jpg)
 
 | Ansicht | Quellen | Altersmedian | Unter 24 Stunden | Darstellung |
 | --- | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ Die Alterswerte der Anbieter stammen aus der Nachstichprobe. Der OpenNews-Lauf u
 
 Am 14. November 2026 um 18:47 Uhr (Berlin) lieferte der OpenNews-Server 300 Artikel aus 13 abonnierten Standardquellen ohne Podcasts. 297 Artikel blieben nach der üblichen viertägigen Aufbewahrung übrig. Beide Fassungen verarbeiteten denselben Satz zur gleichen Uhrzeit. Basis war `ad6e6a5`. Für „Für dich“ wurden Technologie und Wissenschaft mit je vier Punkten und heise mit drei Punkten als feste Präferenzen verwendet. Die Browserbilder zeigen zusätzlich ein neues Profil ohne Lernverlauf.
 
-![OpenNews vorher oben und nachher unten, jeweils Heute, Für dich und Neueste](screenshots/benchmark-72/opennews-2026-11-14.jpg)
+![OpenNews vorher oben und nachher unten, jeweils Heute, Für dich und Neueste](benchmark-72/opennews-2026-11-14.jpg)
 
 | Ansicht | Quellen | Größte Quelle | Themen | Median Alter | Unter 24 Stunden | Weitere Berichte in Gruppen | Auswahlgründe |
 | --- | --- | --- | --- | --- | --- | --- | --- |

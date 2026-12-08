@@ -1,7 +1,7 @@
 # OpenNews bei Google Play
 
 Name in beiden Sprachen **OpenNews**. Kategorie **Nachrichten & Zeitschriften**.
-Das Android-Paket heißt `io.opennews.app`. Die Beta ist kostenlos.
+Das Android-Paket heißt `io.opennews.app`. Die App ist kostenlos.
 
 ## Deutsch (Deutschland)
 
@@ -47,15 +47,16 @@ Your selected sources, bookmarks, reading history and personalisation stay on yo
 
 ## Grafik und Telefon-Screenshots
 
-- App-Symbol: [bestehendes OpenNews-Symbol](../public/pwa-512x512.png) in
+- App-Symbol: [bestehendes OpenNews-Symbol](../../public/pwa-512x512.png) in
   512 × 512 px. Grafikdatei vor Upload gegen die Store-Vorschau prüfen.
-- [Feature-Grafik](play-store-assets/feature-graphic.png): 1024 × 500 px,
+- [Feature-Grafik](assets/feature-graphic.png): 1024 × 500 px,
   PNG ohne Transparenz. Für beide Sprachen verwendbar.
-- Telefon-Aufnahmen aus Android 16 vom 21. November 2026 liegen lokal
-  unter `build/android-release/screenshots-2026-11-21/` (1080 × 1920 px).
-  Die Ordner `de/` und `en/` enthalten die deutsche und englische App-Ansicht
-  mit Beispielmeldungen. Motive für beide Store-Einträge sind Heute, Für dich,
-  Neueste, Entdecken, Artikelansicht und Video & Audio.
+- Aktuelle Telefon-Aufnahmen (1080 × 1920 px) vor dem Store-Upload lokal
+  unter `build/android-release/screenshots-<datum>/` ablegen. Die Ordner `de/`
+  und `en/` enthalten die deutsche und englische App-Ansicht mit
+  Beispielmeldungen. Motive für beide Store-Einträge sind Heute, Für dich,
+  Neueste, Entdecken, Artikelansicht und Video & Audio. Die Aufnahmen bleiben
+  außerhalb von Git.
 
 
 [Google-Vorgaben für Grafiken](https://support.google.com/googleplay/android-developer/answer/9866151)

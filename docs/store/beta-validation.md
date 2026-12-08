@@ -2,7 +2,7 @@
 
 ## Stand und Reihenfolge
 
-> Hinweis: Die folgende Übersicht dokumentiert die Beta-Abnahme-Checkliste (Erstmessung am 16. November 2026, Stand vor `v0.2.0`). Aktuelle Release-Metriken stehen in der [README](../README.md).
+> Hinweis: Die folgende Übersicht dokumentiert die Beta-Abnahme-Checkliste (Erstmessung am 16. November 2026, Stand vor `v0.2.0`). Aktuelle Release-Metriken stehen in der [README](../../README.md).
 
 | Bereich | Stand der Erstprüfung (16. November 2026) | Abnahme |
 | --- | --- | --- |

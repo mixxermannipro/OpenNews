@@ -1,4 +1,4 @@
-# Einstellungs-Inventar (`docs/settings-map.md`)
+# Einstellungs-Inventar (`docs/product/settings-map.md`)
 
 Vollständige Bestandsaufnahme aller Einstellungen in OpenNews direkt aus dem Code (`src/components/Preferences.tsx`, `src/components/SettingsView.tsx`, `src/components/settings/*.tsx`, `src/components/DailyBriefingSettings.tsx`, `src/components/DiagnosticsSettings.tsx`, `src/hooks/*.ts`, `src/lib/preferences.ts`, `src/lib/featureFlags.ts`).
 

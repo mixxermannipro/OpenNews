@@ -1,8 +1,8 @@
 # Android für Google Play vorbereiten
 
-Der Katalogname lautet **OpenNews**. Das Android-Paket heißt `io.opennews.app`. Die deutschen und englischen Beschreibungen stehen im [Store-Entwurf](play-store-listing.md).
+Der Katalogname lautet **OpenNews**. Das Android-Paket heißt `io.opennews.app`. Die deutschen und englischen Beschreibungen stehen im [Store-Entwurf](../store/play-store-listing.md).
 
-> **Cloud-Release über GitHub Actions:** Für automatische Releases in Google Play ohne lokales Signing steht der Workflow [`.github/workflows/play-store-release.yml`](../.github/workflows/play-store-release.yml) inklusive `version.properties` zur Verfügung. Alle benötigten Secrets sind in [PLAY_RELEASE_SETUP.md](../PLAY_RELEASE_SETUP.md) beschrieben.
+> **Cloud-Release über GitHub Actions:** Für automatische Releases in Google Play ohne lokales Signing steht der Workflow [`.github/workflows/play-store-release.yml`](../../.github/workflows/play-store-release.yml) inklusive `version.properties` zur Verfügung. Alle benötigten Secrets sind in [release-setup.md](../store/release-setup.md) beschrieben.
 
 ## Signiertes Android App Bundle erzeugen
 
@@ -30,7 +30,7 @@ keytool -genkeypair -storetype PKCS12 -keystore "$OPENNEWS_UPLOAD_KEYSTORE" \
 Für jedes Paket von einem sauberen Checkout aus arbeiten. Für den ersten
 Play-Upload kann der Versionscode 1 verwendet werden, sofern er in Play
 Console frei ist. Für weitere Uploads eine Zahl über dem höchsten bereits
-verwendeten Code wählen. `versionName` und `versionCode` stammen zentral aus `version.properties` (synchron mit `package.json`, `apps/website/package.json` und `/version.json`, siehe [web-deployment.md](web-deployment.md)).
+verwendeten Code wählen. `versionName` und `versionCode` stammen zentral aus `version.properties` (synchron mit `package.json`, `apps/website/package.json` und `/version.json`, siehe [web-deployment.md](../operations/web-deployment.md)).
 
 ```sh
 npm run android:release -- 1
@@ -94,7 +94,7 @@ Starte anschließend ein Android-Gerät oder einen Emulator mit 16-KB-Seiten. `a
   `invalid source release: 21`, da lokal JDK 17 für Gradle verfügbar war.
 - Typprüfung, 66 Unit-Tests, Web-Build und 13 Playwright-Tests waren erfolgreich.
   Die automatisierten Playwright-Tests nutzen vorbereitete Feeds. Der
-  [separate Web-Vorlauf mit echten Feeds](beta-product-validation.md#vorprüfung-mit-echten-feeds)
+  [separate Web-Vorlauf mit echten Feeds](../store/beta-validation.md#vorprüfung-mit-echten-feeds)
   ersetzt die Android-Messung für #141 nicht. Zum Zeitpunkt der Prüfung war
   kein Gerät verbunden.
 - Ausstehend sind die Abnahme am endgültigen signierten Paket, die Laufzeit
@@ -112,7 +112,7 @@ Starte anschließend ein Android-Gerät oder einen Emulator mit 16-KB-Seiten. `a
 | Signatur und Struktur | `jarsigner -verify -strict` mit Upload-Zertifikat und `bundletool validate` bestanden |
 | 16-KB-Paketprüfung | `PAGE_ALIGNMENT_16K`, ZIP-Ausrichtung der daraus erzeugten APK und ELF-`LOAD`-Ausrichtung für `arm64-v8a` und `x86_64` bestanden |
 | Zusammengeführtes Manifest | Acht erwartete Berechtigungen, Android-Cloud-Sicherung deaktiviert, Firebase Messaging ohne automatische Initialisierung. Im Paket fehlt eine Firebase-Projekt-ID. |
-| Android-Laufzeit | APK aus Kandidat 4 auf einem API-36-Emulator mit 16.384 Byte gestartet. Das Lesezeichen des vorherigen Kandidaten ließ sich öffnen. Siehe [Android-Prüfung](beta-product-validation.md#android-prüfung-am-16-november-2026). |
+| Android-Laufzeit | APK aus Kandidat 4 auf einem API-36-Emulator mit 16.384 Byte gestartet. Das Lesezeichen des vorherigen Kandidaten ließ sich öffnen. Siehe [Android-Prüfung](../store/beta-validation.md#android-prüfung-am-16-november-2026). |
 | Inhalt | Konzeptdateien und Publisher-Logos fehlen im Paket. Versionscode 4 ersetzt die früheren lokalen Kandidaten. |
 
 Der Upload-Schlüssel liegt außerhalb des Repositorys und das Passwort im
@@ -125,9 +125,9 @@ Der Abgleich in der Play Console und der Play-Vorabtestbericht bleiben offen.
 
 ## Store-Eintrag und Test
 
-- Die [Datenschutzerklärung](datenschutz.md) mit dem tatsächlichen Betreiber, Datenschutzkontakt und den eingesetzten Diensten vervollständigen. Unter einer dauerhaften öffentlichen HTTPS-Adresse bereitstellen und aus der App verlinken.
+- Die [Datenschutzerklärung](../legal/datenschutz.md) mit dem tatsächlichen Betreiber, Datenschutzkontakt und den eingesetzten Diensten vervollständigen. Unter einer dauerhaften öffentlichen HTTPS-Adresse bereitstellen und aus der App verlinken.
 - Datensicherheit, Inhaltsbewertung und die für Nachrichten-Apps geltenden Angaben in Play Console anhand der folgenden Vorbereitung ausfüllen.
-- Aktuelle Aufnahmen für Heute, Entdecken, Leser und Video auf einem Testgerät ohne persönliche Daten erstellen. Die [README-Aufnahmen](../README.md#screenshots) zeigen die Web-App im Handyformat und dienen als Referenz für die Motive.
+- Aktuelle Aufnahmen für Heute, Entdecken, Leser und Video auf einem Testgerät ohne persönliche Daten erstellen. Die [README-Aufnahmen](../../README.md#screenshots) zeigen die Web-App im Handyformat und dienen als Referenz für die Motive.
 - Vor Veröffentlichung mindestens Installation, Aktualisierung, Feed-Abruf, Leser, Offline-Verhalten, Benachrichtigungsberechtigung und die Übersetzung prüfen. Bei neuen persönlichen Entwicklerkonten gelten für die Produktionsfreigabe gegebenenfalls 12 Tester über 14 aufeinanderfolgende Tage.
 - Die Rechte für die Volltextanzeige, Feed-Teaser, Bilder, Marken- und Quellendarstellung und Store-Aufnahmen vor der öffentlichen Verteilung beachten. [§ 87g UrhG](https://www.gesetze-im-internet.de/urhg/__87g.html) Die Debug-Pipeline liefert ausschließlich Testpakete für die Abnahme.
 
@@ -139,7 +139,7 @@ Der Play-Build wird mit dem vollen Funktionsumfang gebaut: Er zeigt Feed-Teaser,
 Der Web-KI-Proxy prüft eigene Ziele als öffentliche HTTPS-Adressen und
 prüft die Adressen bei der DNS-Auflösung erneut. POST-Anfragen folgen
 keinen Weiterleitungen. Die URL-Regeln sind durch Unit-Tests abgedeckt.
-Die [Vorbereitung der Beta](beta-product-validation.md) richtet sich
+Die [Vorbereitung der Beta](../store/beta-validation.md) richtet sich
 auf den gesamten Lese- und Medienablauf.
 
 ## Play Console – Vorbereitung der Angaben
