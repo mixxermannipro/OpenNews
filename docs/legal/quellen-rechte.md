@@ -2,7 +2,7 @@
 
 Stand: 26. November 2026
 
-OpenNews enthält vorkonfigurierte Nachrichten-Feeds (RSS/Atom/JSON) sowie 50 Live-Radiostreams. Standardmäßig ist keine Quelle vorausgewählt (`subscribed: false`); Nutzer stellen sich ihren Feed selbst zusammen oder importieren eigene OPML-Listen.
+OpenNews enthält vorkonfigurierte Nachrichten-Feeds (RSS/Atom/JSON) sowie 72 Live-Radiostreams. Standardmäßig ist keine Quelle vorausgewählt (`subscribed: false`); Nutzer stellen sich ihren Feed selbst zusammen oder importieren eigene OPML-Listen.
 
 ## Herkunft und Nutzungsgrundlagen
 

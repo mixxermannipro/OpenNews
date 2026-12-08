@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 test('prerendered pages and social assets exist', () => {
   const home = readFileSync('dist/index.html', 'utf8');
-  assert.match(home, /<h1>Deine Nachrichten\./);
+  assert.match(home, /<h1[^>]*>[\s\S]*?Deine Nachrichten\./);
   assert.match(home, /property="og:title"/);
   assert.doesNotMatch(home, /<!--site-(head|body)-->/);
   for (const file of ['404.html', 'datenschutz/index.html', 'impressum/index.html', 'kontakt/index.html']) {

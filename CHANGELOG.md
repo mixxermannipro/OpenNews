@@ -4,6 +4,9 @@ Alle wesentlichen Änderungen an **OpenNews** werden in dieser Datei dokumentier
 
 ## [Unreleased]
 
+### Geändert
+- **Neue Produktwebsite-Landing Page (`apps/website/`):** Die Startseite erstrahlt in einem redaktionellen Design mit Live-Showcase der App-Ansichten (Heute, Entdecken, Medien), Desktop-/Mobil-Umschalter, 3D-Bühne, Vergleichs-Slider (klassische Webseite vs. Lesemodus), Quellen-Mix-Playground, PWA-Installations-Anleitung und FAQ-Akkordeon. Der Darstellungsumschalter speichert die Wahl lokal (`data-theme`, Schlüssel `opennews-theme`) und wird beim ersten paint aus gespeichertem Wert oder Systempräferenz gesetzt. Die Startseite erhält strukturierte Daten (`WebSite`, `SoftwareApplication`, `FAQPage` als `@graph`), `theme-color`-Metas und Keywords; Inhalte bleiben auch ohne JavaScript statisch lesbar. Die alte Startseite mit Feed-Demo entfällt, die Rechtsseiten bleiben eigene Seiten. Passende E2E-Spezifikation und Tests aktualisiert; `docs/legal/quellen-rechte.md` auf 72 Live-Radiostreams korrigiert.
+
 ## [0.3.0] - 2026-12-08
 
 ### Geändert

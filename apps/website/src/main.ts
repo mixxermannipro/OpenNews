@@ -1,4 +1,5 @@
 import './style.css';
+import './landing.ts';
 
 const theme = document.querySelector<HTMLSelectElement>('#theme');
 if (theme) {

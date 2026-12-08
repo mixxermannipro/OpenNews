@@ -2,8 +2,8 @@ import { site } from './site.ts';
 
 export const routes = {
   '/': {
-    title: 'OpenNews – Deine Nachrichten. Deine Quellen.',
-    description: 'OpenNews bündelt Nachrichten aus deinen Quellen. Behalte den Überblick und entdecke Meldungen nach deinen Interessen. Deine Lesegewohnheiten bleiben auf deinem Gerät.',
+    title: 'OpenNews – Deine Nachrichten. Deine Quellen. Dein Überblick.',
+    description: 'OpenNews ist die freie Open-Source Nachrichten-App für Web und Android. Bündle seriöse Quellen in 6 Sprachen, vergleiche Perspektiven, höre 70+ Live-Radiosender und lies Artikel im ablenkungsfreien Lesemodus – komplett ohne Tracking.',
   },
   '/datenschutz/': {
     title: 'Datenschutz – OpenNews',

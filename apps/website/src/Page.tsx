@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { faqItems } from './content/faq.ts';
+import { LandingPage } from './LandingPage.tsx';
 import type { Route } from './content/meta.ts';
 import { isPreview, site } from './content/site.ts';
 
@@ -42,130 +42,6 @@ function Arrow() {
 
 function Brand() {
   return <a className="brand" href="/"><img src="/icon-192.png" alt="" width="32" height="32" />OpenNews</a>;
-}
-
-function AppImage({ file, alt, priority = false, widget = false }: {
-  file: string; alt: string; priority?: boolean; widget?: boolean;
-}) {
-  const image = <img src={`/screenshots/${file}.webp`} alt={alt}
-    width={widget ? 420 : 810} height={widget ? 625 : 1440}
-    loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined}
-    decoding="async" />;
-  return <div className={widget ? 'widget-image' : 'phone'}>{image}</div>;
-}
-
-const feeds = [
-  { id: 'heute', title: 'Heute', heading: 'Was heute wichtig ist.', text: 'Die wichtigsten Meldungen aus deinen Quellen. Ein Aufmacher gibt einer Nachricht mehr Platz, kompakte Zeilen zeigen dir, was außerdem passiert ist.', alt: 'App-Ansicht Heute mit großem Aufmacher und weiteren Schlagzeilen' },
-  { id: 'fuer-dich', title: 'Für dich', heading: 'Was dich interessiert.', text: 'Deine Themen und Lesegewohnheiten helfen OpenNews, Meldungen für dich zu sortieren. Die App lernt auf deinem Gerät.', alt: 'App-Ansicht Für dich mit einer personalisierten Auswahl von Nachrichten' },
-  { id: 'neueste', title: 'Neueste', heading: 'Was gerade reinkommt.', text: 'Die neuesten Meldungen deiner Quellen in der Reihenfolge, in der sie veröffentlicht wurden. So findest du schnell den neuesten Stand.', alt: 'App-Ansicht Neueste mit kompakten Meldungen und Zeitangaben' },
-];
-
-function FeedDemo() {
-  return <section className="band" id="einblick" aria-labelledby="feeds-title">
-    <div className="wrap demo">
-      <div>
-        <h2 id="feeds-title">Drei Wege zu deinen Nachrichten.</h2>
-        <fieldset className="feed-options">
-          <legend className="sr-only">App-Ansicht auswählen</legend>
-          {feeds.map((feed, index) => <label key={feed.id}>
-            <input type="radio" name="feed" value={feed.id} defaultChecked={index === 0} />
-            <span>{feed.title}</span>
-          </label>)}
-        </fieldset>
-        {feeds.map(feed => <div className="feed-copy" data-feed={feed.id} key={feed.id}>
-          <h3>{feed.heading}</h3><p>{feed.text}</p>
-        </div>)}
-      </div>
-      <figure className="demo-stage">
-        {feeds.map(feed => <div className="feed-shot" data-feed={feed.id} key={feed.id}>
-          <AppImage file={feed.id} alt={feed.alt} />
-        </div>)}
-        <figcaption>Ansichten: Heute, Für dich und Neueste</figcaption>
-      </figure>
-    </div>
-  </section>;
-}
-
-function Features() {
-  return <section className="wrap features" id="funktionen" aria-labelledby="features-title">
-    <h2 id="features-title">Lesen, schauen, hören.</h2>
-    <div className="feature-spread">
-      <article>
-        <div className="feature-image"><AppImage file="entdecken" alt="Entdecken-Ansicht mit Suche und Themen wie Politik und Technologie" /></div>
-        <h3>Deine Quellen &amp; 6 Sprachen.</h3>
-        <p>Entdecke Themen und Redaktionen aus mehreren Ländern – auf Deutsch, Englisch, Französisch, Spanisch, Italienisch und Portugiesisch – oder füge eigene RSS-Feeds hinzu.</p>
-      </article>
-      <article>
-        <div className="feature-image"><AppImage file="artikel" alt="Artikelansicht mit Quelle, Überschrift und Lesezeichen" /></div>
-        <h3>Später in Ruhe lesen.</h3>
-        <p>Speichere interessante Meldungen für später. Die Artikelansicht zeigt nach Möglichkeit den Volltext und bietet einen direkten Link zur Originalquelle.</p>
-      </article>
-      <article>
-        <div className="feature-image"><AppImage file="medien" alt="Video-, Podcast- und Live-Radio-Übersicht aus abonnierten Quellen" /></div>
-        <h3>Clips, Videos, Podcasts &amp; Live-Radio.</h3>
-        <p>Finde Kurzclips, Videos, Podcasts und 50 Live-Radiosender für Nachrichten und Musik – inklusive Sleep-Timer, Mini-Audio-Player und Android Auto im Fahrzeug.</p>
-      </article>
-    </div>
-    <p className="capture-note">App-Ansichten auf Android mit Beispielmeldungen</p>
-    <div className="widget-feature">
-      <AppImage file="widget" alt="Scrollbarer OpenNews-Feed mit Aufmacher und drei Reitern auf dem Android-Startbildschirm" widget />
-      <div><h3>Startbildschirm-Widget, Android Auto &amp; Eilmeldungen.</h3>
-        <p>Scrolle durch Schlagzeilen mit Artikelbildern direkt auf dem Android-Startbildschirm, höre Nachrichten-Updates und Live-Radio in Android Auto und erhalte Eilmeldungen direkt vom Gerät aus – ganz ohne Konto.</p></div>
-    </div>
-  </section>;
-}
-
-function Home() {
-  return <>
-    <section className="wrap hero">
-      <div className="hero-copy">
-        <h1>Deine Nachrichten.<br />Deine Quellen.<br /><em>Dein Überblick.</em></h1>
-        <p>Wähle, von wem du Nachrichten liest. OpenNews bündelt deine Quellen in sechs Sprachen und zeigt dir, was heute wichtig ist und was dich interessiert – auf Android und direkt im Browser.</p>
-        <div className="actions">
-          {site.webAppUrl ? (
-            <>
-              <a className="button primary" href={site.webAppUrl}>Web-App öffnen <Arrow /></a>
-              <a className="text-link" href="#einblick">App ansehen</a>
-            </>
-          ) : (
-            <a className="button primary" href="#einblick">App ansehen <Arrow /></a>
-          )}
-          <a className="text-link" href="#download">Verfügbarkeit</a>
-        </div>
-      </div>
-      <figure className="hero-stage">
-        <AppImage file="heute" alt="OpenNews auf einem Smartphone mit der Ansicht Heute" priority />
-        <figcaption>OpenNews für Web &amp; Android</figcaption>
-      </figure>
-    </section>
-    <FeedDemo />
-    <Features />
-    <section className="band" id="datenschutz" aria-labelledby="privacy-title">
-      <div className="wrap privacy">
-        <div><h2 id="privacy-title">Dein Leseverhalten bleibt bei dir.</h2>
-          <a className="text-link" href="/datenschutz/">Datenschutz im Detail <Arrow /></a></div>
-        <dl>
-          <div><dt>Auf deinem Gerät</dt><dd>Quellenwahl, Lesezeichen und Leseverlauf bleiben lokal. Empfehlungen berechnet die App auf deinem Gerät.</dd></div>
-          <div><dt>Beim Nachrichtenabruf</dt><dd>Android lädt Feeds direkt. Im Browser vermittelt ein OpenNews-Server. Beim Öffnen von Originalen oder Medien gelten die Bedingungen der jeweiligen Anbieter.</dd></div>
-          <div><dt>Bei optionaler externer KI</dt><dd>Wenn du einen Dienst einrichtest und nutzt, erhält er die benötigten Inhalte und gegebenenfalls deinen Schlüssel zur Anmeldung.</dd></div>
-        </dl>
-      </div>
-    </section>
-    <section className="wrap faq" id="faq">
-      <h2>Häufige Fragen.</h2>
-      <div>{faqItems.map(item => <details key={item.question}><summary>{item.question}</summary><p>{item.answer}</p></details>)}</div>
-    </section>
-    <section className="download" id="download">
-      <div className="wrap"><img src="/icon-192.png" width="76" height="76" alt="" loading="lazy" />
-        <h2>OpenNews für Web &amp; Android.</h2>
-        <p>{site.playStoreUrl ? 'OpenNews ist als Web-App im Browser und über Google Play erhältlich. Eine iOS-App wird derzeit nicht angeboten.' : 'Die Web-App läuft direkt im Browser. Die Android-App befindet sich aktuell im geschlossenen Test bei Google Play. Eine iOS-Version steht derzeit nicht zur Verfügung.'}</p>
-        <div className="actions">
-          {site.webAppUrl && <a className="button primary" href={site.webAppUrl}>Web-App im Browser öffnen <Arrow /></a>}
-          {site.playStoreUrl && <a className={site.webAppUrl ? 'text-link' : 'button primary'} href={site.playStoreUrl}>Bei Google Play öffnen <Arrow /></a>}
-        </div>
-      </div>
-    </section>
-  </>;
 }
 
 function Legal({ path }: { path: Exclude<Route, '/'> }) {
@@ -236,6 +112,7 @@ function Legal({ path }: { path: Exclude<Route, '/'> }) {
 }
 
 export function Page({ path }: { path: Route }) {
+  if (path === '/') return <LandingPage />;
   return <>
     <a href="#inhalt" className="skip">Zum Inhalt springen</a>
     <header className="header"><div className="wrap header-inner">
@@ -246,15 +123,15 @@ export function Page({ path }: { path: Route }) {
       {site.webAppUrl ? (
         <a className="button nav-action" href={site.webAppUrl}>Web-App <Arrow /></a>
       ) : (
-        <a className="button nav-action" href="/#download">App-Status <Arrow /></a>
+        <a className="button nav-action" href="/#installieren">App-Status <Arrow /></a>
       )}
     </div></header>
-    <main id="inhalt" tabIndex={-1}>{path === '/' ? <Home /> : <Legal path={path} />}</main>
+    <main id="inhalt" tabIndex={-1}><Legal path={path} /></main>
     <footer className="wrap footer">
       <div><Brand /><p>Nachrichten aus deinen Quellen.</p></div>
       <nav aria-label="Weitere Links">
         <a href="/kontakt/">Kontakt</a><a href="/datenschutz/">Datenschutz</a><a href="/impressum/">Impressum</a>
-        <a href="/#download">App-Status</a><a href={site.sourceUrl} target="_blank" rel="noopener noreferrer">Quellcode</a>
+        <a href="/#installieren">App-Status</a><a href={site.sourceUrl} target="_blank" rel="noopener noreferrer">Quellcode</a>
       </nav>
       <label hidden>Darstellung <select id="theme"><option value="system">System</option><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
     </footer>
