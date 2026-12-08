@@ -4,7 +4,7 @@ import { Bell } from 'lucide-react';
 import type { NewsCategory, NotificationSettings } from '../../types/news';
 import { useI18n } from '../../lib/i18n';
 import { NewsPush } from '../../lib/newsPush';
-import { TopicChoices } from '../Preferences';
+import { TopicChoices } from '../TopicChoices';
 
 interface SettingsNotificationsSectionProps {
   notifications: NotificationSettings;

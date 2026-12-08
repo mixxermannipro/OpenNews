@@ -1,7 +1,7 @@
 import { clearAIResults } from './aiCache';
 
 export const STORAGE_SCHEMA_KEY = 'opennews_storage_schema';
-export const STORAGE_SCHEMA_VERSION = 2;
+export const STORAGE_SCHEMA_VERSION = 3;
 export const STORAGE_QUOTA_EVENT = 'opennews:storage-quota';
 
 function getLocal(): Storage | null {
@@ -25,7 +25,7 @@ export function isQuotaExceededError(err: unknown): boolean {
 
 /**
  * Frees space in localStorage and IndexedDB caches when storage quota is reached,
- * preserving user subscriptions, bookmarks, and profile settings.
+ * preserving user subscriptions, bookmarks, read markers, and profile settings.
  */
 export function recoverStorageSpace(storage: Storage | null = getLocal()): boolean {
   let freed = false;
@@ -35,7 +35,6 @@ export function recoverStorageSpace(storage: Storage | null = getLocal()): boole
       'opennews_recent_searches',
       'opennews_diagnostics',
       'opennews_diagnostics_reports',
-      'opennews_read_articles',
       'opennews_cached_articles',
     ]) {
       try {
@@ -74,15 +73,28 @@ export function safeStorageGet<T>(key: string, fallback: T, storage: Storage | n
   }
 }
 
-export function safeStorageSet(
+export function safeStorageGetRaw(
   key: string,
-  value: unknown,
+  fallback: string | null = null,
+  storage: Storage | null = getLocal(),
+): string | null {
+  if (!storage) return fallback;
+  try {
+    const raw = storage.getItem(key);
+    return raw !== null ? raw : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function safeStorageSetRaw(
+  key: string,
+  value: string,
   storage: Storage | null = getLocal(),
 ): { ok: boolean; recovered: boolean; quotaExceeded: boolean } {
   if (!storage) return { ok: false, recovered: false, quotaExceeded: false };
-  const serialized = JSON.stringify(value);
   try {
-    storage.setItem(key, serialized);
+    storage.setItem(key, value);
     return { ok: true, recovered: false, quotaExceeded: false };
   } catch (err) {
     if (!isQuotaExceededError(err)) {
@@ -91,10 +103,28 @@ export function safeStorageSet(
     recoverStorageSpace(storage);
     notifyQuotaWarning();
     try {
-      storage.setItem(key, serialized);
+      storage.setItem(key, value);
       return { ok: true, recovered: true, quotaExceeded: true };
     } catch {
       return { ok: false, recovered: false, quotaExceeded: true };
     }
   }
+}
+
+export function safeStorageRemove(key: string, storage: Storage | null = getLocal()): boolean {
+  if (!storage) return false;
+  try {
+    storage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function safeStorageSet(
+  key: string,
+  value: unknown,
+  storage: Storage | null = getLocal(),
+): { ok: boolean; recovered: boolean; quotaExceeded: boolean } {
+  return safeStorageSetRaw(key, JSON.stringify(value), storage);
 }

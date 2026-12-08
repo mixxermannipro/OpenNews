@@ -11,11 +11,16 @@ export function DiagnosticsSettings() {
   useEffect(() => {
     if (Capacitor.isNativePlatform()) return;
     const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5000);
     void fetch('/api/diagnostics', { signal: controller.signal, credentials: 'omit' })
       .then(response => response.ok && response.json())
       .then(data => { if (!controller.signal.aborted) setRemoteAvailable(data?.enabled === true); })
-      .catch(() => {});
-    return () => controller.abort();
+      .catch(() => {})
+      .finally(() => window.clearTimeout(timer));
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, []);
   const [status, setStatus] = useState('');
   const download = () => {

@@ -4,7 +4,7 @@ import politicsImage from '../assets/images/news_bundestag_berlin_1794556463691.
 import businessImage from '../assets/images/news_renewable_europe_1794556463653.webp';
 import technologyImage from '../assets/images/news_ai_semiconductor_1794556462965.webp';
 import europeImage from '../assets/images/news_eu_parliament_1794556462855.webp';
-import type { NewsArticle, NewsCategory, NewsSource, PersonalizationProfile } from '../types/news';
+import type { AppLanguage, NewsArticle, NewsCategory, NewsSource, PersonalizationProfile } from '../types/news';
 import { STARTER_PACKS } from '../lib/catalog';
 import { getDiscoverCopy } from '../lib/discoverCopy';
 import {
@@ -19,6 +19,7 @@ import { useI18n } from '../lib/i18n';
 import { buildKeywordRadarMatches, type MuteDuration, type MutedKeywordRule } from '../lib/keywordFilter';
 import { buildTrendingTopics } from '../lib/localEditorialAI';
 import { TOPICS } from '../lib/preferences';
+import { formatRegionBadge, type ContentFormat, type UserRegion } from '../lib/regionFormat';
 import { CompactArticleCard, HeadlineArticleCard } from './ArticleCards';
 import { BentoArticleCard, HeroArticleCard } from './DiscoverCards';
 import { DiscoverSearch } from './DiscoverSearch';
@@ -31,6 +32,9 @@ interface DiscoverViewProps {
   articles: NewsArticle[];
   sources: NewsSource[];
   profile: PersonalizationProfile;
+  userRegion?: UserRegion;
+  contentLanguages?: readonly AppLanguage[];
+  preferredFormats?: readonly ContentFormat[];
   readingQueueIds?: string[];
   readingProgress?: Record<string, ReadingProgressEntry>;
   mutedKeywords: MutedKeywordRule[];
@@ -66,6 +70,9 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   articles,
   sources,
   profile,
+  userRegion,
+  contentLanguages,
+  preferredFormats,
   readingQueueIds = [],
   readingProgress = {},
   mutedKeywords,
@@ -93,6 +100,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   const queueSet = useMemo(() => new Set(readingQueueIds), [readingQueueIds]);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<NewsCategory>('Alle');
+  const [showAllTopics, setShowAllTopics] = useState(false);
   const [sourceTab, setSourceTab] = useState<SourceDiscoveryFilter>('discover');
   const [radarInput, setRadarInput] = useState('');
   const [muteInput, setMuteInput] = useState('');
@@ -100,10 +108,43 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [moreLimit, setMoreLimit] = useState(12);
 
+  const sourcesById = useMemo(
+    () => new Map(sources.map(source => [source.id, source])),
+    [sources],
+  );
+  const personalizationOpts = useMemo(
+    () => ({
+      profile,
+      sourcesById,
+      region: userRegion,
+      contentLanguages,
+      preferredFormats,
+    }),
+    [profile, sourcesById, userRegion, contentLanguages, preferredFormats],
+  );
+
   const categoryCounts = useMemo(() => countDiscoverCategories(articles), [articles]);
+  const orderedTopics = useMemo(() => {
+    const rest = [...TOPICS].sort((a, b) => {
+      const weightDiff = (profile.topicWeights[b] ?? 0) - (profile.topicWeights[a] ?? 0);
+      if (Math.abs(weightDiff) > 0.25) return weightDiff;
+      return (categoryCounts[b] ?? 0) - (categoryCounts[a] ?? 0);
+    });
+    return ['Alle', ...rest] as const;
+  }, [profile.topicWeights, categoryCounts]);
+
+  const visibleCategories = useMemo(() => {
+    if (showAllTopics || orderedTopics.length <= 5) return [...orderedTopics];
+    const base = orderedTopics.slice(0, 5);
+    if (category !== 'Alle' && !base.includes(category as typeof DISCOVER_CATEGORIES[number])) {
+      return [...base.slice(0, 4), category as typeof DISCOVER_CATEGORIES[number]];
+    }
+    return [...base];
+  }, [orderedTopics, showAllTopics, category]);
+
   const curated = useMemo(
-    () => curateDiscoverFeed(articles, category, Date.now(), profile.dislikedIds),
-    [articles, category, profile.dislikedIds],
+    () => curateDiscoverFeed(articles, category, Date.now(), profile.dislikedIds, personalizationOpts),
+    [articles, category, profile.dislikedIds, personalizationOpts],
   );
 
   const trendingTopics = useMemo(() => buildTrendingTopics(articles, 6), [articles]);
@@ -143,8 +184,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   const discoverySources = useMemo(
     () => (sourceTab === 'packs'
       ? []
-      : selectDiscoverSources(sources, lang, sourceTab, category, 8)),
-    [sources, lang, sourceTab, category],
+      : selectDiscoverSources(sources, lang, sourceTab, category, 8, personalizationOpts)),
+    [sources, lang, sourceTab, category, personalizationOpts],
   );
 
   const starterPacks = useMemo(
@@ -323,13 +364,13 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             </div>
           )}
 
-          {/* Clean Broadsheet Ressort Rail with Quiet Tabular Counts (single canonical category navigation) */}
+          {/* Clean Broadsheet Ressort Rail with Quiet Tabular Counts (shortened behind "Mehr") */}
           <div
             role="group"
             aria-label={t('profileTopics')}
             className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1"
           >
-            {DISCOVER_CATEGORIES.map((cat) => {
+            {visibleCategories.map((cat) => {
               const active = category === cat;
               const count = categoryCounts[cat] ?? 0;
               return (
@@ -347,6 +388,16 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 </button>
               );
             })}
+            {orderedTopics.length > 5 && (
+              <button
+                type="button"
+                aria-expanded={showAllTopics}
+                onClick={() => setShowAllTopics(prev => !prev)}
+                className="choice-pill shrink-0 whitespace-nowrap text-xs"
+              >
+                {showAllTopics ? t('lessLabel') : `${t('moreLabel')} (+${orderedTopics.length - 5})`}
+              </button>
+            )}
           </div>
 
           {/* Active Keyword Radar Matches (always visible when user tracks keywords with live matches!) */}
@@ -529,7 +580,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                         style={{ background: tint }}
                         onClick={() => handleSelectCategory(topic)}
                       >
-                        <img src={image} alt="" loading="lazy" decoding="async" />
+                        <img src={image} alt="" width={320} height={180} loading="lazy" decoding="async" />
                         <span className="flex w-full items-baseline justify-between gap-2">
                           <span>{categoryLabel(topic)}</span>
                           {count > 0 && (
@@ -619,42 +670,45 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 </div>
               ) : (
                 <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-2 sm:grid sm:grid-cols-4">
-                  {discoverySources.map((src) => (
-                    <div
-                      key={src.id}
-                      data-selected={src.subscribed || undefined}
-                      className="source-card flex w-[176px] shrink-0 sm:w-auto flex-col justify-between rounded-[var(--card-radius)] border p-3.5"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-1.5">
-                          <SourceIcon source={src} size="h-9 w-9" />
-                          <button
-                            type="button"
-                            onClick={() => onToggleSubscribe(src.id)}
-                            aria-label={src.subscribed ? `${src.name}: ${t('discoverFollowing')}` : `${src.name}: ${t('discoverFollow')}`}
-                            aria-pressed={src.subscribed}
-                            data-active={src.subscribed || undefined}
-                            className="source-toggle-btn reaction-btn flex h-11 w-11 items-center justify-center rounded-full"
-                          >
-                            {src.subscribed ? (
-                              <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-                            ) : (
-                              <Plus className="h-4 w-4" aria-hidden="true" />
-                            )}
-                          </button>
+                  {discoverySources.map((src) => {
+                    const regionBadge = formatRegionBadge(src.region);
+                    return (
+                      <div
+                        key={src.id}
+                        data-selected={src.subscribed || undefined}
+                        className="source-card flex w-[176px] shrink-0 sm:w-auto flex-col justify-between rounded-[var(--card-radius)] border p-3.5"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-1.5">
+                            <SourceIcon source={src} size="h-9 w-9" />
+                            <button
+                              type="button"
+                              onClick={() => onToggleSubscribe(src.id)}
+                              aria-label={src.subscribed ? `${src.name}: ${t('discoverFollowing')}` : `${src.name}: ${t('discoverFollow')}`}
+                              aria-pressed={src.subscribed}
+                              data-active={src.subscribed || undefined}
+                              className="source-toggle-btn reaction-btn flex h-11 w-11 items-center justify-center rounded-full"
+                            >
+                              {src.subscribed ? (
+                                <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+                              ) : (
+                                <Plus className="h-4 w-4" aria-hidden="true" />
+                              )}
+                            </button>
+                          </div>
+                          <h3 className="mt-2.5 text-sm font-bold text-[var(--ink)] truncate">
+                            {src.name}
+                          </h3>
+                          <p className="mt-0.5 text-[11px] font-medium text-[var(--muted)]">
+                            {regionBadge ? `${regionBadge} · ` : ''}{categoryLabel(src.category)}
+                          </p>
+                          <p className="mt-1 line-clamp-2 text-xs leading-snug text-[var(--muted)]">
+                            {src.description}
+                          </p>
                         </div>
-                        <h3 className="mt-2.5 text-sm font-bold text-[var(--ink)] truncate">
-                          {src.name}
-                        </h3>
-                        <p className="mt-0.5 text-[11px] font-medium text-[var(--muted)]">
-                          {src.region ? `${src.region} · ` : ''}{categoryLabel(src.category)}
-                        </p>
-                        <p className="mt-1 line-clamp-2 text-xs leading-snug text-[var(--muted)]">
-                          {src.description}
-                        </p>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>

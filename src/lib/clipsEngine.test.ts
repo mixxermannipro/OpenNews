@@ -179,3 +179,36 @@ test('selectMediaDiscoverySources and selectMediaStarterPacks prioritize unsubsc
   const enAudioPacks = selectMediaStarterPacks(STARTER_PACKS, 'en', 'audio');
   assert.ok(enAudioPacks.every(p => p.id !== 'podcasts-dach'));
 });
+
+test('rankMediaEntries and buildClipsPlaylist prioritize user region, language, and learned source/region weights', async () => {
+  const { rankMediaEntries } = await import('./clipsEngine');
+  const { createDefaultProfile } = await import('./personalization');
+  const mockSources: NewsSource[] = [
+    { id: 'us-clip', name: 'US Clip', url: 'https://example.org/us', format: 'podcast', category: 'Politik', description: '', language: 'en', region: 'US', subscribed: true, recommended: true, accentColor: '#000', shortCode: 'US' },
+    { id: 'at-clip', name: 'AT Clip', url: 'https://example.org/at', format: 'podcast', category: 'Politik', description: '', language: 'de', region: 'AT', subscribed: true, recommended: true, accentColor: '#000', shortCode: 'AT' },
+  ];
+  const entries = [
+    makeEntry('c-us', 'us-clip', { portrait: true }),
+    makeEntry('c-at', 'at-clip', { portrait: true }),
+  ];
+  const profile = {
+    ...createDefaultProfile(),
+    regionWeights: { AT: 4 },
+    sourceWeights: { 'at-clip': 3 },
+  };
+  const ranked = rankMediaEntries(entries, {
+    profile,
+    sources: mockSources,
+    region: 'AT',
+    contentLanguages: ['de'],
+  });
+  assert.equal(ranked[0]?.article.id, 'c-at');
+
+  const playlist = buildClipsPlaylist(entries, 'shorts', false, {
+    profile,
+    sources: mockSources,
+    region: 'AT',
+    contentLanguages: ['de'],
+  });
+  assert.equal(playlist.items[0]?.article.id, 'c-at');
+});

@@ -1,12 +1,21 @@
-import type { AppLanguage, NewsArticle, NewsCategory, NewsSource } from '../types/news';
+import type { AppLanguage, NewsArticle, NewsCategory, NewsSource, PersonalizationProfile } from '../types/news';
 import { getArticleMedia } from './articleMedia';
 import type { StarterPack } from './catalog';
 import { isAdvertorial, isPromotionalNoise } from './newsFeed';
+import { normalizeRegionCode, type ContentFormat, type UserRegion } from './regionFormat';
 import { clusterStories } from './storyClusters';
 import { foldSearchText } from './textSearch';
 
 export type DiscoverSort = 'relevance' | 'newest';
 export type DiscoverSourceTab = 'discover' | 'international' | 'media';
+
+export interface DiscoverPersonalizationOptions {
+  profile?: PersonalizationProfile;
+  sourcesById?: ReadonlyMap<string, NewsSource>;
+  region?: UserRegion;
+  contentLanguages?: readonly AppLanguage[];
+  preferredFormats?: readonly ContentFormat[];
+}
 
 const CATEGORY_STOP_FOLD = new Set([
   'alle', 'politik', 'wirtschaft', 'technologie', 'wissenschaft', 'europa', 'gesellschaft', 'kultur', 'sport',
@@ -96,6 +105,7 @@ export function curateDiscoverFeed(
   category: NewsCategory = 'Alle',
   nowMs: number = Date.now(),
   dislikedIds: readonly string[] = [],
+  personalization?: DiscoverPersonalizationOptions,
 ): NewsArticle[] {
   const dislikedSet = new Set(dislikedIds);
   const scoped = articles.filter(article => {
@@ -106,6 +116,9 @@ export function curateDiscoverFeed(
   if (scoped.length === 0) return [];
 
   const clusters = clusterStories(scoped);
+  const profile = personalization?.profile;
+  const sourcesById = personalization?.sourcesById;
+  const userRegion = personalization?.region;
 
   const reportEditorialScore = (report: NewsArticle) => {
     const publishedMs = Date.parse(report.publishedAt) || 0;
@@ -143,6 +156,18 @@ export function curateDiscoverFeed(
     if (lead.summary && lead.summary.trim().length >= 60) score += 8;
     if (lead.isBreaking) score += 12;
     if (isPromotionalNoise(lead)) score -= 48;
+
+    if (profile) {
+      const topicW = profile.topicWeights[lead.category] ?? 0;
+      const sourceW = profile.sourceWeights[lead.sourceId] ?? 0;
+      const src = sourcesById?.get(lead.sourceId);
+      const srcRegion = normalizeRegionCode(src?.region);
+      const regionW = srcRegion ? ((profile.regionWeights ?? {})[srcRegion] ?? 0) : 0;
+      score += 10 * Math.tanh(topicW / 5);
+      score += 7 * Math.tanh(sourceW / 4);
+      score += 5 * Math.tanh(regionW / 4);
+      if (userRegion && userRegion !== 'INT' && srcRegion === userRegion) score += 4;
+    }
 
     return { article: lead, score, publishedMs };
   });
@@ -336,10 +361,17 @@ export function selectDiscoverSources(
   tab: DiscoverSourceTab = 'discover',
   category: NewsCategory = 'Alle',
   limit = 8,
+  personalization?: DiscoverPersonalizationOptions,
 ): NewsSource[] {
+  const preferredLangs = new Set<AppLanguage>(
+    personalization?.contentLanguages?.length ? personalization.contentLanguages : [lang],
+  );
+  const profile = personalization?.profile;
+  const userRegion = personalization?.region;
+
   const pool = sources.filter(source => {
     if (tab === 'media') return source.format === 'podcast';
-    if (tab === 'international') return source.format !== 'podcast' && source.language !== lang;
+    if (tab === 'international') return source.format !== 'podcast' && !preferredLangs.has(source.language);
     return source.format !== 'podcast';
   });
 
@@ -348,15 +380,26 @@ export function selectDiscoverSources(
     // Huge priority for unsubscribed sources so Discover doesn't just mirror already-active feeds
     if (!source.subscribed) s += 100;
     if (category !== 'Alle' && source.category === category) s += 45;
+    const srcRegion = normalizeRegionCode(source.region);
     if (tab === 'discover') {
+      if (userRegion && userRegion !== 'INT' && srcRegion === userRegion) s += 20;
       if (source.language === lang) s += 30;
+      else if (preferredLangs.has(source.language)) s += 22;
       else if (source.language === 'en') s += 10;
     } else if (tab === 'international') {
       if (source.language === 'en') s += 20;
       if (source.region === 'EU' || source.region === 'INT' || source.region === 'UK' || source.region === 'US') s += 8;
     } else if (tab === 'media') {
+      if (userRegion && userRegion !== 'INT' && srcRegion === userRegion) s += 16;
       if (source.language === lang) s += 30;
+      else if (preferredLangs.has(source.language)) s += 22;
       else if (source.language === 'en') s += 15;
+    }
+    if (profile) {
+      const topicW = profile.topicWeights[source.category] ?? 0;
+      const regW = srcRegion ? ((profile.regionWeights ?? {})[srcRegion] ?? 0) : 0;
+      s += 18 * Math.tanh(topicW / 4);
+      s += 10 * Math.tanh(regW / 4);
     }
     if (source.recommended) s += 12;
     return s;

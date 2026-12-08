@@ -1,5 +1,6 @@
 import type { AppLanguage } from '../types/news';
 import type { RadioStation } from './radioCatalog';
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from './storage';
 
 export const RADIO_PLAY_COUNTS_STORAGE_KEY = 'opennews_radio_play_counts';
 
@@ -23,23 +24,12 @@ export function normalizeRadioPlayCounts(raw: unknown): RadioPlayCounts {
 }
 
 export function readRadioPlayCounts(): RadioPlayCounts {
-  try {
-    if (typeof localStorage === 'undefined') return {};
-    const raw = localStorage.getItem(RADIO_PLAY_COUNTS_STORAGE_KEY);
-    if (!raw) return {};
-    return normalizeRadioPlayCounts(JSON.parse(raw));
-  } catch {
-    return {};
-  }
+  const parsed = safeStorageGet<unknown>(RADIO_PLAY_COUNTS_STORAGE_KEY, null);
+  return parsed ? normalizeRadioPlayCounts(parsed) : {};
 }
 
 export function writeRadioPlayCounts(counts: RadioPlayCounts): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    localStorage.setItem(RADIO_PLAY_COUNTS_STORAGE_KEY, JSON.stringify(normalizeRadioPlayCounts(counts)));
-  } catch {
-    // Ignore storage write failure in private mode or constrained quota
-  }
+  safeStorageSet(RADIO_PLAY_COUNTS_STORAGE_KEY, normalizeRadioPlayCounts(counts));
 }
 
 export function recordRadioPlay(counts: RadioPlayCounts, stationId: string): RadioPlayCounts {
@@ -53,13 +43,7 @@ export function recordRadioPlay(counts: RadioPlayCounts, stationId: string): Rad
 }
 
 export function resetRadioPlayCounts(): RadioPlayCounts {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem(RADIO_PLAY_COUNTS_STORAGE_KEY);
-    }
-  } catch {
-    // Ignore storage removal failure
-  }
+  safeStorageRemove(RADIO_PLAY_COUNTS_STORAGE_KEY);
   return {};
 }
 

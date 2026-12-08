@@ -90,6 +90,16 @@ export interface PersonalizationProfile {
   readingSecondsBySource: Record<string, number>;
   totalReadingSeconds: number;
   weightsUpdatedAt?: number;
+  /** Local affinity weights per format: text, audio, video, radio, clips */
+  formatWeights?: Record<string, number>;
+  /** Local affinity weights per country/region code: DE, AT, CH, UK, US, FR, etc. */
+  regionWeights?: Record<string, number>;
+  /** Last opened timestamp (ms) per sourceId for stale-source suggestions */
+  sourceLastOpenedAt?: Record<string, number>;
+  /** First tracked subscription timestamp (ms) per sourceId */
+  sourceFirstSeenAt?: Record<string, number>;
+  /** Source IDs where user dismissed the unsubscribe suggestion ("Behalten") */
+  dismissedUnsubscribeIds?: string[];
 }
 
 export type AIProviderId = 'google' | 'openai' | 'anthropic' | 'mistral' | 'custom' | 'device';

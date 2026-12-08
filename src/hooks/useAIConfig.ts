@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_AI_CONFIG, migrateAIConfig } from '../lib/aiConfig';
-import { migrateTTSConfig } from '../lib/ttsClient';
+import { migrateTTSConfig } from '../lib/ttsConfig';
 import { getSecureSecret, removeSecureSecret, setSecureSecret } from '../lib/secureSecrets';
 import {
   isWebKeyPersistenceEnabled,

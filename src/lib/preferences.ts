@@ -1,6 +1,7 @@
 import { clipSourceIds } from './catalog';
 import type { LanguageSetting } from './i18n';
-import type { NewsCategory, NewsSource } from '../types/news';
+import type { AppLanguage, NewsCategory, NewsSource } from '../types/news';
+import { DEFAULT_CONTENT_FORMATS, type ContentFormat, type UserRegion } from './regionFormat';
 
 export const TOPICS = [
   'Politik', 'Wirtschaft', 'Technologie', 'Wissenschaft', 'Europa', 'Gesellschaft', 'Kultur', 'Sport',
@@ -43,12 +44,16 @@ export function applyEditionSources(sources: NewsSource[], edition: Edition): Ne
 
 export interface AppPreferences {
   language: LanguageSetting;
+  region?: UserRegion;
+  contentLanguages?: AppLanguage[];
+  preferredFormats?: ContentFormat[];
   accent: 'system' | 'blue' | 'green' | 'violet';
   glass: 'subtle' | 'clear' | 'off';
   corners: 'small' | 'medium' | 'round';
   cards: 'balanced' | 'compact';
   textScale: 'small' | 'normal' | 'large';
   motion: 'system' | 'reduced';
+  haptics?: boolean;
   home: HomeTab;
   retention: Retention;
   edition: Edition;
@@ -61,12 +66,14 @@ export interface AppPreferences {
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
   language: 'system',
+  preferredFormats: [...DEFAULT_CONTENT_FORMATS],
   accent: 'system',
   glass: 'subtle',
   corners: 'medium',
   cards: 'balanced',
   textScale: 'normal',
   motion: 'system',
+  haptics: true,
   home: 'Heute',
   retention: '4',
   edition: 'balanced',

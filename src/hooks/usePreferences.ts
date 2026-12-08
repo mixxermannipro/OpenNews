@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import type { DailyBriefingSettings } from '../lib/dailyBriefing';
 import { DEFAULT_FEATURE_FLAGS, resolveFeatureFlags, type FeatureFlags } from '../lib/featureFlags';
 import { resolveLanguage } from '../lib/i18n';
+import { setHapticsEnabled } from '../lib/haptics';
 import {
   DEFAULT_PREFERENCES,
   resolveHomeTab,
@@ -12,19 +13,44 @@ import {
 import type { ThemeMode } from '../types/news';
 import { useLocalStorage } from './useLocalStorage';
 
+import {
+  DEFAULT_CONTENT_FORMATS,
+  resolveContentLanguages,
+  resolvePreferredFormats,
+  resolveUserRegion,
+} from '../lib/regionFormat';
+
 export function usePreferences() {
   const [storedPreferences, setPreferences] = useLocalStorage<AppPreferences>('opennews_preferences', DEFAULT_PREFERENCES);
-  const preferences = useMemo<AppPreferences>(() => ({
-    ...DEFAULT_PREFERENCES,
-    ...(storedPreferences && typeof storedPreferences === 'object' ? storedPreferences : {}),
-    topics: Array.isArray(storedPreferences?.topics) ? storedPreferences.topics : DEFAULT_PREFERENCES.topics,
-  }), [storedPreferences]);
+  const preferences = useMemo<AppPreferences>(() => {
+    const raw: Partial<AppPreferences> = storedPreferences && typeof storedPreferences === 'object' ? storedPreferences : {};
+    const region = resolveUserRegion(raw.region);
+    const preferredFormats = Array.isArray(raw.preferredFormats)
+      ? resolvePreferredFormats(raw.preferredFormats)
+      : [...DEFAULT_CONTENT_FORMATS];
+    return {
+      ...DEFAULT_PREFERENCES,
+      ...raw,
+      ...(region ? { region } : { region: undefined }),
+      preferredFormats,
+      topics: Array.isArray(raw.topics) ? raw.topics : DEFAULT_PREFERENCES.topics,
+    };
+  }, [storedPreferences]);
 
   const activeLanguage = useMemo(() => resolveLanguage(preferences.language), [preferences.language]);
+  const effectiveContentLanguages = useMemo(
+    () => resolveContentLanguages(preferences.contentLanguages, activeLanguage),
+    [preferences.contentLanguages, activeLanguage],
+  );
+  const effectivePreferredFormats = useMemo(
+    () => resolvePreferredFormats(preferences.preferredFormats),
+    [preferences.preferredFormats],
+  );
   useLayoutEffect(() => {
     document.documentElement.dataset.motion = preferences.motion;
     document.documentElement.lang = activeLanguage;
-  }, [preferences.motion, activeLanguage]);
+    setHapticsEnabled(preferences.haptics !== false);
+  }, [preferences.motion, preferences.haptics, activeLanguage]);
 
   const [homeCategory, setHomeCategory] = useState<HomeTab>(() => resolveHomeTab(preferences.home));
   const retention = resolveRetention(preferences.retention);
@@ -58,6 +84,8 @@ export function usePreferences() {
     preferences,
     setPreferences,
     activeLanguage,
+    effectiveContentLanguages,
+    effectivePreferredFormats,
     homeCategory,
     setHomeCategory,
     retention,
