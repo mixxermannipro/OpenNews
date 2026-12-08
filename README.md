@@ -8,7 +8,7 @@
 
 Datenschutzfreundliche Nachrichten-App für RSS-, Atom-, JSON- und Podcast-Feeds — lokal personalisiert, ohne Konto und ohne Werbung.
 
-![Version](https://img.shields.io/badge/version-0.2.1-blue?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.3.0-blue?style=flat-square)
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Capacitor](https://img.shields.io/badge/Capacitor-8-119EFF?style=flat-square&logo=capacitor&logoColor=white)
@@ -19,7 +19,7 @@ Datenschutzfreundliche Nachrichten-App für RSS-, Atom-, JSON- und Podcast-Feeds
 ---
 
 > [!NOTE]
-> **Aktueller Stand (`0.2.1`):** Die [Web-App](https://opennews-app.pages.dev/app/) (inkl. PWA) und die [Produktwebsite](https://opennews-app.pages.dev/) sind produktiv über Cloudflare Pages nutzbar. Die Android-App steht über Google Play / AAB-Release bereit (inkl. automatisiertem Cloud-Release-Workflow, siehe [docs/store/release-setup.md](docs/store/release-setup.md)). **iOS / WidgetKit** ist derzeit **nicht gebaut, nicht getestet und nicht verfügbar** (siehe [docs/platform/ios-widget.md](docs/platform/ios-widget.md)).
+> **Aktueller Stand (`0.3.0`):** Die [Web-App](https://opennews-app.pages.dev/app/) (inkl. PWA) und die [Produktwebsite](https://opennews-app.pages.dev/) sind produktiv über Cloudflare Pages nutzbar. Die Android-App steht über Google Play / AAB-Release bereit (inkl. automatisiertem Cloud-Release-Workflow, siehe [docs/store/release-setup.md](docs/store/release-setup.md)). **iOS / WidgetKit** ist derzeit **nicht gebaut, nicht getestet und nicht verfügbar** (siehe [docs/platform/ios-widget.md](docs/platform/ios-widget.md)).
 
 ## Was ist OpenNews?
 
@@ -85,7 +85,7 @@ OpenNews/
 └── docs/                       # Vertiefende Dokumentation
 ```
 
-## Plattform-Status (`0.2.1`)
+## Plattform-Status (`0.3.0`)
 
 | Bereich | Status | Hinweis |
 | --- | --- | --- |
@@ -119,7 +119,7 @@ Alle Details zu Funktionen, API-Routen, Umgebungsvariablen, Datenschutz und Rele
 | --- | --- |
 | [docs/README.md](docs/README.md) | Dokumentationsindex nach Themen (Funktionen, Design, Plattform, Recht, Store) |
 | [docs/funktionen.md](docs/funktionen.md) | Vollständige Funktionsreferenz, Server-API, Env-Variablen & Speicher-Schlüssel |
-| [PRODUCT.md](PRODUCT.md) | Abgrenzung Kernfunktionen (v0.2.1) vs. optionale Feature-Flags & Plattformstatus |
+| [PRODUCT.md](PRODUCT.md) | Abgrenzung Kernfunktionen (v0.3.0) vs. optionale Feature-Flags & Plattformstatus |
 | [CHANGELOG.md](CHANGELOG.md) | Versionshistorie und Änderungen ab `0.2.0` |
 | [docs/legal/datenschutz.md](docs/legal/datenschutz.md) | Datenschutzerklärung für Web und Android |
 | [docs/operations/api-limits.md](docs/operations/api-limits.md) | API-Rate-Limits (Express vs. Pages), Fallback, `force`-Limit & `wrangler.toml.example` |
@@ -146,6 +146,6 @@ Open Source, **AGPL-3.0-or-later** ([LICENSE](LICENSE), [LICENSES/AGPL-3.0-or-la
 
 <div align="center">
 
-**OpenNews** · `0.2.1` · Dezember 2026
+**OpenNews** · `0.3.0` · Dezember 2026
 
 </div>

@@ -4,6 +4,8 @@ Alle wesentlichen Änderungen an **OpenNews** werden in dieser Datei dokumentier
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 ### Geändert
 - **Aufgeräumte Repository-Struktur:** Die Dokumentation ist nach Themen sortiert (`docs/design/`, `docs/features/`, `docs/legal/`, `docs/operations/`, `docs/platform/`, `docs/product/`, `docs/store/`) und über einen neuen [Dokumentationsindex](docs/README.md) erreichbar. Verwaiste Screenshots und alte AI-Studio-Mockups wurden entfernt, die veraltete Launcher-Anleitung aus der Release-Dokumentation gestrichen. `npm run docs:check` prüft jetzt Metriken und alle lokalen Markdown-Links; `npm run clean` und `npm run clean:android` entfernen reproduzierbare Build-Artefakte.
 - **Apple-HIG-Feinschliff ohne Redesign (#241):** Einheitliche Bewegungs-Tokens, symmetrische Sheet-/Reader-Übergänge, optionale View Transitions, dezentes Liquid Glass auf schwebenden Ebenen (inkl. `prefers-reduced-transparency` und `data-glass="off"`), 44×44-Tap-Ziele, Safe-Areas und abschaltbare Android-Haptik über `OpenNewsHaptics`; vollständige Prüfliste in [`docs/design/design-hig.md`](docs/design/design-hig.md).

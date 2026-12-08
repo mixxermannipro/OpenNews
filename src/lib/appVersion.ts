@@ -1,8 +1,8 @@
 export const APP_VERSION: string =
-  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.2.1';
+  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.3.0';
 
 export const APP_VERSION_CODE: number =
-  typeof __APP_VERSION_CODE__ !== 'undefined' ? __APP_VERSION_CODE__ : 10;
+  typeof __APP_VERSION_CODE__ !== 'undefined' ? __APP_VERSION_CODE__ : 11;
 
 export const APP_COMMIT: string =
   typeof __APP_COMMIT__ !== 'undefined' ? __APP_COMMIT__ : 'dev';
