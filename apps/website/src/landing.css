@@ -1,0 +1,456 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --font-sans: Schibsted, system-ui, sans-serif;
+  --font-serif: "Source Serif", Georgia, serif;
+  --color-coral-400: #ee7b74;
+  --color-coral-500: #e55d55;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* =========================================================================
+   DESIGN TOKENS — scoped to the landing page so they never leak into the
+   legal pages (which use their own --canvas/--ink tokens from style.css).
+   ========================================================================= */
+html:has(.page-landing) {
+  color-scheme: light; /* the original page set no color-scheme (light scrollbars) */
+  scroll-behavior: smooth; /* original <html class="dark scroll-smooth">; targets use scroll-mt-* */
+  --bg-page: #f7f7f5;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f0f0ec;
+  --text-primary: #141517;
+  --text-secondary: #5b616e;
+  --text-muted: #7c8391;
+  --border-subtle: rgba(20, 21, 23, 0.08);
+  --border-strong: rgba(20, 21, 23, 0.16);
+  --glass-bg: rgba(247, 247, 245, 0.78);
+  --spotlight-color: rgba(20, 21, 23, 0.04);
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+html:has(.page-landing)[data-theme="dark"] {
+  --bg-page: #111214;
+  --bg-surface: #17191d;
+  --bg-elevated: #1e2128;
+  --text-primary: #f3f4f6;
+  --text-secondary: #98a0ae;
+  --text-muted: #6e7685;
+  --border-subtle: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --glass-bg: rgba(17, 18, 20, 0.76);
+  --spotlight-color: rgba(255, 255, 255, 0.055);
+}
+
+body.page-landing {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  overflow-x: hidden;
+}
+
+/* Subtle Hero Ambient Radial Glow */
+.hero-glow {
+  background: radial-gradient(58% 38% at 50% 0%, rgba(165, 185, 225, 0.085) 0%, transparent 72%);
+}
+
+html:has(.page-landing):not([data-theme="dark"]) .hero-glow {
+  background: radial-gradient(58% 38% at 50% 0%, rgba(110, 130, 170, 0.07) 0%, transparent 72%);
+}
+
+/* Silky Breathing Liquid-Glass Ambient Depth */
+@keyframes orbBreath {
+  0%,
+  100% {
+    transform: translate3d(-50%, 0, 0) scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(-50%, 14px, 0) scale(1.07);
+    opacity: 0.85;
+  }
+}
+
+.ambient-orb {
+  position: absolute;
+  top: -120px;
+  left: 50%;
+  width: min(920px, 115vw);
+  height: 460px;
+  border-radius: 9999px;
+  background: radial-gradient(ellipse at center, rgba(160, 185, 235, 0.12) 0%, rgba(130, 155, 210, 0.04) 45%, transparent 72%);
+  filter: blur(48px);
+  pointer-events: none;
+  animation: orbBreath 11s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+html:has(.page-landing):not([data-theme="dark"]) .ambient-orb {
+  background: radial-gradient(ellipse at center, rgba(90, 115, 165, 0.09) 0%, rgba(90, 115, 165, 0.03) 45%, transparent 72%);
+}
+
+/* Cinematic Apple Keynote Headline Line Mask Reveal */
+.hero-line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.06em;
+  margin-bottom: -0.06em;
+}
+
+.hero-line-inner {
+  display: inline-block;
+  transform: translateY(112%);
+  opacity: 0;
+  animation: heroLineReveal 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.hero-line-1 {
+  animation-delay: 0.08s;
+}
+
+.hero-line-2 {
+  animation-delay: 0.19s;
+}
+
+.hero-line-3 {
+  animation-delay: 0.31s;
+}
+
+@keyframes heroLineReveal {
+  from {
+    transform: translateY(112%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* 3D Scroll-Driven Perspective Stage */
+.stage-perspective {
+  perspective: 1800px;
+}
+
+.stage-window {
+  transform-origin: center top;
+  will-change: transform;
+  position: relative;
+}
+
+/* Specular Liquid Glass Top Rim Highlight */
+.stage-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 32%, transparent 62%, rgba(255, 255, 255, 0.09) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Smooth Device Morph Transition (Desktop <-> Smartphone) */
+.device-view {
+  transition:
+    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Draggable Before/After Readability Slider */
+.compare-container {
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+  cursor: ew-resize;
+}
+
+.compare-after {
+  clip-path: inset(0 0 0 var(--split, 52%));
+}
+
+.compare-divider {
+  left: var(--split, 52%);
+}
+
+/* Feed Item Spring Entrance */
+@keyframes feedItemIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.feed-item-anim {
+  animation: feedItemIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Source-mix stagger: replaces the inline animation-delay writes of the
+   original script (CSP forbids inline styles in markup). Max 5 catalog items. */
+.feed-d0 {
+  animation-delay: 0ms;
+}
+
+.feed-d1 {
+  animation-delay: 45ms;
+}
+
+.feed-d2 {
+  animation-delay: 90ms;
+}
+
+.feed-d3 {
+  animation-delay: 135ms;
+}
+
+.feed-d4 {
+  animation-delay: 180ms;
+}
+
+/* Frosted Header Material */
+.header-glass {
+  background-color: var(--glass-bg);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* Surface Card + Subtle Interactive Spotlight */
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  transition:
+    border-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.surface-card:hover {
+  border-color: var(--border-strong);
+}
+
+.spotlight-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.spotlight-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 50%), var(--spotlight-color), transparent 62%);
+  opacity: 0;
+  transition: opacity 0.45s ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.spotlight-card:hover::before {
+  opacity: 1;
+}
+
+/* Primary & Secondary Apple-Style Buttons */
+.btn-primary {
+  background-color: var(--text-primary);
+  color: var(--bg-page);
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    box-shadow 0.28s ease;
+}
+
+.btn-primary:hover {
+  opacity: 0.92;
+  box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.38);
+}
+
+.btn-primary:active {
+  transform: scale(0.97);
+}
+
+.btn-secondary {
+  background-color: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.22s ease,
+    border-color 0.22s ease;
+}
+
+.btn-secondary:hover {
+  background-color: rgba(128, 128, 140, 0.08);
+}
+
+.btn-secondary:active {
+  transform: scale(0.97);
+}
+
+/* Segmented Control Pill Indicator */
+.seg-indicator {
+  transition:
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Showcase View Panels */
+.showcase-panel {
+  display: none;
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.showcase-panel.active {
+  display: block;
+  animation: panelFadeIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes panelFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Subtle Audio Equalizer Bars */
+@keyframes eqPulse {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.eq-bar {
+  transform-origin: bottom;
+  animation: eqPulse 1.05s ease-in-out infinite;
+}
+
+.eq-paused .eq-bar {
+  animation-play-state: paused;
+  transform: scaleY(0.35);
+}
+
+/* Equalizer animation-delay classes (replace CSP-blocked inline styles) */
+.eq-d120 {
+  animation-delay: 120ms;
+}
+
+.eq-d160 {
+  animation-delay: 160ms;
+}
+
+.eq-d170 {
+  animation-delay: 170ms;
+}
+
+.eq-d180 {
+  animation-delay: 180ms;
+}
+
+.eq-d320 {
+  animation-delay: 320ms;
+}
+
+.eq-d340 {
+  animation-delay: 340ms;
+}
+
+/* Quiet Editorial Marquee */
+@keyframes marqueeScroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 42s linear infinite;
+}
+
+.marquee-wrap:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+/* Smooth Scroll Reveal */
+.reveal {
+  opacity: 0;
+  transform: translateY(20px);
+  transition:
+    opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal.in-view {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.reveal-delay-1 {
+  transition-delay: 90ms;
+}
+
+.reveal-delay-2 {
+  transition-delay: 180ms;
+}
+
+.reveal-delay-3 {
+  transition-delay: 270ms;
+}
+
+/* FAQ Smooth Grid Accordion */
+.faq-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.faq-item[data-open="true"] .faq-body {
+  grid-template-rows: 1fr;
+}
+
+.faq-item[data-open="true"] .faq-icon {
+  transform: rotate(45deg);
+}
+
+/* Respect Reduced Motion (scoped to the landing; legal pages have their own) */
+@media (prefers-reduced-motion: reduce) {
+  html:has(.page-landing),
+  body.page-landing,
+  body.page-landing *,
+  body.page-landing *::before,
+  body.page-landing *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  body.page-landing .reveal,
+  body.page-landing .hero-line-inner {
+    opacity: 1;
+    transform: none;
+  }
+}
