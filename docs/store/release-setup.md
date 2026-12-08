@@ -37,4 +37,12 @@ Den ausgegebenen Text komplett in `SIGNING_KEYSTORE_BASE64` einfügen. Auf macOS
 
 ## 3. Lokale Open-Source-Builds
 
-Wenn die Umgebungsvariablen `SIGNING_KEYSTORE_PATH`, `SIGNING_KEY_ALIAS`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_PASSWORD` und `PLAY_SERVICE_ACCOUNT_JSON_PATH` lokal **nicht** gesetzt sind, baut `./gradlew assembleDebug` (und `./gradlew bundleRelease`) weiterhin fehlerfrei ohne Release-Signierung und ohne Play-Upload.
+`./gradlew assembleDebug` und `./gradlew bundleRelease` bauen auch ohne Release-Signierung. Für ein signiertes Upload-Bundle über `npm run android:release -- <versionCode>` vorher den Keystore außerhalb des Repositories und den Alias setzen:
+
+```bash
+export OPENNEWS_UPLOAD_KEYSTORE="$HOME/.local/share/opennews-signing/upload.p12"
+export OPENNEWS_UPLOAD_ALIAS=opennews-upload
+npm run android:release -- 11
+```
+
+Das Passwort wird beim Lauf verdeckt abgefragt und nicht in einer Datei gespeichert. Details zur Prüfung und zum Upload stehen in der [Android-Release-Anleitung](../platform/android-release.md).
