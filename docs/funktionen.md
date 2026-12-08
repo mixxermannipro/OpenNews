@@ -1,4 +1,4 @@
-# OpenNews – Funktionen, Architektur und Konfiguration (`0.2.0`)
+# OpenNews – Funktionen, Architektur und Konfiguration (`0.2.1`)
 
 Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel, Umgebungsvariablen und API-Endpunkte von OpenNews.
 
@@ -17,7 +17,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | **Vorlesen (TTS)** | Szenario-bezogene Stimmen (**Artikel**, **Tagesüberblick**, **Fokus**) mit Systemstimme (offline) oder optionalem eigenem API-Key (Google Gemini, OpenAI, ElevenLabs, Custom HTTPS) |
 | **Video, Audio & Radio** | Medien-Hub (`Alle`, `Video`, `Audio`, `Radio`, `Clips`), 72 geprüfte HTTPS-Radiosender (`src/lib/radioCatalog.ts`), Vorauswahl nach gewähltem Land/Sprachen mit einklappbarem Bereich „Mehr aus anderen Ländern“, Weiterhören-Regal, persistenter Mini-Audio-Player inkl. Schlaftimer, ausklappbarem „Aktuell läuft“-Panel (Shownotes, Transkript & bearbeitbare Warteschlange), Vollbild-Clips-Feed |
 | **Optionale KI & Briefings** | Lokale Artikeltyp-Erkennung, Clickbait-Filter, Story-Radar, Tagesüberblick ohne API-Key, optionales BYOK für Zusammenfassungsstile, „Frag den Artikel“, Perspektivenvergleich, Medientranskripte & Wochenrückblick |
-| **Einstellungen & Suche** | Klare Gruppen (*Inhalte*, *Quellen*, *Audio & Sprache*, *Benachrichtigungen*, *Darstellung*, *Lesen*, *KI (optional)*, *Daten & Datenschutz*, *Über*), mehrsprachige Einstellungs-Suche (`src/lib/settingsSearch.ts`) und eingeklappter Bereich *Erweitert* für Feed-Formate, Feature-Flags, Diagnose und eigene Endpunkte (Bestandsaufnahme in `docs/settings-map.md`) |
+| **Einstellungen & Suche** | Klare Gruppen (*Inhalte*, *Quellen*, *Audio & Sprache*, *Benachrichtigungen*, *Darstellung*, *Lesen*, *KI (optional)*, *Daten & Datenschutz*, *Über*), mehrsprachige Einstellungs-Suche (`src/lib/settingsSearch.ts`) und eingeklappter Bereich *Erweitert* für Feed-Formate, Feature-Flags, Diagnose und eigene Endpunkte (Bestandsaufnahme in `docs/product/settings-map.md`) |
 | **Feature-Flags** | Optionale Module (`dailyBriefing`, `liveRadio`, `clips`, `weeklyReview`, `cloudTts`, `pushMonitor`, `androidAuto`) über `src/lib/featureFlags.ts` in den Einstellungen unter *Erweitert* schaltbar |
 | **Android & Widget** | Capacitor-8-WebView, `SecureSecrets` (Android Keystore AES-256-GCM), `OpenNewsHaptics` (systemnahe Haptik für Umschalter, Speichern & Tab-Wechsel, abschaltbar), scrollbares Homescreen-Widget mit LRU-Thumbnail-Cache, Android Auto (`OpenNewsAutoMediaService`) und stromsparender Push-Monitor (`30`/`60` Min.) |
 | **Speicher & Sicherung** | Speicher-Schema `3` / Backup-Schema `2` (`storageMigrations.ts`, `deviceBackup.ts`): Quota-Bereinigung (`storage.ts`) sowie JSON-Export/-Import bis 5 MB inkl. Profilgewichten, Lesezeichen-Snapshots, Highlights, Leseliste & Einstellungen (streng ohne API-Schlüssel) |
@@ -33,7 +33,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 - `functions/api/[[path]].ts` & `server.ts`: Gemeinsamer `/api/*`-Endpunkt für Cloudflare Pages Functions und Express.
 - `native/android/`: Native Android-Erweiterungen, Widget, Push-Monitor, Android Auto, `OpenNewsHaptics.java`, `NativeDiagnostics.java` und JUnit-4-Tests (`native/android/test/OpenNewsAndroidUnitTests.java`).
 - `apps/website/`: Produktwebsite für Cloudflare Pages (`npm run verify`).
-- `scripts/`: `build-pages.mjs`, `check-web-budget.mjs`, `check-docs-metrics.mjs`, `check-feeds.mjs`, `push-news.ts`.
+- `scripts/`: `build-pages.mjs`, `check-web-budget.mjs`, `check-docs-metrics.mjs`, `check-docs-links.mjs`, `check-feeds.mjs`, `push-news.ts`.
 - `e2e/`: Playwright-Browsertests (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `mobile-dock-scrub.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`, `personalization-onboarding.spec.ts`, `settings-overhaul.spec.ts`, `offline-and-resilience.spec.ts`).
 
 ## Server-API (`/api/*`)
@@ -49,7 +49,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | `POST` | `/api/tts/proxy` | `{ provider, apiKey, model, voice, text, stylePrompt?, speed?, language?, customEndpoint? }` | Binär-Audio oder `{ error }` |
 | `GET` / `POST` | `/api/diagnostics` | `{ event }` | `{ enabled }` bzw. `204` (nur aktiv mit `OPENNEWS_DIAGNOSTICS=1`) |
 
-**Schutzgrenzen:** Beide Serverpfade (`src/lib/apiCore.ts`) erzwingen `Origin`-/`Sec-Fetch-Site: same-origin`-Prüfungen (außer `/api/health`; Hinweis zur Skript-Grenze in [docs/api-limits.md](api-limits.md)), Rate-Limiting (`65` API-, `6` `force: true`-Feed-, `10` KI-, `20` TTS-Anfragen/Min.; strengerer Fallback `30`/`3`/`5`/`10` ohne Pages-Bindings), `404`-JSON für unbekannte `/api/*`-Pfade, SSRF-/Privat-IP-Blockierung, Redirect-Header-Bereinigung und Secret-Redaction in Fehlermeldungen. Express ergänzt DNS-Pinning (`src/lib/publicHttp.ts`).
+**Schutzgrenzen:** Beide Serverpfade (`src/lib/apiCore.ts`) erzwingen `Origin`-/`Sec-Fetch-Site: same-origin`-Prüfungen (außer `/api/health`; Hinweis zur Skript-Grenze in [docs/operations/api-limits.md](operations/api-limits.md)), Rate-Limiting (`65` API-, `6` `force: true`-Feed-, `10` KI-, `20` TTS-Anfragen/Min.; strengerer Fallback `30`/`3`/`5`/`10` ohne Pages-Bindings), `404`-JSON für unbekannte `/api/*`-Pfade, SSRF-/Privat-IP-Blockierung, Redirect-Header-Bereinigung und Secret-Redaction in Fehlermeldungen. Express ergänzt DNS-Pinning (`src/lib/publicHttp.ts`).
 
 ## Umgebungsvariablen
 
@@ -99,7 +99,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | `npm run build` | Produktionsbuild nach `dist/` inklusive PWA |
 | `npm run build:pages` | Website + Web-App für Cloudflare Pages in `dist-pages/` |
 | `node scripts/check-web-budget.mjs` | Prüft initiales JavaScript-Budget (`<= 170 KiB` gzip) |
-| `node scripts/check-docs-metrics.mjs` | Prüft README-Länge (< 250 Zeilen), Doku-Links, Changelog & Live-Metriken |
+| `npm run docs:check` | Prüft README-Länge (< 250 Zeilen), Versionsstand, Changelog, Live-Metriken und alle lokalen Markdown-Links |
 | `npm run test:e2e` | Playwright-Browsertests gegen den Produktionsbuild |
 | `npm run android:sync` | Baut Web-Bundle und synchronisiert Capacitor + native Android-Dateien |
 | `npm run android:release -- <code>` | Baut und signiert Play-Store-`.aab` |

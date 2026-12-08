@@ -42,7 +42,7 @@ describe('app icons & multi-platform adaptive assets', () => {
       ['native/ios/AppIcon.appiconset/icon-1024-any.png', 1024, 1024],
       ['native/ios/AppIcon.appiconset/icon-1024-dark.png', 1024, 1024],
       ['native/ios/AppIcon.appiconset/icon-1024-tinted.png', 1024, 1024],
-      ['docs/images/icon-preview-sheet.png', 760, 500],
+      ['docs/design/images/icon-preview-sheet.png', 760, 500],
     ];
 
     for (const [relPath, w, h] of expectedPngs) {

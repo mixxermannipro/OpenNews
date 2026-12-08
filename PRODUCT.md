@@ -29,4 +29,4 @@ Alle Zusatzmodule sind standardmäßig aktiv und können in **Einstellungen → 
 
 - **Web-App & PWA:** Aktiv gebaut, getestet und unter Cloudflare Pages betrieben.
 - **Android (Capacitor 8):** Aktiv gebaut, per JUnit und Gradle getestet und signiert für Google Play vorbereitet.
-- **iOS / WidgetKit:** Derzeit **nicht gebaut, nicht auf Geräten getestet und nicht verfügbar** (nur vorbereitende Entwurfsdateien in `native/ios/`, siehe [docs/ios-widget.md](docs/ios-widget.md)).
+- **iOS / WidgetKit:** Derzeit **nicht gebaut, nicht auf Geräten getestet und nicht verfügbar** (nur vorbereitende Entwurfsdateien in `native/ios/`, siehe [docs/platform/ios-widget.md](docs/platform/ios-widget.md)).

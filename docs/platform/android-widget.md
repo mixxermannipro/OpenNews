@@ -10,7 +10,7 @@ Halte eine freie Stelle auf dem Startbildschirm gedrückt. Öffne **Widgets** un
 
 Bei Standardschrift wechselt das Layout ab etwa 188 × 144 dp zur mittleren und ab 264 × 236 dp zur großen Ansicht. Android-Launcher (Startbildschirm-Apps) bestimmen Raster, mögliche Größen und Ausrichtung. Bei größerer Systemschrift brauchen die breiteren Ansichten mehr Platz. Das Widget verwendet auch im kleinsten Format dieselbe scrollbare Liste. [Android-Dokumentation zur Größenwahl](https://developer.android.com/develop/ui/views/appwidgets/layouts)
 
-![OpenNews-Feed in der großen Ansicht auf dem Pixel-Launcher](../apps/website/public/screenshots/widget.webp)
+![OpenNews-Feed in der großen Ansicht auf dem Pixel-Launcher](../../apps/website/public/screenshots/widget.webp)
 
 ## Einrichten und lesen
 

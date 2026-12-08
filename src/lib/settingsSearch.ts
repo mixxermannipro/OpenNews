@@ -39,7 +39,7 @@ export interface SettingsSearchHit {
 }
 
 /**
- * Complete index of user-facing settings matching docs/settings-map.md.
+ * Complete index of user-facing settings matching docs/product/settings-map.md.
  * Synonyms cover German, English, and key terms across FR/ES/IT/PT.
  */
 export const SETTINGS_REGISTRY: readonly SettingsRegistryItem[] = [

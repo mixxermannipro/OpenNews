@@ -198,7 +198,7 @@ export function generateIcons(rootDir = fileURLToPath(new URL('..', import.meta.
   );
 
   // 5. Visual preview sheet
-  write('docs/images/icon-preview-sheet.png', renderPreviewSheetPng());
+  write('docs/design/images/icon-preview-sheet.png', renderPreviewSheetPng());
 
   return written;
 }

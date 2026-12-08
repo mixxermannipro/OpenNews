@@ -45,7 +45,7 @@ jobs:
             if (!/Strict-Transport-Security:/m.test(h)) throw new Error('Missing HSTS header');
             if (!/form-action 'self'/.test(h)) throw new Error('Missing form-action on /app/*');
           "
-      - run: node scripts/check-docs-metrics.mjs
+      - run: npm run docs:check
       - run: npx playwright install --with-deps chromium
       - run: node scripts/perf-audit.mjs --enforce
       - run: npm run test:e2e

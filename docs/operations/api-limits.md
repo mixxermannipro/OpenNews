@@ -42,7 +42,7 @@ Beide Laufzeiten verwenden ein **60-Sekunden-Fenster** je Client-Schlüssel:
 
 ## 4. Einrichtung für den Betreiber (Cloudflare Dashboard / Wrangler)
 
-Eine Vorlage ohne echte Account- oder Namespace-IDs liegt in [`wrangler.toml.example`](../wrangler.toml.example).
+Eine Vorlage ohne echte Account- oder Namespace-IDs liegt in [`wrangler.toml.example`](../../wrangler.toml.example).
 
 1. **Bindings hinterlegen:** Im Cloudflare Dashboard unter **Workers & Pages → `opennews-app` → Settings → Bindings** (oder über `wrangler.toml`) die vier Rate-Limit-Bindings `RATE_LIMIT_API`, `RATE_LIMIT_AI`, `RATE_LIMIT_TTS` und `RATE_LIMIT_FEED_FORCE` mit eigenen positiven Ganzzahl-`namespace_id`-Werten anlegen.
 2. **Umgebungsvariablen prüfen:** Unter **Settings → Environment variables** mindestens `OPENNEWS_ORIGIN=https://opennews-app.pages.dev` setzen; optional `OPENNEWS_OPTOUT_DOMAINS` oder `OPENNEWS_DIAGNOSTICS`. `OPENNEWS_TRUST_XFF` in Produktion nicht setzen.
