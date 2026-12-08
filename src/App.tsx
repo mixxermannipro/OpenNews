@@ -2,11 +2,12 @@ import type { AndroidAutoSettings } from './lib/androidAuto';
 import type { WidgetLaunch } from './lib/newsWidget';
 import type { DailyBriefingSettings } from './lib/dailyBriefing';
 import { clusterStories } from './lib/storyClusters';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { Bell, Compass, Home, Clapperboard, Keyboard, Search, User, X } from 'lucide-react';
 import { shouldHandleGlobalShortcut } from './lib/keyboardShortcuts';
 import type {
+  AppLanguage,
   AppTab,
   FeedResult,
   NewsArticle,
@@ -19,20 +20,29 @@ import {
   createDefaultProfile,
   decayProfileWeights,
   dismissArticleLessLikeThis,
+  dismissUnsubscribeSuggestion,
+  getStaleSubscribedSources,
   removeSourceWeight,
   removeTopicWeight,
   resetProfileWeights,
   normalizeProfile,
   recordArticleRead,
+  recordArticleSkip,
+  recordFormatInteraction,
   recordReadingDuration,
+  recordSourceSubscriptions,
   rankArticlesForYou,
   toggleArticleBookmark,
   toggleArticleDislike,
   toggleArticleLike,
 } from './lib/personalization';
-import { articleIdentity, buildHomeSections, distinctArticles, hydrateArticles, mergeFeedArticles, pruneFeedArticles } from './lib/newsFeed';
+import { articleIdentity, buildHomeSections, distinctArticles, hydrateArticles, mergeFeedArticles, pruneFeedArticles, type HomeStory } from './lib/newsFeed';
 import { DEFAULT_SOURCES, mergeImportedSources } from './lib/catalog';
+import { buildOnboardingRecommendations, type ContentFormat, type UserRegion } from './lib/regionFormat';
 import { planFeedBatches, runWithConcurrency } from './lib/feedRefresh';
+import { fetchWithRetry } from './lib/fetchWithRetry';
+import { consumeInitialFeedPrefetch } from './lib/initialFeedPrefetch';
+import { computeHomeSectionsAsync } from './lib/feedComputeClient';
 import { trackNavigationScroll } from './lib/scrollNavigation';
 import { useArticleStorage } from './hooks/useArticleStorage';
 import { useLocalStorage } from './hooks/useLocalStorage';
@@ -53,6 +63,8 @@ import type { SettingsSectionTab } from './components/SettingsView';
 
 import { OfflineIndicator, PWAUpdateBanner } from './components/PWAInstallButton';
 import { MobileDock } from './components/MobileDock';
+import { triggerHaptic } from './lib/haptics';
+import { runViewTransition } from './lib/viewTransition';
 
 import { resolveHomeTab, type AppPreferences, type HomeTab } from './lib/preferences';
 import { clearAIResults, pruneAIResults } from './lib/aiCache';
@@ -82,7 +94,7 @@ type AppLocation = {
   summary?: boolean;
   briefing?: boolean;
 };
-const HOME_LOCATION: AppLocation = { tab: 'home', profile: 'profile', settings: 'overview', saved: 'bookmarks', article: null };
+const HOME_LOCATION: AppLocation = { tab: 'home', profile: 'profile', settings: 'formats', saved: 'bookmarks', article: null };
 
 const INITIAL_ANDROID_AUTO_SETTINGS: AndroidAutoSettings = {
   mode: 'all_audio',
@@ -98,6 +110,7 @@ export default function App() {
   const locationRef = useRef<AppLocation>(location);
   locationRef.current = location;
   const { tab: activeTab, settings: settingsSection, profile: profilePage, saved: savedPage, article: activeArticle } = location;
+  const motionPreferenceRef = useRef<'system' | 'reduced'>('system');
   const navigate = useCallback((next: Partial<AppLocation>, opts?: { replace?: boolean }) => {
     const current = locationRef.current;
     const destination = { ...current, article: null, summary: false, briefing: false, ...next };
@@ -118,7 +131,12 @@ export default function App() {
     } else {
       window.history.pushState({ openNews: destination }, '');
     }
-    setLocation(destination);
+    const isModalOnlyTransition = Boolean(destination.article || current.article || destination.briefing || current.briefing || destination.summary || current.summary);
+    if (isModalOnlyTransition) {
+      setLocation(destination);
+    } else {
+      runViewTransition(() => setLocation(destination), { motionPreference: motionPreferenceRef.current });
+    }
   }, []);
   const goBack = useCallback(() => {
     if (window.history.state?.openNews) window.history.back();
@@ -143,6 +161,8 @@ export default function App() {
     preferences,
     setPreferences,
     activeLanguage,
+    effectiveContentLanguages,
+    effectivePreferredFormats,
     homeCategory,
     setHomeCategory,
     retention,
@@ -172,12 +192,24 @@ export default function App() {
   );
   useEffect(() => {
     const prune = () => void pruneAIResults(retention).catch(() => {});
-    prune();
+    const idleTimer = window.setTimeout(prune, 3000);
     const timer = window.setInterval(prune, 60 * 60 * 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(idleTimer);
+      window.clearInterval(timer);
+    };
   }, [retention]);
+  const handleSelectHomeCategory = useCallback(
+    (next: HomeTab) => {
+      startTransition(() => setHomeCategory(next));
+    },
+    [setHomeCategory],
+  );
   const latestRetention = useRef(retention);
-  useLayoutEffect(() => { latestRetention.current = retention; }, [retention]);
+  useLayoutEffect(() => {
+    latestRetention.current = retention;
+    motionPreferenceRef.current = preferences.motion;
+  }, [retention, preferences.motion]);
 
   const canvasRef = useRef<HTMLDivElement>(null);
   const mobileNavRef = useRef<HTMLElement>(null);
@@ -424,7 +456,17 @@ export default function App() {
     if (profile.weightsUpdatedAt === undefined) setProfile(previous => decayProfileWeights(normalizeProfile(previous)));
   }, [profile.weightsUpdatedAt, setProfile]);
 
+  const sourcesById = useMemo(
+    () => new Map(sources.map(source => [source.id, source])),
+    [sources],
+  );
+
   const normalizedProfile = useMemo(() => decayProfileWeights(normalizeProfile(profile), feedClock), [profile, feedClock]);
+
+  const staleSources = useMemo(
+    () => getStaleSubscribedSources(sources, normalizedProfile, { nowMs: feedClock }),
+    [sources, normalizedProfile, feedClock],
+  );
 
   // Keep a copy of saved and queued articles even when they leave the feed or it is paused.
   const savedIds = useMemo(
@@ -509,12 +551,20 @@ export default function App() {
 
     const fetchBatch = async (batch: NewsSource[], rateLimitedRef: { current: boolean }) => {
       if (controller.signal.aborted || rateLimitedRef.current) return;
-      const resp = await fetch('/api/feeds/fetch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ feeds: batch, force }),
-        signal: controller.signal,
-      });
+      const resp = await fetchWithRetry(
+        '/api/feeds/fetch',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ feeds: batch, force }),
+        },
+        {
+          timeoutMs: 12_000,
+          maxRetries: 2,
+          baseDelayMs: 400,
+          signal: controller.signal,
+        },
+      );
       if (resp.status === 429) {
         rateLimitedRef.current = true;
         if (!controller.signal.aborted) setFeedRateLimited(true);
@@ -537,8 +587,26 @@ export default function App() {
         const batches = planFeedBatches(activeSources);
         const rateLimitedRef = { current: false };
         if (batches.length > 0 && !controller.signal.aborted) {
-          // Prioritize first batch for fastest initial paint
-          await fetchBatch(batches[0], rateLimitedRef);
+          // Consume early pre-mount prefetch for the prioritized first batch when available.
+          const prefetchedPromise = !force ? consumeInitialFeedPrefetch(batches[0]) : null;
+          let handledFirstBatch = false;
+          if (prefetchedPromise) {
+            const prefetched = await prefetchedPromise;
+            if (prefetched && !controller.signal.aborted) {
+              handledFirstBatch = true;
+              if (prefetched.rateLimited) {
+                rateLimitedRef.current = true;
+                setFeedRateLimited(true);
+              } else {
+                anySuccess = true;
+                if (Array.isArray(prefetched.articles)) applyArticles(prefetched.articles);
+                if (Array.isArray(prefetched.feedStatuses)) recordResults(prefetched.feedStatuses);
+              }
+            }
+          }
+          if (!handledFirstBatch) {
+            await fetchBatch(batches[0], rateLimitedRef);
+          }
         }
         if (batches.length > 1 && !controller.signal.aborted && !rateLimitedRef.current) {
           await runWithConcurrency(batches.slice(1), 2, batch => fetchBatch(batch, rateLimitedRef));
@@ -578,6 +646,17 @@ export default function App() {
       void fetchLatest.current();
     }
   }, [cachedStorageReady, activeSourceKey, activeSources]);
+
+  useEffect(() => {
+    if (!activeSources.length) return;
+    const ids = activeSources.map(source => source.id);
+    setProfile(previous => {
+      const normalized = normalizeProfile(previous);
+      const firstSeen = normalized.sourceFirstSeenAt ?? {};
+      if (ids.every(id => firstSeen[id] !== undefined)) return previous;
+      return recordSourceSubscriptions(normalized, ids);
+    });
+  }, [activeSourceKey, activeSources, setProfile]);
   useEffect(() => () => {
     refresh.current?.abort();
     refresh.current = null;
@@ -613,14 +692,31 @@ export default function App() {
 
   const allArticles = useMemo(() => distinctArticles(activeArticles), [activeArticles]);
 
-  const homeSections = useMemo(
-    () => {
-      const topicWeights = { ...normalizedProfile.topicWeights };
-      for (const topic of preferences.topics) topicWeights[topic] = (topicWeights[topic] ?? 0) + 4;
-      return buildHomeSections(activeArticles, { ...normalizedProfile, topicWeights }, sources, feedClock);
-    },
-    [activeArticles, normalizedProfile, sources, preferences.topics, feedClock]
+  const homeProfile = useMemo(() => {
+    const topicWeights = { ...normalizedProfile.topicWeights };
+    for (const topic of preferences.topics) topicWeights[topic] = (topicWeights[topic] ?? 0) + 4;
+    return { ...normalizedProfile, topicWeights };
+  }, [normalizedProfile, preferences.topics]);
+
+  const [homeSections, setHomeSections] = useState<Record<HomeTab, HomeStory[]>>(
+    () => buildHomeSections(activeArticles, homeProfile, sources, feedClock),
   );
+  const homeSectionsInitialRef = useRef(true);
+  useEffect(() => {
+    if (homeSectionsInitialRef.current) {
+      homeSectionsInitialRef.current = false;
+      return;
+    }
+    const controller = new AbortController();
+    void computeHomeSectionsAsync(activeArticles, homeProfile, sources, feedClock, controller.signal)
+      .then(sections => {
+        if (!controller.signal.aborted) setHomeSections(sections);
+      })
+      .catch(() => {
+        // Ignore aborted stale computations
+      });
+    return () => controller.abort();
+  }, [activeArticles, homeProfile, sources, feedClock]);
 
   const perspectiveArticles = useMemo(() => {
     if (!activeArticle) return [];
@@ -785,8 +881,10 @@ export default function App() {
   }, [activeLanguage, allArticles, androidAutoSettings, audioPositions, cachedStorageReady, featureFlags.androidAuto, radioFavorites, sources]);
 
   const [sourcesInitialOnlyFailed, setSourcesInitialOnlyFailed] = useState(false);
-  const openSettings = (sec: SettingsSectionTab = 'overview', opts?: { onlyFailed?: boolean }) => {
+  const [settingsExpandAdvanced, setSettingsExpandAdvanced] = useState(false);
+  const openSettings = (sec: SettingsSectionTab = 'formats', opts?: { onlyFailed?: boolean; expandAdvanced?: boolean }) => {
     setSourcesInitialOnlyFailed(Boolean(opts?.onlyFailed));
+    setSettingsExpandAdvanced(Boolean(opts?.expandAdvanced));
     navigate({ tab: 'settings', settings: sec });
   };
 
@@ -812,7 +910,7 @@ export default function App() {
       paragraphs: article.paragraphs.slice(0, 4).map(paragraph => paragraph.slice(0, 450)),
     };
     setReadArticles(previous => [historyEntry, ...previous.filter(item => articleIdentity(item) !== articleIdentity(article))].slice(0, 60));
-    setProfile((prev) => recordArticleRead(normalizeProfile(prev), article));
+    setProfile((prev) => recordArticleRead(normalizeProfile(prev), article, sourcesById.get(article.sourceId)));
   };
 
   const handleWidgetLaunch = useRef<(event: WidgetLaunch) => void>(() => {});
@@ -931,21 +1029,25 @@ export default function App() {
   }, [onboarded]);
 
   const handleToggleBookmark = useCallback((article: NewsArticle) => {
+    triggerHaptic('success');
     setSavedArticles(previous => (previous[article.id] ? previous : { ...previous, [article.id]: article }));
-    setProfile((prev) => toggleArticleBookmark(normalizeProfile(prev), article));
-  }, [setProfile, setSavedArticles]);
+    setProfile((prev) => toggleArticleBookmark(normalizeProfile(prev), article, sourcesById.get(article.sourceId)));
+  }, [setProfile, setSavedArticles, sourcesById]);
 
   const handleToggleLike = useCallback((article: NewsArticle) => {
+    triggerHaptic('toggle');
     setSavedArticles(previous => (previous[article.id] ? previous : { ...previous, [article.id]: article }));
-    setProfile((prev) => toggleArticleLike(normalizeProfile(prev), article));
-  }, [setProfile, setSavedArticles]);
+    setProfile((prev) => toggleArticleLike(normalizeProfile(prev), article, sourcesById.get(article.sourceId)));
+  }, [setProfile, setSavedArticles, sourcesById]);
 
   const handleToggleDislike = useCallback((article: NewsArticle) => {
-    setProfile((prev) => toggleArticleDislike(normalizeProfile(prev), article));
+    triggerHaptic('warning');
+    setProfile((prev) => toggleArticleDislike(normalizeProfile(prev), article, sourcesById.get(article.sourceId)));
     goBack();
-  }, [setProfile, goBack]);
+  }, [setProfile, goBack, sourcesById]);
 
   const handleToggleRead = useCallback((article: NewsArticle) => {
+    triggerHaptic('selection');
     setProfile(prev => {
       const normalized = normalizeProfile(prev);
       const isRead = normalized.readIds.includes(article.id);
@@ -972,7 +1074,16 @@ export default function App() {
     });
   }, [setProfile]);
 
+  const singleSourceRefreshRef = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    singleSourceRefreshRef.current?.abort();
+    singleSourceRefreshRef.current = null;
+  }, []);
+
   const handleRetrySource = useCallback(async (source: NewsSource) => {
+    singleSourceRefreshRef.current?.abort();
+    const controller = new AbortController();
+    singleSourceRefreshRef.current = controller;
     const checkedAt = Date.now();
     try {
       if (Capacitor.isNativePlatform()) {
@@ -984,7 +1095,7 @@ export default function App() {
               setCachedLiveArticles(prev => mergeFeedArticles(prev, articles, latestRetention.current, Date.now()));
             }
           },
-          new AbortController().signal,
+          controller.signal,
           undefined,
           result => {
             setFeedHealth(prev => {
@@ -1005,13 +1116,18 @@ export default function App() {
         );
         return;
       }
-      const resp = await fetch('/api/feeds/fetch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ feeds: [source], force: true }),
-      });
-      if (!resp.ok) return;
+      const resp = await fetchWithRetry(
+        '/api/feeds/fetch',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ feeds: [source], force: true }),
+        },
+        { timeoutMs: 12_000, maxRetries: 1, baseDelayMs: 350, signal: controller.signal },
+      );
+      if (!resp.ok || controller.signal.aborted) return;
       const data = await resp.json();
+      if (controller.signal.aborted) return;
       if (Array.isArray(data.articles) && data.articles.length) {
         setCachedLiveArticles(prev => mergeFeedArticles(prev, data.articles, latestRetention.current, Date.now()));
       }
@@ -1035,7 +1151,11 @@ export default function App() {
         }
       }
     } catch {
-      // Keep existing feedHealth on transient network error
+      // Keep existing feedHealth on transient network error or abort
+    } finally {
+      if (singleSourceRefreshRef.current === controller) {
+        singleSourceRefreshRef.current = null;
+      }
     }
   }, [setCachedLiveArticles, setFeedHealth]);
 
@@ -1049,11 +1169,81 @@ export default function App() {
   const handleDismissLessLikeThis = useCallback((article: NewsArticle) => {
     window.clearTimeout(undoTimerRef.current);
     const snapshot = normalizeProfile(profile);
-    setProfile(prev => dismissArticleLessLikeThis(normalizeProfile(prev), article));
+    setProfile(prev => dismissArticleLessLikeThis(normalizeProfile(prev), article, sourcesById.get(article.sourceId)));
     setReaderFeedSnapshot(prev => (prev ? prev.filter(story => story.lead.id !== article.id) : prev));
     setUndoDismiss({ article, previousProfile: snapshot });
     undoTimerRef.current = window.setTimeout(() => setUndoDismiss(null), 5200);
-  }, [profile, setProfile]);
+  }, [profile, setProfile, sourcesById]);
+
+  const handleSkipClip = useCallback((article: NewsArticle) => {
+    setProfile(prev => recordArticleSkip(normalizeProfile(prev), article, sourcesById.get(article.sourceId)));
+  }, [setProfile, sourcesById]);
+
+  const handleDismissStaleSource = useCallback((sourceId: string) => {
+    setProfile(prev => dismissUnsubscribeSuggestion(normalizeProfile(prev), sourceId));
+  }, [setProfile]);
+
+  const applyTailoredSelection = useCallback((opts: {
+    region: UserRegion;
+    contentLanguages: AppLanguage[];
+    preferredFormats: ContentFormat[];
+    sourceIds: string[];
+    radioFavoriteIds: string[];
+    enablePodcastsFormat: boolean;
+  }) => {
+    const selectedSet = new Set(opts.sourceIds);
+    setPreferences(prev => ({
+      ...prev,
+      region: opts.region,
+      contentLanguages: opts.contentLanguages,
+      preferredFormats: opts.preferredFormats,
+      sourcePresetApplied: true,
+    }));
+    setSources(prev => prev.map(source => ({
+      ...source,
+      subscribed: source.isCustom ? source.subscribed : selectedSet.has(source.id),
+    })));
+    if (opts.enablePodcastsFormat) {
+      setFormatPrefs(prev => (prev.podcasts ? prev : { ...prev, podcasts: true }));
+    }
+    if (opts.radioFavoriteIds.length > 0) {
+      setRadioFavorites(prev => (prev.length > 0 ? prev : opts.radioFavoriteIds));
+    }
+  }, [setPreferences, setSources, setFormatPrefs, setRadioFavorites]);
+
+  const handleCompleteTailoredOnboarding = useCallback((opts: {
+    region: UserRegion;
+    contentLanguages: AppLanguage[];
+    preferredFormats: ContentFormat[];
+    sourceIds: string[];
+    radioFavoriteIds: string[];
+    enablePodcastsFormat: boolean;
+  }) => {
+    applyTailoredSelection(opts);
+    setOnboarded(true);
+  }, [applyTailoredSelection, setOnboarded]);
+
+  const handleApplyTailoredSetup = useCallback((opts: {
+    region: UserRegion;
+    contentLanguages: AppLanguage[];
+    preferredFormats: ContentFormat[];
+  }) => {
+    void import('./lib/radioCatalog').then(({ RADIO_STATIONS }) => {
+      const rec = buildOnboardingRecommendations({
+        region: opts.region,
+        contentLanguages: opts.contentLanguages,
+        preferredFormats: opts.preferredFormats,
+        sources,
+        radioStations: RADIO_STATIONS,
+      });
+      applyTailoredSelection({
+        ...opts,
+        sourceIds: rec.sourceIds,
+        radioFavoriteIds: rec.radioFavoriteIds,
+        enablePodcastsFormat: rec.enablePodcastsFormat,
+      });
+    });
+  }, [sources, applyTailoredSelection]);
 
   const handleUndoDismiss = useCallback(() => {
     if (!undoDismiss) return;
@@ -1065,6 +1255,7 @@ export default function App() {
   }, [undoDismiss, setProfile]);
 
   const handleToggleQueue = useCallback((article: NewsArticle) => {
+    triggerHaptic('success');
     setSavedArticles(saved => (saved[article.id] ? saved : { ...saved, [article.id]: article }));
     setReadingQueueIds(prev => (prev.includes(article.id) ? prev.filter(id => id !== article.id) : [...prev, article.id]));
   }, [setReadingQueueIds, setSavedArticles]);
@@ -1144,6 +1335,8 @@ export default function App() {
     setBriefingStopSignal(n => n + 1);
     setAudioQueue(queue ?? []);
     setActiveAudio({ article, media });
+    const src = sourcesById.get(article.sourceId);
+    setProfile(prev => recordFormatInteraction(normalizeProfile(prev), 'audio', 0.8, { region: src?.region, sourceId: article.sourceId }));
   };
 
   const handlePlayRadioStation = useCallback((track: ActiveAudioTrack) => {
@@ -1156,9 +1349,11 @@ export default function App() {
     setActiveAudio(track);
     if (track.radioStation) {
       const stationId = track.radioStation.id;
+      const stationRegion = track.radioStation.region;
       setRadioPlayCounts(previous => recordRadioPlay(previous, stationId));
+      setProfile(prev => recordFormatInteraction(normalizeProfile(prev), 'radio', 0.8, { region: stationRegion }));
     }
-  }, [activeAudio?.media.url, setRadioPlayCounts]);
+  }, [activeAudio?.media.url, setRadioPlayCounts, setProfile]);
 
   const handleToggleRadioFavorite = useCallback((stationId: string) => {
     setRadioFavorites(prev => (
@@ -1213,9 +1408,9 @@ export default function App() {
 
   const handleRecordReadingDuration = useCallback(
     (article: NewsArticle, seconds: number) => {
-      setProfile((prev) => recordReadingDuration(normalizeProfile(prev), article, seconds));
+      setProfile((prev) => recordReadingDuration(normalizeProfile(prev), article, seconds, sourcesById.get(article.sourceId)));
     },
-    [setProfile]
+    [setProfile, sourcesById]
   );
 
   const [backupStatus, setBackupStatus] = useState('');
@@ -1263,6 +1458,11 @@ export default function App() {
           topicWeights: mergeWeights(previous.topicWeights, backup.profile.topicWeights),
           sourceWeights: mergeWeights(previous.sourceWeights, backup.profile.sourceWeights),
           keywordWeights: mergeWeights(previous.keywordWeights, backup.profile.keywordWeights),
+          formatWeights: mergeWeights(previous.formatWeights ?? {}, backup.profile.formatWeights ?? {}),
+          regionWeights: mergeWeights(previous.regionWeights ?? {}, backup.profile.regionWeights ?? {}),
+          sourceLastOpenedAt: mergeWeights(previous.sourceLastOpenedAt ?? {}, backup.profile.sourceLastOpenedAt ?? {}),
+          sourceFirstSeenAt: { ...(backup.profile.sourceFirstSeenAt ?? {}), ...(previous.sourceFirstSeenAt ?? {}) },
+          dismissedUnsubscribeIds: [...new Set([...(previous.dismissedUnsubscribeIds ?? []), ...(backup.profile.dismissedUnsubscribeIds ?? [])])],
           readingSecondsByTopic: mergeWeights(previous.readingSecondsByTopic, backup.profile.readingSecondsByTopic),
           readingSecondsBySource: mergeWeights(previous.readingSecondsBySource, backup.profile.readingSecondsBySource),
           totalReadingSeconds: Math.max(previous.totalReadingSeconds, backup.profile.totalReadingSeconds),
@@ -1309,7 +1509,8 @@ export default function App() {
     }
   };
 
-  const openProfile = (page: ProfilePage = 'profile') => {
+  const openProfile = (page: ProfilePage = 'profile', opts?: { expandAdvanced?: boolean }) => {
+    setSettingsExpandAdvanced(Boolean(opts?.expandAdvanced));
     navigate({ tab: 'profile', profile: page });
   };
   const openSaved = (page: 'bookmarks' | 'history') => {
@@ -1329,28 +1530,44 @@ export default function App() {
       label: t('navHome'),
       shortLabel: t('navHome'),
       icon: Home,
-      action: () => (activeTab === 'home' ? scrollToTop() : navigate({ tab: 'home' })),
+      action: () => {
+        if (activeTab === 'home') { scrollToTop(); return; }
+        triggerHaptic('selection');
+        navigate({ tab: 'home' });
+      },
     },
     {
       id: 'discover',
       label: t('navDiscover'),
       shortLabel: t('navDiscover'),
       icon: Compass,
-      action: () => (activeTab === 'discover' ? scrollToTop() : navigate({ tab: 'discover' })),
+      action: () => {
+        if (activeTab === 'discover') { scrollToTop(); return; }
+        triggerHaptic('selection');
+        navigate({ tab: 'discover' });
+      },
     },
     {
       id: 'media',
       label: t('navMedia'),
       shortLabel: t('navMediaShort'),
       icon: Clapperboard,
-      action: () => (activeTab === 'media' ? scrollToTop() : navigate({ tab: 'media' })),
+      action: () => {
+        if (activeTab === 'media') { scrollToTop(); return; }
+        triggerHaptic('selection');
+        navigate({ tab: 'media' });
+      },
     },
     {
       id: 'profile',
       label: t('navProfile'),
       shortLabel: t('navProfile'),
       icon: User,
-      action: () => (activeTab === 'profile' && profilePage === 'profile' ? scrollToTop() : openProfile()),
+      action: () => {
+        if (activeTab === 'profile' && profilePage === 'profile') { scrollToTop(); return; }
+        triggerHaptic('selection');
+        openProfile();
+      },
     },
   ] as const;
   const navIsActive = (id: string) => activeTab === id || (id === 'profile' && ['settings', 'saved'].includes(activeTab));
@@ -1373,10 +1590,26 @@ export default function App() {
 
   const hasFloatingPlayer = Boolean(activeAudio) || (briefingActive && !location.briefing && !activeArticle);
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
+  const [shortcutsClosing, setShortcutsClosing] = useState(false);
+  const shortcutsCloseTimerRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(shortcutsCloseTimerRef.current), []);
+  const closeShortcutsHelp = useCallback(() => {
+    if (!showShortcutsHelp || shortcutsClosing) return;
+    if (reducedMotion) {
+      setShowShortcutsHelp(false);
+      return;
+    }
+    setShortcutsClosing(true);
+    shortcutsCloseTimerRef.current = window.setTimeout(() => {
+      setShowShortcutsHelp(false);
+      setShortcutsClosing(false);
+    }, 180);
+  }, [showShortcutsHelp, shortcutsClosing, reducedMotion]);
   const [pendingSearchFocus, setPendingSearchFocus] = useState(0);
 
   const openQuickSearch = useCallback(() => {
     setShowShortcutsHelp(false);
+    setShortcutsClosing(false);
     navigate({ tab: 'discover' });
     setPendingSearchFocus(n => n + 1);
   }, [navigate]);
@@ -1406,7 +1639,7 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && showShortcutsHelp) {
         event.preventDefault();
-        setShowShortcutsHelp(false);
+        closeShortcutsHelp();
         return;
       }
       if (!shouldHandleGlobalShortcut(event)) return;
@@ -1415,7 +1648,8 @@ export default function App() {
         openQuickSearch();
       } else if (event.key === '?') {
         event.preventDefault();
-        setShowShortcutsHelp(prev => !prev);
+        if (showShortcutsHelp) closeShortcutsHelp();
+        else setShowShortcutsHelp(true);
       } else if (event.key === 'r' && activeTab === 'home' && !showShortcutsHelp) {
         event.preventDefault();
         void fetchLatest.current(true);
@@ -1423,7 +1657,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onboarded, activeArticle, location.briefing, showShortcutsHelp, activeTab, openQuickSearch]);
+  }, [onboarded, activeArticle, location.briefing, showShortcutsHelp, activeTab, openQuickSearch, closeShortcutsHelp]);
 
   return (
     <I18nProvider lang={activeLanguage}>
@@ -1435,6 +1669,7 @@ export default function App() {
         sources={sources}
         onToggleSource={toggleSubscribe}
         onSetSourceSubscriptions={setSourceSubscriptions}
+        onCompleteTailored={handleCompleteTailoredOnboarding}
         onFinish={() => setOnboarded(true)}
         onConfigure={() => {
           setOnboarded(true);
@@ -1470,7 +1705,7 @@ export default function App() {
       <header className="app-header hidden md:block" inert={activeArticle ? true : undefined}>
         <div className="app-header-inner">
           <button type="button" className="brand" onClick={() => (activeTab === 'home' ? scrollToTop() : navigate({ tab: 'home' }))}>
-            <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" /> OpenNews
+            <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" width={32} height={32} decoding="async" /> OpenNews
           </button>
           <nav aria-label={t('navMainAria')} className="hidden items-center gap-1.5 md:flex">
             {navItems.map(item => {
@@ -1505,7 +1740,7 @@ export default function App() {
               onClick={openQuickSearch}
               aria-label={`${t('headerSearchBtn')} (/)`}
               title={`${t('headerSearchBtn')} (/)`}
-              className="choice-pill inline-flex min-h-9 items-center gap-2 px-3 py-1 text-xs"
+              className="choice-pill inline-flex min-h-11 items-center gap-2 px-3.5 py-1 text-xs"
             >
               <Search size={14} aria-hidden="true" />
               <span>{t('headerSearchBtn')}</span>
@@ -1513,11 +1748,11 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setShowShortcutsHelp(prev => !prev)}
+              onClick={() => (showShortcutsHelp ? closeShortcutsHelp() : setShowShortcutsHelp(true))}
               aria-label={`${t('shortcutsTitle')} (?)`}
               title={`${t('shortcutsTitle')} (?)`}
               aria-haspopup="dialog"
-              className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
+              className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
             >
               <Keyboard size={16} aria-hidden="true" />
             </button>
@@ -1537,231 +1772,276 @@ export default function App() {
           </p>
         )}
         {activeTab === 'home' && (
-          <HomeView
-            stories={readerFeedSnapshot ?? homeSections[homeCategory]}
-            hasActiveSources={activeSources.length > 0}
-            onOpenBriefing={featureFlags.dailyBriefing ? () => navigate({ briefing: true }) : undefined}
-            briefingPlaying={briefingActive}
-            showHero={preferences.hero}
-            selectedCategory={homeCategory}
-            onSelectCategory={setHomeCategory}
-            profile={normalizedProfile}
-            readingQueueIds={readingQueueIds}
-            readingProgress={readingProgress}
-            isLoading={isLoadingFeeds}
-            lastUpdatedAt={lastUpdatedAt}
-            pendingNewCount={pendingNewCount}
-            onApplyPending={handleApplyPending}
-            onRefresh={fetchLiveFeeds}
-            onOpenSources={() => openSettings('feeds')}
-            onOpenDiscover={() => navigate({ tab: 'discover' })}
-            onApplyStarterPack={sourceIds => setSourceSubscriptions(sourceIds, true)}
-            onOpenArticle={handleOpenArticle}
-            onToggleBookmark={handleToggleBookmark}
-            onToggleLike={handleToggleLike}
-            onToggleQueue={handleToggleQueue}
-            onToggleRead={handleToggleRead}
-            onMarkAllRead={handleMarkAllRead}
-            failedSourceCount={failedSubscribedCount}
-            onOpenFailedSources={() => openSettings('feeds', { onlyFailed: true })}
-            onDismissLessLikeThis={handleDismissLessLikeThis}
-            shortcutsSuspended={Boolean(activeArticle || location.briefing || showShortcutsHelp)}
-          />
+          <ErrorBoundary inline resetKey={`home:${homeCategory}`}>
+            <HomeView
+              stories={readerFeedSnapshot ?? homeSections[homeCategory]}
+              hasActiveSources={activeSources.length > 0}
+              onOpenBriefing={featureFlags.dailyBriefing ? () => navigate({ briefing: true }) : undefined}
+              briefingPlaying={briefingActive}
+              showHero={preferences.hero}
+              selectedCategory={homeCategory}
+              onSelectCategory={handleSelectHomeCategory}
+              profile={normalizedProfile}
+              readingQueueIds={readingQueueIds}
+              readingProgress={readingProgress}
+              isLoading={isLoadingFeeds || (!cachedStorageReady && activeSources.length > 0)}
+              lastUpdatedAt={lastUpdatedAt}
+              pendingNewCount={pendingNewCount}
+              onApplyPending={handleApplyPending}
+              onRefresh={fetchLiveFeeds}
+              onOpenSources={() => openSettings('sources')}
+              onOpenDiscover={() => navigate({ tab: 'discover' })}
+              onApplyStarterPack={sourceIds => setSourceSubscriptions(sourceIds, true)}
+              onOpenArticle={handleOpenArticle}
+              onToggleBookmark={handleToggleBookmark}
+              onToggleLike={handleToggleLike}
+              onToggleQueue={handleToggleQueue}
+              onToggleRead={handleToggleRead}
+              onMarkAllRead={handleMarkAllRead}
+              failedSourceCount={failedSubscribedCount}
+              onOpenFailedSources={() => openSettings('sources', { onlyFailed: true })}
+              onDismissLessLikeThis={handleDismissLessLikeThis}
+              shortcutsSuspended={Boolean(activeArticle || location.briefing || showShortcutsHelp)}
+            />
+          </ErrorBoundary>
         )}
 
-        <ErrorBoundary inline resetKey={activeTab}>
-        <Suspense fallback={<ViewStatus title={t('loadingView')} />}>
         {activeTab === 'discover' && (
-          <DiscoverView
-            articles={allArticles}
-            sources={sources}
-            profile={normalizedProfile}
-            readingQueueIds={readingQueueIds}
-            readingProgress={readingProgress}
-            mutedKeywords={activeMutedRules}
-            trackedKeywords={trackedKeywords}
-            onAddMuteKeyword={handleAddMuteKeyword}
-            onRemoveMuteKeyword={handleRemoveMuteKeyword}
-            onAddTrackedKeyword={handleAddTrackedKeyword}
-            onRemoveTrackedKeyword={handleRemoveTrackedKeyword}
-            onToggleSubscribe={toggleSubscribe}
-            onApplyStarterPack={ids => setSourceSubscriptions(ids, true)}
-            onOpenArticle={handleOpenArticle}
-            onToggleBookmark={handleToggleBookmark}
-            onToggleLike={handleToggleLike}
-            onToggleQueue={handleToggleQueue}
-            onOpenSourcesSettings={() => openSettings('feeds')}
-            activeAudioUrl={activeAudio?.media.url}
-            radioPlayCounts={radioPlayCounts}
-            onPlayRadio={handlePlayRadioStation}
-          />
+          <ErrorBoundary inline resetKey="discover">
+            <Suspense fallback={<ViewStatus title={t('loadingView')} />}>
+              <DiscoverView
+                articles={allArticles}
+                sources={sources}
+                profile={normalizedProfile}
+                userRegion={preferences.region}
+                contentLanguages={effectiveContentLanguages}
+                preferredFormats={effectivePreferredFormats}
+                readingQueueIds={readingQueueIds}
+                readingProgress={readingProgress}
+                mutedKeywords={activeMutedRules}
+                trackedKeywords={trackedKeywords}
+                onAddMuteKeyword={handleAddMuteKeyword}
+                onRemoveMuteKeyword={handleRemoveMuteKeyword}
+                onAddTrackedKeyword={handleAddTrackedKeyword}
+                onRemoveTrackedKeyword={handleRemoveTrackedKeyword}
+                onToggleSubscribe={toggleSubscribe}
+                onApplyStarterPack={ids => setSourceSubscriptions(ids, true)}
+                onOpenArticle={handleOpenArticle}
+                onToggleBookmark={handleToggleBookmark}
+                onToggleLike={handleToggleLike}
+                onToggleQueue={handleToggleQueue}
+                onOpenSourcesSettings={() => openSettings('sources')}
+                activeAudioUrl={activeAudio?.media.url}
+                radioPlayCounts={radioPlayCounts}
+                onPlayRadio={handlePlayRadioStation}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
 
         {activeTab === 'saved' && (
-          <SavedView
-            aiConfig={aiConfig}
-            weeklyReviewEnabled={featureFlags.weeklyReview}
-            key={savedPage}
-            initialPage={savedPage}
-            history={distinctArticles([...readArticles, ...allArticles.filter(article => normalizedProfile.readIds.includes(article.id))])}
-            articles={Object.values(savedArticles)}
-            queueArticles={queueArticles}
-            readingQueueIds={readingQueueIds}
-            readingProgress={readingProgress}
-            highlights={highlights}
-            sources={sources}
-            profile={normalizedProfile}
-            onOpenArticle={handleOpenArticle}
-            onToggleBookmark={handleToggleBookmark}
-            onToggleLike={handleToggleLike}
-            onToggleQueue={handleToggleQueue}
-            onRemoveFromQueue={id => setReadingQueueIds(prev => prev.filter(item => item !== id))}
-            onMoveQueueItem={handleMoveQueueItem}
-            onRemoveHighlight={id => setHighlights(prev => prev.filter(item => item.id !== id))}
-            onUpdateHighlightNote={handleUpdateHighlightNote}
-            onAdjustTopicWeight={(topic, delta) =>
-              setProfile(prev => adjustTopicWeight(normalizeProfile(prev), topic, delta))
-            }
-            onRemoveTopicWeight={topic =>
-              setProfile(prev => removeTopicWeight(normalizeProfile(prev), topic))
-            }
-            onAdjustSourceWeight={(sourceId, delta) =>
-              setProfile(prev => adjustSourceWeight(normalizeProfile(prev), sourceId, delta))
-            }
-            onRemoveSourceWeight={sourceId =>
-              setProfile(prev => removeSourceWeight(normalizeProfile(prev), sourceId))
-            }
-            onClearHistory={async () => {
-              await clearAIResults();
-              setReadArticles([]);
-              setProfile(previous => ({ ...normalizeProfile(previous), readIds: [] }));
-            }}
-            onBack={goBack}
-          />
+          <ErrorBoundary inline resetKey={`saved:${savedPage}`}>
+            <Suspense fallback={<ViewStatus title={t('loadingView')} />}>
+              <SavedView
+                aiConfig={aiConfig}
+                weeklyReviewEnabled={featureFlags.weeklyReview}
+                key={savedPage}
+                initialPage={savedPage}
+                history={distinctArticles([...readArticles, ...allArticles.filter(article => normalizedProfile.readIds.includes(article.id))])}
+                articles={Object.values(savedArticles)}
+                queueArticles={queueArticles}
+                readingQueueIds={readingQueueIds}
+                readingProgress={readingProgress}
+                highlights={highlights}
+                sources={sources}
+                profile={normalizedProfile}
+                onOpenArticle={handleOpenArticle}
+                onToggleBookmark={handleToggleBookmark}
+                onToggleLike={handleToggleLike}
+                onToggleQueue={handleToggleQueue}
+                onRemoveFromQueue={id => setReadingQueueIds(prev => prev.filter(item => item !== id))}
+                onMoveQueueItem={handleMoveQueueItem}
+                onRemoveHighlight={id => setHighlights(prev => prev.filter(item => item.id !== id))}
+                onUpdateHighlightNote={handleUpdateHighlightNote}
+                onAdjustTopicWeight={(topic, delta) =>
+                  setProfile(prev => adjustTopicWeight(normalizeProfile(prev), topic, delta))
+                }
+                onRemoveTopicWeight={topic =>
+                  setProfile(prev => removeTopicWeight(normalizeProfile(prev), topic))
+                }
+                onAdjustSourceWeight={(sourceId, delta) =>
+                  setProfile(prev => adjustSourceWeight(normalizeProfile(prev), sourceId, delta))
+                }
+                onRemoveSourceWeight={sourceId =>
+                  setProfile(prev => removeSourceWeight(normalizeProfile(prev), sourceId))
+                }
+                onClearHistory={async () => {
+                  await clearAIResults();
+                  setReadArticles([]);
+                  setProfile(previous => ({ ...normalizeProfile(previous), readIds: [] }));
+                }}
+                onBack={goBack}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
 
         {activeTab === 'media' && (
-          <MediaView
-            aiConfig={aiConfig}
-            featureFlags={featureFlags}
-            articles={mediaArticles}
-            sources={sources}
-            hasActiveSources={activeSources.length > 0}
-            loading={isLoadingFeeds}
-            background={backgroundPlayback}
-            activeAudioUrl={activeAudio?.media.url}
-            audioPositions={audioPositions}
-            radioFavorites={radioFavorites}
-            radioPlayCounts={radioPlayCounts}
-            initialClipUrl={pendingClipUrl}
-            onClearInitialClip={() => setPendingClipUrl(undefined)}
-            onPlayAudio={handlePlayPersistentAudio}
-            onPlayRadio={handlePlayRadioStation}
-            onToggleRadioFavorite={handleToggleRadioFavorite}
-            liked={normalizedProfile.likedIds}
-            saved={normalizedProfile.bookmarkedIds}
-            onLike={handleToggleLike}
-            onSave={handleToggleBookmark}
-            onToggleSubscribe={toggleSubscribe}
-            onApplyStarterPack={ids => setSourceSubscriptions(ids, true)}
-            onEngaged={(article, seconds) => setProfile(previous => {
-              const profile = normalizeProfile(previous);
-              return profile.readIds.includes(article.id) ? profile
-                : recordReadingDuration(recordArticleRead(profile, article), article, seconds);
-            })}
-            onArticle={handleOpenArticle}
-            onSources={() => openSettings('feeds')}
-          />
+          <ErrorBoundary inline resetKey="media">
+            <Suspense fallback={<ViewStatus title={t('loadingView')} />}>
+              <MediaView
+                aiConfig={aiConfig}
+                featureFlags={featureFlags}
+                articles={mediaArticles}
+                sources={sources}
+                profile={normalizedProfile}
+                userRegion={preferences.region}
+                contentLanguages={effectiveContentLanguages}
+                preferredFormats={effectivePreferredFormats}
+                hasActiveSources={activeSources.length > 0}
+                loading={isLoadingFeeds}
+                background={backgroundPlayback}
+                activeAudioUrl={activeAudio?.media.url}
+                audioPositions={audioPositions}
+                radioFavorites={radioFavorites}
+                radioPlayCounts={radioPlayCounts}
+                initialClipUrl={pendingClipUrl}
+                onClearInitialClip={() => setPendingClipUrl(undefined)}
+                onPlayAudio={handlePlayPersistentAudio}
+                onPlayRadio={handlePlayRadioStation}
+                onToggleRadioFavorite={handleToggleRadioFavorite}
+                liked={normalizedProfile.likedIds}
+                saved={normalizedProfile.bookmarkedIds}
+                onLike={handleToggleLike}
+                onSave={handleToggleBookmark}
+                onToggleSubscribe={toggleSubscribe}
+                onApplyStarterPack={ids => setSourceSubscriptions(ids, true)}
+                onEngaged={(article, seconds) => setProfile(previous => {
+                  const profile = normalizeProfile(previous);
+                  const source = sourcesById.get(article.sourceId);
+                  return profile.readIds.includes(article.id) ? profile
+                    : recordReadingDuration(recordArticleRead(profile, article, source), article, seconds, source);
+                })}
+                onSkipClip={handleSkipClip}
+                onArticle={handleOpenArticle}
+                onSources={() => openSettings('sources')}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
 
-        {activeTab === 'profile' && <ProfileView {...appearance} page={profilePage} onPage={page => openProfile(page)} onBack={goBack}
-          stats={profileStats}
-          onSaved={() => openSaved('bookmarks')} onHistory={() => openSaved('history')}
-          onSources={() => openSettings('feeds')} onAI={() => openSettings('ai')} onNotifications={() => openSettings('app')}
-          backupControls={
-            <div className="space-y-2">
-              <p>{t('settingsBackupDesc')}</p>
-              <div className="flex flex-wrap gap-2">
-                <button className="choice-pill" type="button" onClick={exportBackup}>{t('settingsBackupExport')}</button>
-                <label className="choice-pill cursor-pointer">{t('settingsBackupImport')}
-                  <input type="file" accept=".json,application/json" className="sr-only" onChange={event => {
-                    const file = event.currentTarget.files?.[0];
-                    event.currentTarget.value = '';
-                    if (file) void importBackup(file);
-                  }} />
-                </label>
-              </div>
-              <p role="status">{backupStatus}</p>
-              <button className="choice-pill" type="button" data-testid="reset-radio-usage" onClick={() => setRadioPlayCounts({})}>{t('settingsRadioUsageReset')}</button>
-            </div>
-          }
-          autoTranslate={autoTranslate} onAutoTranslate={setAutoTranslate}
-          backgroundPlayback={backgroundPlayback} onBackgroundPlayback={setBackgroundPlayback}
-          androidAutoSettings={featureFlags.androidAuto ? androidAutoSettings : undefined}
-          onAndroidAutoSettings={featureFlags.androidAuto ? setAndroidAutoSettings : undefined}
-          onRefreshAndroidAuto={featureFlags.androidAuto ? async () => {
-            const { buildAndroidAutoPayload, refreshAndroidAutoNow, syncAndroidAuto } = await import('./lib/androidAuto');
-            await syncAndroidAuto(
-              buildAndroidAutoPayload({
-                settings: androidAutoSettings,
-                language: activeLanguage,
-                sources,
-                articles: allArticles,
-                radioFavorites,
-                audioPositions,
-              }),
-            );
-            return refreshAndroidAutoNow();
-          } : undefined}
-          fontSize={fontSize} fontFamily={fontFamily} onFontSize={setFontSize} onFontFamily={setFontFamily}
-          readerTheme={readerTheme} onReaderTheme={setReaderTheme}
-          newspaperMode={newspaperMode} onNewspaperMode={setNewspaperMode} />}
+        {activeTab === 'profile' && (
+          <ErrorBoundary inline resetKey={`profile:${profilePage}`}>
+            <Suspense fallback={<ViewStatus title={t('loadingView')} />}>
+              <ProfileView {...appearance} page={profilePage} expandAdvanced={settingsExpandAdvanced} onPage={(page, opts) => openProfile(page, opts)} onBack={goBack}
+                stats={profileStats}
+                onApplyTailoredSetup={handleApplyTailoredSetup}
+                onSaved={() => openSaved('bookmarks')} onHistory={() => openSaved('history')}
+                onSources={() => openSettings('sources')}
+                onAudio={() => openSettings('audio')}
+                onAI={() => openSettings('ai')}
+                onNotifications={() => openSettings('notifications')}
+                onFormats={() => openSettings('formats')}
+                onOpenSettingsSection={(sec, opts) => openSettings(sec, opts)}
+                onResetAlgorithm={() => setProfile(previous => resetProfileWeights(normalizeProfile(previous)))}
+                featureFlags={featureFlags}
+                onUpdateFeatureFlags={setFeatureFlags}
+                backupControls={
+                  <div className="space-y-2">
+                    <p>{t('settingsBackupDesc')}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <button className="choice-pill min-h-[44px]" type="button" onClick={exportBackup}>{t('settingsBackupExport')}</button>
+                      <label className="choice-pill min-h-[44px] cursor-pointer">{t('settingsBackupImport')}
+                        <input type="file" accept=".json,application/json" className="sr-only" onChange={event => {
+                          const file = event.currentTarget.files?.[0];
+                          event.currentTarget.value = '';
+                          if (file) void importBackup(file);
+                        }} />
+                      </label>
+                    </div>
+                    <p role="status">{backupStatus}</p>
+                    <button className="choice-pill min-h-[44px]" type="button" data-testid="reset-radio-usage" onClick={() => setRadioPlayCounts({})}>{t('settingsRadioUsageReset')}</button>
+                  </div>
+                }
+                autoTranslate={autoTranslate} onAutoTranslate={setAutoTranslate}
+                fontSize={fontSize} fontFamily={fontFamily} onFontSize={setFontSize} onFontFamily={setFontFamily}
+                readerTheme={readerTheme} onReaderTheme={setReaderTheme}
+                newspaperMode={newspaperMode} onNewspaperMode={setNewspaperMode} />
+            </Suspense>
+          </ErrorBoundary>
+        )}
 
         {activeTab === 'settings' && (
-          <SettingsView
-            key={settingsSection}
-            feedHealth={feedHealth}
-            initialSection={settingsSection}
-            initialOnlyFailed={sourcesInitialOnlyFailed}
-            fullTextSourceIds={preferences.fullTextSourceIds ?? []}
-            sources={sources}
-            formatPrefs={formatPrefs}
-            aiConfig={aiConfig}
-            ttsConfig={ttsConfig}
-            notifications={notifications}
-            briefingSettings={briefingSettings}
-            onBriefingSettings={setBriefingSettings}
-            onAdvancedSources={() => openSettings('overview')}
-            onImportSources={imported => {
-              setSources(previous => mergeImportedSources(previous, imported));
-            }}
-            onToggleSource={toggleSubscribe}
-            onSetSourceSubscriptions={setSourceSubscriptions}
-            onAddCustomSource={(src) => setSources((prev) => prev.some(source => source.url === src.url) ? prev : [src, ...prev])}
-            onUpdateSource={updateSource}
-            onRemoveCustomSource={(id) =>
-              setSources((prev) => prev.filter((s) => s.id !== id))
-            }
-            onToggleFullText={(sourceId, enabled) => (enabled ? enableFullTextSource(sourceId) : disableFullTextSource(sourceId))}
-            onRetrySource={handleRetrySource}
-            onUpdateFormatPrefs={setFormatPrefs}
-            onUpdateAIConfig={updateAIConfig}
-            onUpdateTTSConfig={updateTTSConfig}
-            persistWebKeys={persistWebKeys}
-            onTogglePersistWebKeys={togglePersistWebKeys}
-            featureFlags={featureFlags}
-            onUpdateFeatureFlags={setFeatureFlags}
-            pushStatus={pushStatus}
-            pushPermissionDenied={pushPermissionDenied}
-            requestingPushPermission={requestingPushPermission}
-            onUpdateNotifications={next => void handleNotificationSettings(next)}
-            onSendTestNotification={handleSendTestNotification}
-            onResetAlgorithm={() => setProfile(previous => resetProfileWeights(normalizeProfile(previous)))}
-            onBackHome={goBack}
-          />
+          <ErrorBoundary inline resetKey={`settings:${settingsSection}`}>
+            <Suspense fallback={<ViewStatus title={t('loadingView')} />}>
+              <SettingsView
+                key={settingsSection}
+                feedHealth={feedHealth}
+                initialSection={settingsSection}
+                initialExpandAdvanced={settingsExpandAdvanced}
+                initialOnlyFailed={sourcesInitialOnlyFailed}
+                fullTextSourceIds={preferences.fullTextSourceIds ?? []}
+                sources={sources}
+                profile={normalizedProfile}
+                userRegion={preferences.region}
+                contentLanguages={effectiveContentLanguages}
+                preferredFormats={effectivePreferredFormats}
+                staleSources={staleSources}
+                onDismissStaleSource={handleDismissStaleSource}
+                formatPrefs={formatPrefs}
+                aiConfig={aiConfig}
+                ttsConfig={ttsConfig}
+                backgroundPlayback={backgroundPlayback}
+                onBackgroundPlayback={setBackgroundPlayback}
+                androidAutoSettings={featureFlags.androidAuto ? androidAutoSettings : undefined}
+                onAndroidAutoSettings={featureFlags.androidAuto ? setAndroidAutoSettings : undefined}
+                onRefreshAndroidAuto={featureFlags.androidAuto ? async () => {
+                  const { buildAndroidAutoPayload, refreshAndroidAutoNow, syncAndroidAuto } = await import('./lib/androidAuto');
+                  await syncAndroidAuto(
+                    buildAndroidAutoPayload({
+                      settings: androidAutoSettings,
+                      language: activeLanguage,
+                      sources,
+                      articles: allArticles,
+                      radioFavorites,
+                      audioPositions,
+                    }),
+                  );
+                  return refreshAndroidAutoNow();
+                } : undefined}
+                notifications={notifications}
+                briefingSettings={briefingSettings}
+                onBriefingSettings={setBriefingSettings}
+                onAdvancedSources={() => openSettings('formats')}
+                onImportSources={imported => {
+                  setSources(previous => mergeImportedSources(previous, imported));
+                }}
+                onToggleSource={toggleSubscribe}
+                onSetSourceSubscriptions={setSourceSubscriptions}
+                onAddCustomSource={(src) => setSources((prev) => prev.some(source => source.url === src.url) ? prev : [src, ...prev])}
+                onUpdateSource={updateSource}
+                onRemoveCustomSource={(id) =>
+                  setSources((prev) => prev.filter((s) => s.id !== id))
+                }
+                onToggleFullText={(sourceId, enabled) => (enabled ? enableFullTextSource(sourceId) : disableFullTextSource(sourceId))}
+                onRetrySource={handleRetrySource}
+                onUpdateFormatPrefs={setFormatPrefs}
+                onUpdateAIConfig={updateAIConfig}
+                onUpdateTTSConfig={updateTTSConfig}
+                persistWebKeys={persistWebKeys}
+                onTogglePersistWebKeys={togglePersistWebKeys}
+                featureFlags={featureFlags}
+                pushStatus={pushStatus}
+                pushPermissionDenied={pushPermissionDenied}
+                requestingPushPermission={requestingPushPermission}
+                onUpdateNotifications={next => void handleNotificationSettings(next)}
+                onSendTestNotification={handleSendTestNotification}
+                onResetAlgorithm={() => setProfile(previous => resetProfileWeights(normalizeProfile(previous)))}
+                onBackHome={goBack}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
-        </Suspense>
-        </ErrorBoundary>
       </main>
 
       <MobileDock
@@ -1775,24 +2055,26 @@ export default function App() {
 
       {/* Persistent Daily Briefing Dialog + Cross-Tab Mini-Player */}
       {featureFlags.dailyBriefing && (Boolean(location.briefing) || briefingActive) && (
-        <Suspense fallback={null}>
-          <AudioBriefing
-            articles={todayLeadArticles}
-            config={aiConfig}
-            ttsConfig={ttsConfig}
-            cloudTtsEnabled={featureFlags.cloudTts}
-            open={Boolean(location.briefing)}
-            stopSignal={briefingStopSignal}
-            onOpen={() => navigate({ briefing: true })}
-            onClose={goBack}
-            onOpenArticle={handleOpenArticle}
-            onBeforeSpeak={() => {
-              setActiveAudio(null);
-              setAudioQueue([]);
-            }}
-            onPlaybackChange={setBriefingActive}
-          />
-        </Suspense>
+        <ErrorBoundary inline resetKey="briefing" onDismiss={goBack}>
+          <Suspense fallback={null}>
+            <AudioBriefing
+              articles={todayLeadArticles}
+              config={aiConfig}
+              ttsConfig={ttsConfig}
+              cloudTtsEnabled={featureFlags.cloudTts}
+              open={Boolean(location.briefing)}
+              stopSignal={briefingStopSignal}
+              onOpen={() => navigate({ briefing: true })}
+              onClose={goBack}
+              onOpenArticle={handleOpenArticle}
+              onBeforeSpeak={() => {
+                setActiveAudio(null);
+                setAudioQueue([]);
+              }}
+              onPlaybackChange={setBriefingActive}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {/* Persistent Mini-Audio-Player across tabs */}
@@ -1861,20 +2143,24 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-label={t('shortcutsTitle')}
-          onClick={() => setShowShortcutsHelp(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+          onClick={closeShortcutsHelp}
+          className={`fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px] ${
+            reducedMotion ? '' : shortcutsClosing ? 'reader-backdrop-exit' : 'reader-backdrop-enter'
+          }`}
         >
           <div
             onClick={event => event.stopPropagation()}
-            className="settings-group w-full max-w-lg space-y-5 p-5 shadow-2xl"
+            className={`settings-group w-full max-w-lg space-y-5 p-5 shadow-2xl ${
+              reducedMotion ? '' : shortcutsClosing ? 'reader-sheet-exit' : 'reader-sheet-enter'
+            }`}
           >
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-bold text-[var(--ink)]">{t('shortcutsTitle')}</h2>
               <button
                 type="button"
-                onClick={() => setShowShortcutsHelp(false)}
+                onClick={closeShortcutsHelp}
                 aria-label={t('close')}
-                className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
               >
                 <X size={16} aria-hidden="true" />
               </button>

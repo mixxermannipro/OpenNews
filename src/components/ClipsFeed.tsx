@@ -17,7 +17,7 @@ import {
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { safeHref } from '../lib/contentIdentity';
-import type { NewsArticle } from '../types/news';
+import type { AppLanguage, NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
 import {
   buildClipsPlaylist,
   getClipRenderState,
@@ -25,6 +25,7 @@ import {
   type ClipsFeedMode,
   type MediaEntry,
 } from '../lib/clipsEngine';
+import type { UserRegion } from '../lib/regionFormat';
 import { useI18n } from '../lib/i18n';
 import { shareArticle } from '../lib/shareArticle';
 import { ArticleImage } from './ArticleImage';
@@ -43,24 +44,34 @@ export function ClipsFeed({
   loading,
   liked,
   saved,
+  profile,
+  sources,
+  userRegion,
+  contentLanguages,
   onClose,
   onArticle,
   onSources,
   onLike,
   onSave,
   onEngaged,
+  onSkip,
 }: {
   entries: MediaEntry[];
   initialUrl?: string;
   loading: boolean;
   liked: string[];
   saved: string[];
+  profile?: PersonalizationProfile;
+  sources?: readonly NewsSource[];
+  userRegion?: UserRegion;
+  contentLanguages?: readonly AppLanguage[];
   onClose: () => void;
   onArticle: (article: NewsArticle) => void;
   onSources: () => void;
   onLike: (article: NewsArticle) => void;
   onSave: (article: NewsArticle) => void;
   onEngaged: (article: NewsArticle, seconds: number) => void;
+  onSkip?: (article: NewsArticle) => void;
 }) {
   const { t, formatRelative } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -81,12 +92,43 @@ export function ClipsFeed({
   const [bursts, setBursts] = useState<HeartBurst[]>([]);
   const [showHint, setShowHint] = useState(true);
 
-  const playlist = useMemo(() => buildClipsPlaylist(entries, mode, true), [entries, mode]);
+  const playlist = useMemo(
+    () => buildClipsPlaylist(entries, mode, true, { profile, sources, region: userRegion, contentLanguages }),
+    [entries, mode, profile, sources, userRegion, contentLanguages],
+  );
   const items = playlist.items;
   const hasLandscapeVideos = useMemo(
     () => entries.some(({ media }) => !media.portrait && media.type !== 'audio'),
     [entries],
   );
+
+  // Track dwell time per active clip to gently learn from quick skips (< 2.5s without like/save)
+  const activeEnteredRef = useRef<{ index: number; enteredAt: number }>({ index: 0, enteredAt: Date.now() });
+  const likedRef = useRef(liked);
+  likedRef.current = liked;
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
+  const onSkipRef = useRef(onSkip);
+  onSkipRef.current = onSkip;
+
+  useEffect(() => {
+    const prev = activeEnteredRef.current;
+    const now = Date.now();
+    if (prev.index !== activeIndex && prev.index >= 0 && prev.index < items.length) {
+      const dwellMs = now - prev.enteredAt;
+      const prevArticle = items[prev.index]?.article;
+      if (
+        prevArticle
+        && dwellMs >= 250
+        && dwellMs < 2500
+        && !likedRef.current.includes(prevArticle.id)
+        && !savedRef.current.includes(prevArticle.id)
+      ) {
+        onSkipRef.current?.(prevArticle);
+      }
+    }
+    activeEnteredRef.current = { index: activeIndex, enteredAt: now };
+  }, [activeIndex, items]);
 
   const requestClose = useCallback((after?: () => void) => {
     if (closedRef.current) return;
@@ -319,7 +361,7 @@ export function ClipsFeed({
                 setActiveIndex(0);
                 paneRef.current?.scrollTo({ top: 0, behavior: 'instant' });
               }}
-              className={`min-h-[36px] rounded-full px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`tactile-press min-h-[44px] rounded-full px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 mode === 'shorts' ? 'bg-white text-black' : 'text-white/80 hover:text-white'
               }`}
             >
@@ -333,7 +375,7 @@ export function ClipsFeed({
                 setActiveIndex(0);
                 paneRef.current?.scrollTo({ top: 0, behavior: 'instant' });
               }}
-              className={`min-h-[36px] rounded-full px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`tactile-press min-h-[44px] rounded-full px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 mode === 'all-video' ? 'bg-white text-black' : 'text-white/80 hover:text-white'
               }`}
             >
@@ -369,7 +411,7 @@ export function ClipsFeed({
             disabled={activeIndex <= 0}
             aria-label={t('mediaClipsPrev')}
             onClick={() => scrollToIndex(activeIndex - 1)}
-            className="grid h-12 w-12 place-items-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition-all hover:bg-white/20 active:scale-95 disabled:opacity-30"
+            className="tactile-press grid h-12 w-12 place-items-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition-[transform,opacity,background-color] duration-200 hover:bg-white/20 disabled:opacity-30"
           >
             <ChevronUp className="h-6 w-6" aria-hidden="true" />
           </button>
@@ -378,7 +420,7 @@ export function ClipsFeed({
             disabled={activeIndex >= items.length - 1}
             aria-label={t('mediaClipsNext')}
             onClick={() => scrollToIndex(activeIndex + 1)}
-            className="grid h-12 w-12 place-items-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition-all hover:bg-white/20 active:scale-95 disabled:opacity-30"
+            className="tactile-press grid h-12 w-12 place-items-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition-[transform,opacity,background-color] duration-200 hover:bg-white/20 disabled:opacity-30"
           >
             <ChevronDown className="h-6 w-6" aria-hidden="true" />
           </button>
@@ -406,7 +448,7 @@ export function ClipsFeed({
                 key={media.url}
                 data-clip-index={idx}
                 data-media-url={media.url}
-                className="relative flex h-dvh w-full snap-start snap-always items-center justify-center md:pt-16 md:pb-5"
+                className={`relative flex h-dvh w-full snap-start snap-always items-center justify-center md:pt-16 md:pb-5 ${isActive ? '' : 'clips-slide-item'}`}
               >
                 {/* Stage wrapper: full-bleed on mobile; 9:16 card + external right Action Rail on desktop */}
                 <div className="relative flex h-full w-full items-center justify-center md:h-auto md:w-auto md:items-end md:gap-4">

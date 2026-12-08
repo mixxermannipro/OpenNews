@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SecureSecrets.class);
         registerPlugin(NativeAudioPlayer.class);
         registerPlugin(SafeFetch.class);
+        registerPlugin(OpenNewsHaptics.class);
         super.onCreate(state);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override

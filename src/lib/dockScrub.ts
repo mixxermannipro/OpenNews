@@ -1,3 +1,5 @@
+import { isReducedMotionActive, triggerHaptic } from './haptics';
+
 export const DOCK_DRAG_THRESHOLD_PX = 6;
 export const DOCK_CANCEL_MARGIN_Y_PX = 72;
 export const DOCK_CANCEL_MARGIN_X_PX = 48;
@@ -47,27 +49,9 @@ export function resolveDockScrubPosition(
   return { index, continuousIndex };
 }
 
-export function isReducedMotionActive(motionPreference?: string): boolean {
-  if (motionPreference === 'reduced') return true;
-  if (typeof document !== 'undefined' && document.documentElement?.getAttribute('data-motion') === 'reduced') {
-    return true;
-  }
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }
-  return false;
-}
+export { isReducedMotionActive };
 
-/** Triggers a subtle tick haptic feedback on tab change unless reduced motion is active. */
+/** Triggers a subtle tick haptic feedback on tab change unless haptics are disabled or reduced motion is active. */
 export function triggerDockHaptic(motionPreference?: string): boolean {
-  if (isReducedMotionActive(motionPreference)) return false;
-  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-    try {
-      navigator.vibrate(5);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  return false;
+  return triggerHaptic('selection', { motionPreference });
 }

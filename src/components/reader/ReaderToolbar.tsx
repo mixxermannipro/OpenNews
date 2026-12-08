@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronLeft, Columns2, Newspaper, Type } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
+import { triggerHaptic } from '../../lib/haptics';
 import type { ReaderCopy } from '../../lib/readerCopy';
 import type { ReaderSurfaceTheme } from '../../lib/readerExtras';
 import type { ReaderFontFamily, ReaderFontSize } from '../../types/news';
@@ -77,7 +78,10 @@ export function ReaderToolbar({
             aria-label={t('readerNewspaperMode')}
             aria-pressed={newspaperMode}
             title={t('readerNewspaperMode')}
-            onClick={() => onNewspaperMode(!newspaperMode)}
+            onClick={() => {
+              triggerHaptic('toggle');
+              onNewspaperMode(!newspaperMode);
+            }}
           >
             <Newspaper size={18} className={newspaperMode ? 'text-[var(--accent)]' : undefined} aria-hidden="true" />
           </button>
@@ -88,12 +92,15 @@ export function ReaderToolbar({
               className="glass-icon"
               aria-label={t('readerTypography')}
               aria-expanded={showTypography}
-              onClick={onToggleTypography}
+              onClick={() => {
+                triggerHaptic('selection');
+                onToggleTypography();
+              }}
             >
               <Type size={18} aria-hidden="true" />
             </button>
             {showTypography && (
-              <div className="settings-group absolute right-0 top-[calc(100%+0.5rem)] z-30 w-72 max-w-[calc(100vw-2rem)] space-y-3.5 p-4 shadow-xl">
+              <div className="settings-group motion-panel-in absolute right-0 top-[calc(100%+0.5rem)] z-30 w-72 max-w-[calc(100vw-2rem)] space-y-3.5 p-4 shadow-xl">
                 <div className="space-y-1.5">
                   <span className="block text-xs font-semibold text-[var(--muted)]">{t('readerThemeLabel')}</span>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -108,7 +115,10 @@ export function ReaderToolbar({
                         type="button"
                         className="choice-pill inline-flex items-center justify-center gap-1.5 text-xs"
                         aria-pressed={readerTheme === id}
-                        onClick={() => onReaderTheme(id)}
+                        onClick={() => {
+                          if (readerTheme !== id) triggerHaptic('selection');
+                          onReaderTheme(id);
+                        }}
                       >
                         <span
                           className="h-3 w-3 shrink-0 rounded-full border border-black/20 dark:border-white/25"
@@ -128,7 +138,10 @@ export function ReaderToolbar({
                       type="button"
                       className="choice-pill"
                       aria-pressed={fontFamily === 'sans'}
-                      onClick={() => onFontFamily('sans')}
+                      onClick={() => {
+                        if (fontFamily !== 'sans') triggerHaptic('selection');
+                        onFontFamily('sans');
+                      }}
                     >
                       Sans
                     </button>
@@ -136,7 +149,10 @@ export function ReaderToolbar({
                       type="button"
                       className="choice-pill font-editorial-serif"
                       aria-pressed={fontFamily === 'serif'}
-                      onClick={() => onFontFamily('serif')}
+                      onClick={() => {
+                        if (fontFamily !== 'serif') triggerHaptic('selection');
+                        onFontFamily('serif');
+                      }}
                     >
                       Serif
                     </button>
@@ -152,7 +168,10 @@ export function ReaderToolbar({
                         type="button"
                         className="choice-pill"
                         aria-pressed={fontSize === id}
-                        onClick={() => onFontSize(id)}
+                        onClick={() => {
+                          if (fontSize !== id) triggerHaptic('selection');
+                          onFontSize(id);
+                        }}
                       >
                         {label}
                       </button>
@@ -169,7 +188,10 @@ export function ReaderToolbar({
                     type="button"
                     className="choice-pill text-xs"
                     aria-pressed={newspaperMode}
-                    onClick={() => onNewspaperMode(!newspaperMode)}
+                    onClick={() => {
+                      triggerHaptic('toggle');
+                      onNewspaperMode(!newspaperMode);
+                    }}
                   >
                     {newspaperMode ? copy.onLabel : copy.offLabel}
                   </button>
@@ -185,7 +207,10 @@ export function ReaderToolbar({
                       type="button"
                       className="choice-pill text-xs"
                       aria-pressed={twoColumns}
-                      onClick={onToggleTwoColumns}
+                      onClick={() => {
+                        triggerHaptic('toggle');
+                        onToggleTwoColumns();
+                      }}
                     >
                       {twoColumns ? '2' : '1'}
                     </button>
