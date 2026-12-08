@@ -33,6 +33,8 @@ export function SourceIcon({
         <img
           src={`/source-icons/${brand}.png`}
           alt=""
+          width={40}
+          height={40}
           loading="lazy"
           decoding="async"
           onError={() => setFailedId(source.id)}

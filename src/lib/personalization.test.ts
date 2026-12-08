@@ -310,3 +310,103 @@ test('interactive weight helpers boost, dampen, prune near zero, and remove topi
   p = removeSourceWeight(p, 'tagesschau');
   assert.equal(p.sourceWeights.tagesschau, undefined);
 });
+
+test('local format, region, and skip signals influence personalized ranking and reset cleanly', async () => {
+  const {
+    recordArticleRead,
+    recordArticleSkip,
+    recordFormatInteraction,
+    resetProfileWeights,
+    scoreArticle,
+  } = await import('./personalization');
+  const audioArticle: NewsArticle = {
+    ...sampleArticles[1],
+    id: 'audio-at',
+    sourceId: 'orf',
+    sourceName: 'ORF.at',
+    media: [{ type: 'audio', url: 'https://example.org/episode.mp3' }],
+  };
+  const nextUnreadAudio: NewsArticle = {
+    ...audioArticle,
+    id: 'audio-at-unread',
+  };
+  const orfSource = DEFAULT_SOURCES.find(s => s.id === 'orf')!;
+
+  let profile = createDefaultProfile();
+  profile = recordFormatInteraction(profile, 'audio', 2.5, { region: 'AT', sourceId: 'orf' });
+  profile = recordArticleRead(profile, audioArticle, orfSource);
+  assert.ok((profile.formatWeights?.audio ?? 0) > 2);
+  assert.ok((profile.regionWeights?.AT ?? 0) > 0);
+  assert.ok((profile.sourceLastOpenedAt?.orf ?? 0) > 0);
+
+  const lookupSets = { dislikedIds: new Set<string>(), readIds: new Set<string>(), sourcesById: new Map([['orf', orfSource]]) };
+  const boosted = scoreArticle(nextUnreadAudio, profile, new Set(), nowMs, 72, lookupSets);
+  const baseline = scoreArticle(nextUnreadAudio, createDefaultProfile(), new Set(), nowMs, 72, lookupSets);
+  assert.ok(boosted.score > baseline.score);
+
+  const skipped = recordArticleSkip(profile, audioArticle, orfSource);
+  assert.ok((skipped.sourceWeights.orf ?? 0) < (profile.sourceWeights.orf ?? 0));
+  assert.ok((skipped.formatWeights?.audio ?? 0) < (profile.formatWeights?.audio ?? 0));
+
+  const reset = resetProfileWeights(skipped);
+  assert.deepEqual(reset.formatWeights, {});
+  assert.deepEqual(reset.regionWeights, {});
+  assert.deepEqual(reset.sourceLastOpenedAt, {});
+  assert.deepEqual(reset.sourceFirstSeenAt, {});
+  assert.deepEqual(reset.dismissedUnsubscribeIds, []);
+});
+
+test('getStaleSubscribedSources suggests long-unopened sources without mutating subscriptions and respects dismissal', async () => {
+  const {
+    dismissUnsubscribeSuggestion,
+    getStaleSubscribedSources,
+    recordSourceSubscriptions,
+  } = await import('./personalization');
+  const staleNow = nowMs;
+  const oldTs = staleNow - 35 * DAY_MS;
+  const recentTs = staleNow - 2 * DAY_MS;
+
+  const sources = DEFAULT_SOURCES.slice(0, 3).map(src => ({ ...src, subscribed: true }));
+  let profile = createDefaultProfile();
+  profile = recordSourceSubscriptions(profile, sources.map(s => s.id), oldTs);
+  profile = {
+    ...profile,
+    sourceLastOpenedAt: {
+      [sources[0].id]: oldTs,
+      [sources[1].id]: recentTs,
+    },
+  };
+
+  const suggestions = getStaleSubscribedSources(sources, profile, { nowMs: staleNow, staleDays: 21 });
+  assert.deepEqual(
+    suggestions.map(item => item.source.id).sort(),
+    [sources[0].id, sources[2].id].sort(),
+  );
+  assert.ok(suggestions.every(item => item.daysSinceLastOpen >= 35));
+
+  const dismissed = dismissUnsubscribeSuggestion(profile, sources[0].id);
+  const afterDismiss = getStaleSubscribedSources(sources, dismissed, { nowMs: staleNow, staleDays: 21 });
+  assert.deepEqual(afterDismiss.map(item => item.source.id), [sources[2].id]);
+});
+
+test('recommendSourcesForYou suggests unsubscribed sources matching region, language, format, and learned topics', async () => {
+  const { recommendSourcesForYou } = await import('./personalization');
+  const sources = DEFAULT_SOURCES.map(src => ({
+    ...src,
+    subscribed: src.id === 'orf',
+  }));
+  const profile = {
+    ...createDefaultProfile(),
+    topicWeights: { Technologie: 6 },
+    regionWeights: { AT: 4 },
+  };
+  const recs = recommendSourcesForYou(
+    sources,
+    profile,
+    { region: 'AT', contentLanguages: ['de'], preferredFormats: ['text'] },
+    4,
+  );
+  assert.equal(recs.length, 4);
+  assert.ok(recs.every(rec => !rec.source.subscribed));
+  assert.ok(recs.some(rec => rec.source.region === 'AT' || rec.source.category === 'Technologie'));
+});

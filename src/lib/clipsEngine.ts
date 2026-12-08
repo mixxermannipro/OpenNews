@@ -1,12 +1,63 @@
-import type { AppLanguage, NewsArticle, NewsSource } from '../types/news';
+import type { AppLanguage, NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
 import type { PlayableMedia } from './articleMedia';
 import type { StarterPack } from './catalog';
 import type { AudioPositionEntry } from './readerExtras';
+import { normalizeRegionCode, type UserRegion } from './regionFormat';
 import { foldSearchText } from './textSearch';
 
 export interface MediaEntry {
   article: NewsArticle;
   media: PlayableMedia;
+}
+
+export interface MediaRankingOptions {
+  profile?: PersonalizationProfile;
+  sources?: readonly NewsSource[];
+  region?: UserRegion;
+  contentLanguages?: readonly AppLanguage[];
+}
+
+/**
+ * Ranks media entries (video, audio, clips) locally by learned source/topic/region/format
+ * affinity plus user country/language match, while keeping fresh content at the top.
+ */
+export function rankMediaEntries(
+  entries: readonly MediaEntry[],
+  options: MediaRankingOptions = {},
+): MediaEntry[] {
+  const { profile, sources, region, contentLanguages } = options;
+  if (!profile && !region && !contentLanguages?.length) return [...entries];
+
+  const sourceMap = new Map((sources ?? []).map(s => [s.id, s]));
+  const disliked = new Set(profile?.dislikedIds ?? []);
+  const langs = new Set<AppLanguage>(contentLanguages ?? []);
+
+  const scoreEntry = (entry: MediaEntry, index: number): number => {
+    if (disliked.has(entry.article.id)) return -1000;
+    let score = Math.max(0, 10 - index * 0.15);
+    const src = sourceMap.get(entry.article.sourceId);
+    const srcRegion = normalizeRegionCode(src?.region);
+    if (region && region !== 'INT' && srcRegion === region) score += 4;
+    if (src && langs.size > 0 && langs.has(src.language)) score += 3;
+    if (profile) {
+      const srcW = profile.sourceWeights[entry.article.sourceId] ?? 0;
+      const topicW = profile.topicWeights[entry.article.category] ?? 0;
+      const fmtKey = entry.media.type === 'audio' ? 'audio' : entry.media.portrait ? 'clips' : 'video';
+      const fmtW = (profile.formatWeights ?? {})[fmtKey] ?? 0;
+      const regW = srcRegion ? ((profile.regionWeights ?? {})[srcRegion] ?? 0) : 0;
+      score += 3 * Math.tanh(srcW / 4);
+      score += 2.5 * Math.tanh(topicW / 5);
+      score += 1.5 * Math.tanh(fmtW / 4);
+      score += 1.5 * Math.tanh(regW / 4);
+    }
+    return score;
+  };
+
+  return entries
+    .map((entry, index) => ({ entry, score: scoreEntry(entry, index), index }))
+    .filter(item => item.score > -500)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(item => item.entry);
 }
 
 export type ClipsFeedMode = 'shorts' | 'all-video';
@@ -58,9 +109,11 @@ export function buildClipsPlaylist(
   entries: readonly MediaEntry[],
   mode: ClipsFeedMode = 'shorts',
   fallbackToVideos = true,
+  ranking?: MediaRankingOptions,
 ): { items: MediaEntry[]; hasDedicatedShorts: boolean; usingFallback: boolean } {
-  const shorts = entries.filter(({ media }) => media.portrait && media.type !== 'audio');
-  const videos = entries.filter(({ media }) => !media.portrait && media.type !== 'audio');
+  const ordered = ranking ? rankMediaEntries(entries, ranking) : entries;
+  const shorts = ordered.filter(({ media }) => media.portrait && media.type !== 'audio');
+  const videos = ordered.filter(({ media }) => !media.portrait && media.type !== 'audio');
 
   if (mode === 'all-video') {
     return {
@@ -292,6 +345,7 @@ export function selectMediaDiscoverySources(
   lang: AppLanguage,
   filter: MediaTabFilter = 'all',
   limit = 6,
+  prefs?: { region?: UserRegion; contentLanguages?: readonly AppLanguage[]; regionWeights?: Record<string, number> },
 ): NewsSource[] {
   const candidates = sources.filter(source => {
     if (source.format !== 'podcast' || source.subscribed) return false;
@@ -300,10 +354,15 @@ export function selectMediaDiscoverySources(
     return true;
   });
 
+  const preferredLangs = new Set<AppLanguage>(prefs?.contentLanguages?.length ? prefs.contentLanguages : [lang]);
   const score = (source: NewsSource): number => {
     let s = 0;
+    const reg = normalizeRegionCode(source.region);
+    if (prefs?.region && prefs.region !== 'INT' && reg === prefs.region) s += 24;
     if (source.language === lang) s += 40;
+    else if (preferredLangs.has(source.language)) s += 30;
     else if (source.language === 'en') s += 15;
+    if (reg && prefs?.regionWeights?.[reg]) s += 10 * Math.tanh(prefs.regionWeights[reg] / 4);
     if (source.recommended) s += 12;
     if (filter === 'all' && isAudioPodcastSource(source)) s += 4;
     return s;

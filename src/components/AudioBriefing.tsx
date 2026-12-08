@@ -685,7 +685,7 @@ export function AudioBriefing({
                     disabled={activeSegmentIndex <= 0}
                     onClick={() => playFromIndex(Math.max(0, activeSegmentIndex - 1))}
                     aria-label={copy.briefingPrevPoint}
-                    className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)] disabled:opacity-40"
+                    className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)] disabled:opacity-40"
                   >
                     <SkipBack size={15} aria-hidden="true" />
                   </button>
@@ -694,7 +694,7 @@ export function AudioBriefing({
                   type="button"
                   onClick={() => void togglePause()}
                   aria-label={state === 'playing' ? t('briefingPause') : t('briefingResume')}
-                  className="grid h-11 w-11 place-items-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm transition active:scale-95"
+                  className="tactile-press grid h-11 w-11 place-items-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm"
                 >
                   {ttsLoading ? (
                     <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -710,7 +710,7 @@ export function AudioBriefing({
                     disabled={activeSegmentIndex >= segments.length - 1}
                     onClick={() => playFromIndex(Math.min(segments.length - 1, activeSegmentIndex + 1))}
                     aria-label={copy.briefingNextPoint}
-                    className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)] disabled:opacity-40"
+                    className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)] disabled:opacity-40"
                   >
                     <SkipForward size={15} aria-hidden="true" />
                   </button>
@@ -721,7 +721,7 @@ export function AudioBriefing({
                     onClick={() => handleOpenBulletArticle(activeSegment.article!)}
                     aria-label={`${copy.briefingReadStory}: ${activeSegment.article.title}`}
                     title={copy.briefingReadStory}
-                    className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                    className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
                   >
                     <ArrowUpRight size={16} aria-hidden="true" />
                   </button>
@@ -731,7 +731,7 @@ export function AudioBriefing({
                     type="button"
                     onClick={cycleSpeed}
                     aria-label={t('mediaAudioSpeed')}
-                    className="grid h-9 min-w-[2.25rem] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums text-[var(--ink)] transition hover:bg-[var(--control)]"
+                    className="tactile-press grid h-11 min-w-[2.75rem] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums text-[var(--ink)] hover:bg-[var(--control)]"
                   >
                     {speed}×
                   </button>
@@ -740,7 +740,7 @@ export function AudioBriefing({
                   type="button"
                   onClick={stop}
                   aria-label={t('briefingStop')}
-                  className="grid h-10 w-10 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                  className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
                 >
                   <X size={16} aria-hidden="true" />
                 </button>
@@ -750,8 +750,8 @@ export function AudioBriefing({
             {/* Subtle Briefing Segment Progress */}
             <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--control)]" aria-hidden="true">
               <div
-                className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300"
-                style={{ width: `${progressPct}%` }}
+                className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-300"
+                style={{ transform: `scaleX(${Math.min(1, Math.max(0, progressPct / 100))})` }}
               />
             </div>
           </div>

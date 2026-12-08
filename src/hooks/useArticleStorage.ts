@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { safeStorageGetRaw, safeStorageRemove } from '../lib/storage';
 
 type Update<T> = T | ((previous: T) => T);
 const storeName = 'articles';
@@ -18,6 +19,10 @@ function openDatabase() {
     throw error;
   });
   return database;
+}
+
+export function prewarmArticleStorage(): void {
+  void openDatabase().catch(() => {});
 }
 
 async function read<T>(key: string) {
@@ -67,7 +72,7 @@ export function useArticleStorage<T>(key: string, initialValue: T) {
         if (stored !== undefined) {
           value = stored;
         } else {
-          const legacy = localStorage.getItem(key);
+          const legacy = safeStorageGetRaw(key);
           if (legacy !== null) {
             value = JSON.parse(legacy) as T;
             migratedLegacy = true;
@@ -76,7 +81,7 @@ export function useArticleStorage<T>(key: string, initialValue: T) {
         if (!cancelled) setFailed(false);
       } catch {
         try {
-          const legacy = localStorage.getItem(key);
+          const legacy = safeStorageGetRaw(key);
           if (legacy !== null) value = JSON.parse(legacy) as T;
         } catch {
           // Keep the original value on disk for recovery.
@@ -101,11 +106,7 @@ export function useArticleStorage<T>(key: string, initialValue: T) {
     dirtyRef.current = false;
     void write(key, latestValueRef.current).then(() => {
       if (!mountedRef.current) return;
-      try {
-        localStorage.removeItem(key);
-      } catch {
-        // Ignore storage restrictions
-      }
+      safeStorageRemove(key);
       setFailed(false);
     }).catch(() => {
       dirtyRef.current = true;

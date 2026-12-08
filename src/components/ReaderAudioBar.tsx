@@ -36,12 +36,12 @@ export function ReaderAudioBar({
     <div
       role="region"
       aria-label={t('readerReadAloud')}
-      className="mx-3 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[var(--glass-tint)] px-3 py-2 backdrop-blur-xl shadow-lg sm:mx-6"
+      className="reader-audio-bar motion-panel-in mx-3 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3 py-2 shadow-lg sm:mx-6"
     >
       <div className="flex items-center gap-1">
         <button
           type="button"
-          className="grid h-11 w-11 place-items-center rounded-full text-[var(--ink)] hover:bg-[var(--control)]"
+          className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--ink)] hover:bg-[var(--control)]"
           aria-label={t('readerSpeechPrev')}
           onClick={onPrev}
         >
@@ -49,7 +49,7 @@ export function ReaderAudioBar({
         </button>
         <button
           type="button"
-          className="grid h-11 w-11 place-items-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)]"
+          className="tactile-press grid h-11 w-11 place-items-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)]"
           aria-label={speechState === 'playing' ? t('briefingPause') : t('briefingResume')}
           onClick={onTogglePause}
         >
@@ -61,7 +61,7 @@ export function ReaderAudioBar({
         </button>
         <button
           type="button"
-          className="grid h-11 w-11 place-items-center rounded-full text-[var(--ink)] hover:bg-[var(--control)]"
+          className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--ink)] hover:bg-[var(--control)]"
           aria-label={t('readerSpeechNext')}
           onClick={onNext}
         >
@@ -96,7 +96,7 @@ export function ReaderAudioBar({
         </button>
         <button
           type="button"
-          className="grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+          className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
           aria-label={t('readerStopAloud')}
           onClick={onStop}
         >

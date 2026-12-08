@@ -1,6 +1,7 @@
 import { exportOpml, importOpml } from './opml';
 import { createDefaultProfile } from './personalization';
 import { DEFAULT_PREFERENCES, resolveHomeTab, resolveRetention, type AppPreferences } from './preferences';
+import { resolveContentLanguages, resolvePreferredFormats, resolveUserRegion } from './regionFormat';
 import type {
   AppLanguage,
   FeedFormat,
@@ -203,8 +204,23 @@ function sanitizePreferences(raw: unknown): AppPreferences | undefined {
   const editions = new Set(['balanced', 'public', 'analysis', 'technology', 'tabloid']);
   const languages = new Set(['system', 'de', 'en', 'fr', 'es', 'it', 'pt']);
 
+  const resolvedLang = languages.has(String(raw.language))
+    ? (raw.language as AppPreferences['language'])
+    : DEFAULT_PREFERENCES.language;
+  const fallbackLang: AppLanguage = resolvedLang !== 'system' ? resolvedLang : 'de';
+  const region = resolveUserRegion(raw.region);
+  const contentLanguages = Array.isArray(raw.contentLanguages)
+    ? resolveContentLanguages(raw.contentLanguages, fallbackLang)
+    : undefined;
+  const preferredFormats = Array.isArray(raw.preferredFormats)
+    ? resolvePreferredFormats(raw.preferredFormats)
+    : DEFAULT_PREFERENCES.preferredFormats;
+
   return {
-    language: languages.has(String(raw.language)) ? (raw.language as AppPreferences['language']) : DEFAULT_PREFERENCES.language,
+    language: resolvedLang,
+    ...(region && { region }),
+    ...(contentLanguages && { contentLanguages }),
+    preferredFormats,
     accent: accents.has(String(raw.accent)) ? (raw.accent as AppPreferences['accent']) : DEFAULT_PREFERENCES.accent,
     glass: glass.has(String(raw.glass)) ? (raw.glass as AppPreferences['glass']) : DEFAULT_PREFERENCES.glass,
     corners: corners.has(String(raw.corners)) ? (raw.corners as AppPreferences['corners']) : DEFAULT_PREFERENCES.corners,
@@ -376,6 +392,11 @@ export function createDeviceBackup(
       readingSecondsByTopic: profile.readingSecondsByTopic,
       readingSecondsBySource: profile.readingSecondsBySource,
       totalReadingSeconds: profile.totalReadingSeconds,
+      formatWeights: profile.formatWeights ?? {},
+      regionWeights: profile.regionWeights ?? {},
+      sourceLastOpenedAt: profile.sourceLastOpenedAt ?? {},
+      sourceFirstSeenAt: profile.sourceFirstSeenAt ?? {},
+      dismissedUnsubscribeIds: profile.dismissedUnsubscribeIds ?? [],
       ...(profile.weightsUpdatedAt !== undefined && { weightsUpdatedAt: profile.weightsUpdatedAt }),
     },
     bookmarks,
@@ -441,6 +462,11 @@ export function parseDeviceBackup(text: string): ParsedDeviceBackup {
     totalReadingSeconds: typeof rawProfile.totalReadingSeconds === 'number' && Number.isFinite(rawProfile.totalReadingSeconds)
       ? Math.max(0, rawProfile.totalReadingSeconds)
       : 0,
+    formatWeights: sanitizeNumberMap(rawProfile.formatWeights),
+    regionWeights: sanitizeNumberMap(rawProfile.regionWeights),
+    sourceLastOpenedAt: sanitizeNumberMap(rawProfile.sourceLastOpenedAt),
+    sourceFirstSeenAt: sanitizeNumberMap(rawProfile.sourceFirstSeenAt),
+    dismissedUnsubscribeIds: sanitizeStringArray(rawProfile.dismissedUnsubscribeIds, 200, 300),
     ...(typeof rawProfile.weightsUpdatedAt === 'number' && Number.isFinite(rawProfile.weightsUpdatedAt) && {
       weightsUpdatedAt: rawProfile.weightsUpdatedAt,
     }),

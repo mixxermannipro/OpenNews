@@ -35,16 +35,15 @@ export function languageLocale(lang: AppLanguage): string {
   return APP_LANGUAGES.find(item => item.code === lang)?.locale ?? 'de-DE';
 }
 
-import { DE } from './locales/de';
+import type { DE } from './locales/de';
 
 export type TranslationKey = keyof typeof DE;
 export type Dictionary = Record<TranslationKey, string>;
 
-const LOADED_DICTIONARIES: Partial<Record<AppLanguage, Dictionary>> = {
-  de: DE,
-};
+const LOADED_DICTIONARIES: Partial<Record<AppLanguage, Dictionary>> = {};
 
-const LOADERS: Partial<Record<AppLanguage, () => Promise<Dictionary>>> = {
+const LOADERS: Record<AppLanguage, () => Promise<Dictionary>> = {
+  de: () => import('./locales/de').then(m => m.DE),
   en: () => import('./locales/en').then(m => m.EN),
   fr: () => import('./locales/fr').then(m => m.FR),
   es: () => import('./locales/es').then(m => m.ES),
@@ -55,8 +54,7 @@ const LOADERS: Partial<Record<AppLanguage, () => Promise<Dictionary>>> = {
 export async function loadLanguageDictionary(lang: AppLanguage): Promise<Dictionary> {
   const existing = LOADED_DICTIONARIES[lang];
   if (existing) return existing;
-  const loader = LOADERS[lang];
-  if (!loader) return DE;
+  const loader = LOADERS[lang] ?? LOADERS.de;
   const loaded = await loader();
   LOADED_DICTIONARIES[lang] = loaded;
   return loaded;
@@ -67,8 +65,8 @@ export function translate(
   key: TranslationKey,
   params?: Record<string, string | number>,
 ): string {
-  const dict = LOADED_DICTIONARIES[lang] ?? DE;
-  let value = dict[key] ?? DE[key];
+  const dict = LOADED_DICTIONARIES[lang] ?? LOADED_DICTIONARIES.de;
+  let value = dict?.[key] ?? LOADED_DICTIONARIES.de?.[key] ?? String(key);
   if (params) {
     for (const [k, v] of Object.entries(params)) {
       value = value.replaceAll(`{${k}}`, String(v));

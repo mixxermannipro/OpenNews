@@ -1,39 +1,41 @@
 import { Capacitor } from '@capacitor/core';
 import { isDiagnostic, type Diagnostic } from './diagnosticEvents';
+import { safeStorageGet, safeStorageGetRaw, safeStorageRemove, safeStorageSet, safeStorageSetRaw } from './storage';
 
 const key = 'opennews_diagnostics';
 const consentKey = 'opennews_diagnostics_enabled';
 const reportKey = 'opennews_diagnostics_reports';
+
 export function reportsEnabled(): boolean {
-  try { return localStorage.getItem(reportKey) === '1'; } catch { return false; }
+  return safeStorageGetRaw(reportKey) === '1';
 }
 
 export function setReportsEnabled(enabled: boolean) {
-  if (enabled) localStorage.setItem(reportKey, '1');
-  else localStorage.removeItem(reportKey);
+  if (enabled) safeStorageSetRaw(reportKey, '1');
+  else safeStorageRemove(reportKey);
 }
 
 export function diagnosticsEnabled(): boolean {
-  try { return localStorage.getItem(consentKey) === '1'; } catch { return false; }
+  return safeStorageGetRaw(consentKey) === '1';
 }
 
 export function setDiagnosticsEnabled(enabled: boolean) {
-  if (enabled) localStorage.setItem(consentKey, '1');
+  if (enabled) safeStorageSetRaw(consentKey, '1');
   else {
-    localStorage.removeItem(consentKey);
-    localStorage.removeItem(key);
-    localStorage.removeItem(reportKey);
+    safeStorageRemove(consentKey);
+    safeStorageRemove(key);
+    safeStorageRemove(reportKey);
   }
 }
 
 export function getDiagnostics(): { event: Diagnostic; hour: number }[] {
-  try {
-    const data: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(data) ? data.filter(row => row && isDiagnostic(row.event) && Number.isFinite(row.hour))
-      .map(({ event, hour }) => ({ event, hour })).slice(-50) : [];
-  } catch {
-    return [];
-  }
+  const data = safeStorageGet<unknown>(key, []);
+  return Array.isArray(data)
+    ? data
+        .filter((row): row is { event: Diagnostic; hour: number } => Boolean(row) && typeof row === 'object' && isDiagnostic((row as { event?: unknown }).event) && Number.isFinite((row as { hour?: unknown }).hour))
+        .map(({ event, hour }) => ({ event, hour }))
+        .slice(-50)
+    : [];
 }
 
 export function recordDiagnostic(event: Diagnostic) {
@@ -42,15 +44,22 @@ export function recordDiagnostic(event: Diagnostic) {
     const hour = Math.floor(Date.now() / 3_600_000);
     const rows = getDiagnostics();
     if (rows.some(row => row.event === event && row.hour === hour)) return;
-    localStorage.setItem(key, JSON.stringify([...rows.filter(row => hour - row.hour < 168), { event, hour }].slice(-50)));
+    safeStorageSet(key, [...rows.filter(row => hour - row.hour < 168), { event, hour }].slice(-50));
     if (reportsEnabled() && !Capacitor.isNativePlatform()) {
+      const controller = new AbortController();
+      const timer = typeof window !== 'undefined' ? window.setTimeout(() => controller.abort(), 5000) : undefined;
       void fetch('/api/diagnostics', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
+        signal: controller.signal,
         body: JSON.stringify({ event }),
-      }).catch(() => {});
+      })
+        .catch(() => {})
+        .finally(() => {
+          if (timer !== undefined) window.clearTimeout(timer);
+        });
     }
   } catch {
     // Diagnostics must not interfere with the app.

@@ -117,3 +117,20 @@ test('Android Auto catalog is generated from the web catalog', () => {
   const result = spawnSync(process.execPath, ['scripts/sync-android-radio-catalog.mjs', '--check'], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
+
+test('filterRadioStations prioritizes user region, contentLanguages, and learned regionWeights', () => {
+  const austriaFirst = filterRadioStations(RADIO_STATIONS, {
+    language: 'de',
+    region: 'AT',
+    contentLanguages: ['de'],
+  });
+  assert.equal(austriaFirst[0]?.region, 'AT');
+
+  const franceBoosted = filterRadioStations(RADIO_STATIONS, {
+    language: 'de',
+    region: 'FR',
+    contentLanguages: ['fr'],
+    regionWeights: { FR: 5 },
+  });
+  assert.equal(franceBoosted[0]?.region, 'FR');
+});

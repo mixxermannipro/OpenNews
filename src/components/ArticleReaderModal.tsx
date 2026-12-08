@@ -843,14 +843,21 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
           return;
         }
         setLoadingFullText(true);
-        const data: { paragraphs: string[]; headingIndexes?: number[]; ogImage?: string; unavailable?: boolean; blockedWall?: boolean; optOut?: boolean } | null = Capacitor.isNativePlatform()
-          ? await extractNativeArticle(article.link, article.title)
-          : await fetch(
-            `/api/article/extract?url=${encodeURIComponent(article.link)}&title=${encodeURIComponent(article.title.slice(0, 200))}`,
-            { signal: controller.signal },
-          ).then(response => response.ok
-            ? response.json() as Promise<{ paragraphs: string[]; headingIndexes?: number[]; ogImage?: string; unavailable?: boolean; blockedWall?: boolean; optOut?: boolean }>
-            : null);
+        const extractTimeout = window.setTimeout(() => controller.abort(), 15_000);
+        const data: { paragraphs: string[]; headingIndexes?: number[]; ogImage?: string; unavailable?: boolean; blockedWall?: boolean; optOut?: boolean } | null = await (async () => {
+          try {
+            return Capacitor.isNativePlatform()
+              ? await extractNativeArticle(article.link, article.title)
+              : await fetch(
+                `/api/article/extract?url=${encodeURIComponent(article.link)}&title=${encodeURIComponent(article.title.slice(0, 200))}`,
+                { signal: controller.signal },
+              ).then(response => response.ok
+                ? response.json() as Promise<{ paragraphs: string[]; headingIndexes?: number[]; ogImage?: string; unavailable?: boolean; blockedWall?: boolean; optOut?: boolean }>
+                : null);
+          } finally {
+            window.clearTimeout(extractTimeout);
+          }
+        })();
         if (cancelled) return;
         if (data?.optOut) setPublisherOptOut(true);
         if (data?.blockedWall) setBlockedWall(true);
@@ -981,6 +988,22 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     [newspaperMode, bodyParagraphs, headingSet, bodyStart],
   );
 
+  const [isClosing, setIsClosing] = useState(false);
+  const closeTimerRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(closeTimerRef.current), []);
+
+  const requestClose = useCallback(() => {
+    if (isClosing) return;
+    if (reducedMotion) {
+      onClose();
+      return;
+    }
+    setIsClosing(true);
+    closeTimerRef.current = window.setTimeout(() => {
+      onClose();
+    }, 200);
+  }, [isClosing, reducedMotion, onClose]);
+
   const registerBlockNode = (id: string) => (el: HTMLElement | null) => {
     if (el) blockNodesRef.current.set(id, el);
     else blockNodesRef.current.delete(id);
@@ -996,14 +1019,16 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     >
       <div
         aria-hidden="true"
-        onClick={onClose}
-        className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${reducedMotion ? '' : 'reader-backdrop-enter'}`}
+        onClick={requestClose}
+        className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${
+          reducedMotion ? '' : isClosing ? 'reader-backdrop-exit' : 'reader-backdrop-enter'
+        }`}
       />
       <div
         onClick={event => event.stopPropagation()}
         data-reader-theme={resolvedSurfaceTheme !== 'default' ? resolvedSurfaceTheme : undefined}
-        className={`relative flex h-[100dvh] sm:h-[92vh] w-full flex-col overflow-hidden rounded-none sm:rounded-[30px] reader-surface shadow-2xl ring-1 ring-black/10 dark:ring-white/12 transition-[max-width] duration-300 ${
-          reducedMotion ? '' : 'reader-sheet-enter'
+        className={`relative flex h-[100dvh] sm:h-[92vh] w-full flex-col overflow-hidden rounded-none sm:rounded-[30px] reader-surface shadow-2xl ring-1 ring-black/10 dark:ring-white/12 ${
+          reducedMotion ? '' : isClosing ? 'reader-sheet-exit' : 'reader-sheet-enter'
         } ${
           newspaperMode && twoColumns ? 'max-w-5xl' : 'max-w-3xl'
         }`}
@@ -1042,7 +1067,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
             fontSize={fontSize}
             twoColumns={twoColumns}
             copy={copy}
-            onClose={onClose}
+            onClose={requestClose}
             onNewspaperMode={onNewspaperMode}
             onToggleTypography={() => setShowTypography(open => !open)}
             onReaderTheme={onReaderTheme}

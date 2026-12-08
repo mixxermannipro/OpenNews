@@ -1,10 +1,12 @@
 import {
   Bookmark,
   Check,
+  ChevronDown,
   ChevronRight,
   ExternalLink,
   FileText,
   Film,
+  Globe,
   Headphones,
   Heart,
   Layers,
@@ -25,6 +27,7 @@ import {
   extractMediaChannels,
   filterMediaEntries,
   formatDurationLabel,
+  rankMediaEntries,
   selectMediaDiscoverySources,
   selectMediaStarterPacks,
   type MediaEntry,
@@ -42,13 +45,20 @@ import {
   type RadioStation,
 } from '../lib/radioCatalog';
 import type { AudioPositionEntry } from '../lib/readerExtras';
+import {
+  formatRegionBadge,
+  getFormatLabel,
+  partitionByRegionAndLanguage,
+  type ContentFormat,
+  type UserRegion,
+} from '../lib/regionFormat';
 import { shareArticle } from '../lib/shareArticle';
-import type { AIProviderConfig, NewsArticle, NewsSource } from '../types/news';
+import type { AIProviderConfig, AppLanguage, NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
 import { ArticleImage } from './ArticleImage';
 import { ClipsFeed } from './ClipsFeed';
 import { MediaPlayer } from './MediaPlayer';
 import { formatAudioClock, type ActiveAudioTrack } from './MiniAudioPlayer';
-import { RadioHub, RadioQuickStrip } from './RadioHub';
+import { RadioHub } from './RadioHub';
 import { SourceIcon } from './SourceIcon';
 import { TranscriptSummary } from './TranscriptSummary';
 import { ViewStatus } from './ViewStatus';
@@ -66,6 +76,10 @@ export function MediaView({
   aiConfig,
   articles,
   sources = [],
+  profile,
+  userRegion,
+  contentLanguages,
+  preferredFormats,
   hasActiveSources,
   loading,
   background,
@@ -85,6 +99,7 @@ export function MediaView({
   onLike,
   onSave,
   onEngaged,
+  onSkipClip,
   liked,
   saved,
   featureFlags = DEFAULT_FEATURE_FLAGS,
@@ -92,6 +107,10 @@ export function MediaView({
   aiConfig: AIProviderConfig;
   articles: NewsArticle[];
   sources?: NewsSource[];
+  profile?: PersonalizationProfile;
+  userRegion?: UserRegion;
+  contentLanguages?: readonly AppLanguage[];
+  preferredFormats?: readonly ContentFormat[];
   hasActiveSources?: boolean;
   loading: boolean;
   background: boolean;
@@ -111,6 +130,7 @@ export function MediaView({
   onLike: (article: NewsArticle) => void;
   onSave: (article: NewsArticle) => void;
   onEngaged: (article: NewsArticle, seconds: number) => void;
+  onSkipClip?: (article: NewsArticle) => void;
   liked: string[];
   saved: string[];
   featureFlags?: FeatureFlags;
@@ -121,9 +141,23 @@ export function MediaView({
     () => getVisibleMediaFilterKeys(FILTER_KEYS, featureFlags),
     [featureFlags],
   );
-  const [filter, setFilter] = useState<MediaTabFilter>(initialClipUrl && featureFlags.clips ? 'clips' : 'all');
+  const radioOnlyPreferred = Boolean(
+    preferredFormats
+      && preferredFormats.includes('radio')
+      && !preferredFormats.includes('video')
+      && !preferredFormats.includes('audio')
+      && featureFlags.liveRadio,
+  );
+  const [filter, setFilter] = useState<MediaTabFilter>(
+    initialClipUrl && featureFlags.clips
+      ? 'clips'
+      : radioOnlyPreferred && articles.length === 0
+        ? 'radio'
+        : 'all',
+  );
   const [radioGroup, setRadioGroup] = useState<RadioFilterGroup>('all');
   const [selectedChannel, setSelectedChannel] = useState<string | null>(null);
+  const [showAllChannels, setShowAllChannels] = useState(false);
   const [mediaQuery, setMediaQuery] = useState('');
   const [playingUrl, setPlayingUrl] = useState<string>();
   const [startClipUrl, setStartClipUrl] = useState<string | undefined>(initialClipUrl);
@@ -159,10 +193,23 @@ export function MediaView({
     }
   }, [filter, featureFlags.liveRadio, featureFlags.clips]);
 
+  const sourcesById = useMemo(
+    () => new Map(sources.map(source => [source.id, source])),
+    [sources],
+  );
+  const effectiveLangs = useMemo(
+    () => (contentLanguages && contentLanguages.length > 0 ? contentLanguages : [lang]),
+    [contentLanguages, lang],
+  );
+  const mediaRanking = useMemo(
+    () => ({ profile, sources, region: userRegion, contentLanguages: effectiveLangs }),
+    [profile, sources, userRegion, effectiveLangs],
+  );
+
   const allEntries = useMemo(() => collectDistinctMedia(articles), [articles]);
   const searchedEntries = useMemo(
-    () => filterMediaEntries(allEntries, mediaQuery),
-    [allEntries, mediaQuery],
+    () => rankMediaEntries(filterMediaEntries(allEntries, mediaQuery), mediaRanking),
+    [allEntries, mediaQuery, mediaRanking],
   );
 
   // Tab-aware channel strip so switching to Audio only displays podcast channels
@@ -170,6 +217,16 @@ export function MediaView({
     () => extractMediaChannels(searchedEntries, filter),
     [searchedEntries, filter],
   );
+
+  const visibleChannels = useMemo(() => {
+    if (showAllChannels || channels.length <= 6) return channels;
+    const base = channels.slice(0, 6);
+    if (selectedChannel && !base.some(c => c.sourceId === selectedChannel)) {
+      const chosen = channels.find(c => c.sourceId === selectedChannel);
+      if (chosen) return [...base.slice(0, 5), chosen];
+    }
+    return base;
+  }, [channels, showAllChannels, selectedChannel]);
 
   // Auto-clear selected channel if it has no entries in the newly selected format tab
   useEffect(() => {
@@ -185,9 +242,29 @@ export function MediaView({
     [searchedEntries, selectedChannel],
   );
 
+  const hasSearchQuery = mediaQuery.trim().length > 0;
+
+  const { primaryEntries, otherCountryEntries } = useMemo(() => {
+    if (hasSearchQuery || selectedChannel || (!userRegion && (!contentLanguages || contentLanguages.length === 0))) {
+      return { primaryEntries: filteredEntries, otherCountryEntries: [] as MediaEntry[] };
+    }
+    const { primary, otherCountries } = partitionByRegionAndLanguage(
+      filteredEntries,
+      ({ article }) => {
+        const src = sourcesById.get(article.sourceId);
+        return { region: src?.region, language: src?.language };
+      },
+      { region: userRegion, contentLanguages: effectiveLangs },
+    );
+    if (primary.length === 0) {
+      return { primaryEntries: filteredEntries, otherCountryEntries: [] as MediaEntry[] };
+    }
+    return { primaryEntries: primary, otherCountryEntries: otherCountries };
+  }, [filteredEntries, hasSearchQuery, selectedChannel, userRegion, contentLanguages, effectiveLangs, sourcesById]);
+
   const allClipsCount = useMemo(
-    () => buildClipsPlaylist(searchedEntries, 'shorts', false).items.length,
-    [searchedEntries],
+    () => buildClipsPlaylist(searchedEntries, 'shorts', false, mediaRanking).items.length,
+    [searchedEntries, mediaRanking],
   );
   const allVideoCount = useMemo(
     () => searchedEntries.filter(({ media }) => media.type !== 'audio' && !media.portrait).length,
@@ -198,15 +275,29 @@ export function MediaView({
     [searchedEntries],
   );
 
-  const clipsPreview = useMemo(() => buildClipsPlaylist(filteredEntries, 'shorts', false).items, [filteredEntries]);
-  const clipsPlaylist = useMemo(() => buildClipsPlaylist(filteredEntries, 'shorts', true).items, [filteredEntries]);
+  const clipsPreview = useMemo(
+    () => buildClipsPlaylist(primaryEntries, 'shorts', false, mediaRanking).items,
+    [primaryEntries, mediaRanking],
+  );
+  const clipsPlaylist = useMemo(
+    () => buildClipsPlaylist(filteredEntries, 'shorts', true, mediaRanking).items,
+    [filteredEntries, mediaRanking],
+  );
   const videoItems = useMemo(
-    () => filteredEntries.filter(({ media }) => media.type !== 'audio' && !media.portrait),
-    [filteredEntries],
+    () => primaryEntries.filter(({ media }) => media.type !== 'audio' && !media.portrait),
+    [primaryEntries],
   );
   const audioItems = useMemo(
-    () => filteredEntries.filter(({ media }) => media.type === 'audio'),
-    [filteredEntries],
+    () => primaryEntries.filter(({ media }) => media.type === 'audio'),
+    [primaryEntries],
+  );
+  const otherCountryVideoItems = useMemo(
+    () => otherCountryEntries.filter(({ media }) => media.type !== 'audio' && !media.portrait),
+    [otherCountryEntries],
+  );
+  const otherCountryAudioItems = useMemo(
+    () => otherCountryEntries.filter(({ media }) => media.type === 'audio'),
+    [otherCountryEntries],
   );
 
   const continueListening = useMemo(
@@ -225,32 +316,34 @@ export function MediaView({
   }, [lang, filter, subscribedIds]);
 
   const discoverChannels = useMemo(
-    () => selectMediaDiscoverySources(sources, lang, filter, 6),
-    [sources, lang, filter],
+    () => selectMediaDiscoverySources(sources, lang, filter, 6, {
+      region: userRegion,
+      contentLanguages: effectiveLangs,
+      regionWeights: profile?.regionWeights,
+    }),
+    [sources, lang, filter, userRegion, effectiveLangs, profile?.regionWeights],
   );
 
   const filterLabels: Record<MediaTabFilter, string> = {
     all: t('mediaFilterAll'),
-    video: t('mediaFilterVideo'),
-    audio: t('mediaFilterAudio'),
-    radio: copy.radioTab,
-    clips: t('mediaFilterClips'),
+    video: getFormatLabel('video', lang),
+    audio: getFormatLabel('audio', lang),
+    radio: getFormatLabel('radio', lang),
+    clips: getFormatLabel('clips', lang),
   };
-
-  const quickRadioStations = useMemo(
-    () => filterRadioStations(RADIO_STATIONS, { language: lang, favoriteIds: radioFavorites, playCounts: radioPlayCounts }).slice(0, 8),
-    [lang, radioFavorites, radioPlayCounts],
-  );
 
   const visibleRadioStations = useMemo(
     () => filterRadioStations(RADIO_STATIONS, {
       query: mediaQuery,
       group: radioGroup,
       language: lang,
+      region: userRegion,
+      contentLanguages: effectiveLangs,
+      regionWeights: profile?.regionWeights,
       favoriteIds: radioFavorites,
       playCounts: radioPlayCounts,
     }),
-    [mediaQuery, radioGroup, lang, radioFavorites, radioPlayCounts],
+    [mediaQuery, radioGroup, lang, userRegion, effectiveLangs, profile?.regionWeights, radioFavorites, radioPlayCounts],
   );
 
   const filterCounts: Record<MediaTabFilter, number> = {
@@ -708,15 +801,22 @@ export function MediaView({
   };
 
   const hasAnyMedia = allEntries.length > 0;
-  const hasSearchQuery = mediaQuery.trim().length > 0;
+  const prefersVideo = !preferredFormats
+    || preferredFormats.includes('video')
+    || (profile?.formatWeights?.video ?? 0) > 1.5
+    || (profile?.formatWeights?.clips ?? 0) > 1.5;
+  const prefersAudio = !preferredFormats
+    || preferredFormats.includes('audio')
+    || (profile?.formatWeights?.audio ?? 0) > 1.5;
+  const suppressVideoInAll = filter === 'all' && !prefersVideo && audioItems.length > 0;
+  const suppressAudioInAll = filter === 'all' && !prefersAudio && (videoItems.length > 0 || clipsPreview.length > 0);
   const showClipsDialog = featureFlags.clips && filter === 'clips' && clipsPlaylist.length > 0;
   const showEmptyClipsInline = featureFlags.clips && filter === 'clips' && clipsPlaylist.length === 0;
   const showRadioHub = featureFlags.liveRadio && filter === 'radio';
-  const showRadioQuickStrip = featureFlags.liveRadio && (filter === 'all' || filter === 'audio') && !hasSearchQuery;
-  const showShortsShelf = featureFlags.clips && (filter === 'all' || filter === 'video') && clipsPreview.length > 0;
-  const showVideos = (filter === 'all' || filter === 'video') && videoItems.length > 0;
-  const showAudio = (filter === 'all' || filter === 'audio') && audioItems.length > 0;
-  const showContinueListening = (filter === 'all' || filter === 'audio') && continueListening.length > 0;
+  const showShortsShelf = featureFlags.clips && (filter === 'all' || filter === 'video') && !suppressVideoInAll && clipsPreview.length > 0;
+  const showVideos = (filter === 'all' || filter === 'video') && !suppressVideoInAll && videoItems.length > 0;
+  const showAudio = (filter === 'all' || filter === 'audio') && !suppressAudioInAll && audioItems.length > 0;
+  const showContinueListening = (filter === 'all' || filter === 'audio') && !suppressAudioInAll && continueListening.length > 0;
   const showSearchEmpty = !showRadioHub && hasAnyMedia && hasSearchQuery && filteredEntries.length === 0;
   const showFormatEmpty =
     !showRadioHub &&
@@ -726,6 +826,9 @@ export function MediaView({
     !showShortsShelf &&
     !showVideos &&
     !showAudio;
+  const visibleOtherCountryVideos = (filter === 'all' || filter === 'video') && !suppressVideoInAll ? otherCountryVideoItems : [];
+  const visibleOtherCountryAudio = (filter === 'all' || filter === 'audio') && !suppressAudioInAll ? otherCountryAudioItems : [];
+  const otherCountryMediaCount = visibleOtherCountryVideos.length + visibleOtherCountryAudio.length;
 
   return (
     <section aria-labelledby="media-heading" className="screen-entry space-y-6">
@@ -788,7 +891,7 @@ export function MediaView({
               >
                 <span>{filterLabels[key]}</span>
                 {(hasAnyMedia || key === 'radio') && key !== 'all' && count > 0 && (
-                  <span className="ml-1 text-[11px] opacity-65 tabular-nums">{count}</span>
+                  <span className="ml-1 hidden text-[11px] opacity-65 tabular-nums sm:inline">{count}</span>
                 )}
               </button>
             );
@@ -859,7 +962,7 @@ export function MediaView({
             </span>
           </button>
 
-          {channels.map(channel => {
+          {visibleChannels.map(channel => {
             const active = selectedChannel === channel.sourceId;
             return (
               <button
@@ -901,6 +1004,22 @@ export function MediaView({
               </button>
             );
           })}
+
+          {channels.length > 6 && (
+            <button
+              type="button"
+              onClick={() => setShowAllChannels(prev => !prev)}
+              aria-expanded={showAllChannels}
+              className="media-story-btn flex w-[4.5rem] shrink-0 flex-col items-center gap-1.5 text-center"
+            >
+              <span className="grid h-14 w-14 place-items-center rounded-full border border-dashed border-[var(--line)] bg-[var(--panel)] text-xs font-bold text-[var(--muted)] transition hover:border-[var(--accent)] hover:text-[var(--ink)]">
+                {showAllChannels ? '−' : `+${channels.length - 6}`}
+              </span>
+              <span className="w-full truncate text-[11px] font-medium text-[var(--muted)]">
+                {showAllChannels ? t('lessLabel') : t('moreLabel')}
+              </span>
+            </button>
+          )}
         </div>
       )}
 
@@ -912,6 +1031,10 @@ export function MediaView({
           loading={loading}
           liked={liked}
           saved={saved}
+          profile={profile}
+          sources={sources}
+          userRegion={userRegion}
+          contentLanguages={effectiveLangs}
           onClose={() => {
             setFilter('all');
             setStartClipUrl(undefined);
@@ -922,6 +1045,7 @@ export function MediaView({
           onLike={onLike}
           onSave={onSave}
           onEngaged={onEngaged}
+          onSkip={onSkipClip}
         />
       )}
 
@@ -991,6 +1115,8 @@ export function MediaView({
           radioFavoritesSet={radioFavoritesSet}
           hasSearchQuery={hasSearchQuery}
           activeAudioUrl={activeAudioUrl}
+          userRegion={userRegion}
+          contentLanguages={effectiveLangs}
           onClearSearch={() => setMediaQuery('')}
           onTriggerStation={triggerRadioStation}
           onToggleFavorite={onToggleRadioFavorite}
@@ -1261,18 +1387,36 @@ export function MediaView({
         </section>
       )}
 
-      {/* Quick Live Radio Strip in All & Audio Tabs */}
-      {showRadioQuickStrip && (
-        <RadioQuickStrip
-          copy={copy}
-          stations={quickRadioStations}
-          activeAudioUrl={activeAudioUrl}
-          onTriggerStation={triggerRadioStation}
-          onShowAll={() => {
-            setFilter('radio');
-            setPlayingUrl(undefined);
-          }}
-        />
+      {/* Collapsible "Mehr aus anderen Ländern" for media outside the user's chosen region/languages */}
+      {otherCountryMediaCount > 0 && filter !== 'clips' && filter !== 'radio' && !hasSearchQuery && (
+        <details
+          data-testid="more-other-countries"
+          className="cluster-disclosure settings-group overflow-hidden"
+        >
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 text-sm font-semibold text-[var(--ink)] select-none hover:bg-[var(--control)]/40">
+            <span className="flex items-center gap-2 min-w-0">
+              <Globe size={15} className="shrink-0 text-[var(--muted)]" aria-hidden="true" />
+              <span className="truncate">{t('moreOtherCountries')}</span>
+              <span className="shrink-0 text-xs font-medium text-[var(--muted)] tabular-nums">
+                ({otherCountryMediaCount})
+              </span>
+            </span>
+            <ChevronDown size={16} className="shrink-0 text-[var(--muted)]" aria-hidden="true" />
+          </summary>
+          <div className="space-y-5 border-t border-[var(--line)] p-4">
+            <p className="text-xs text-[var(--muted)]">{t('moreOtherCountriesHint')}</p>
+            {visibleOtherCountryVideos.length > 0 && (
+              <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {visibleOtherCountryVideos.slice(0, 6).map(entry => renderVideoCard(entry, false))}
+              </ul>
+            )}
+            {visibleOtherCountryAudio.length > 0 && (
+              <ul className="grid gap-3.5 md:grid-cols-2">
+                {visibleOtherCountryAudio.slice(0, 6).map(entry => renderAudioCard(entry))}
+              </ul>
+            )}
+          </div>
+        </details>
       )}
 
       {/* Persistent Media Channel & Pack Discovery Shelf (zero dead-ends!) */}
@@ -1299,36 +1443,39 @@ export function MediaView({
 
           {onToggleSubscribe && discoverChannels.length > 0 && (
             <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 lg:grid-cols-3">
-              {discoverChannels.map(src => (
-                <div
-                  key={src.id}
-                  className="source-card flex w-[230px] shrink-0 sm:w-auto items-center justify-between gap-3 rounded-[var(--card-radius)] border p-3"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <SourceIcon source={src} size="h-9 w-9" rounded="rounded-full" />
-                    <div className="min-w-0">
-                      <h3 className="truncate text-sm font-bold text-[var(--ink)]">{src.name}</h3>
-                      <p className="truncate text-[11px] font-medium text-[var(--muted)]">
-                        {src.region ? `${src.region} · ` : ''}{categoryLabel(src.category)}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onToggleSubscribe(src.id)}
-                    aria-label={src.subscribed ? `${src.name}: ${t('discoverFollowing')}` : `${src.name}: ${t('discoverFollow')}`}
-                    aria-pressed={src.subscribed}
-                    data-active={src.subscribed || undefined}
-                    className="source-toggle-btn reaction-btn flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+              {discoverChannels.map(src => {
+                const regionBadge = formatRegionBadge(src.region);
+                return (
+                  <div
+                    key={src.id}
+                    className="source-card flex w-[230px] shrink-0 sm:w-auto items-center justify-between gap-3 rounded-[var(--card-radius)] border p-3"
                   >
-                    {src.subscribed ? (
-                      <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-                    ) : (
-                      <Plus className="h-4 w-4" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-              ))}
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <SourceIcon source={src} size="h-9 w-9" rounded="rounded-full" />
+                      <div className="min-w-0">
+                        <h3 className="truncate text-sm font-bold text-[var(--ink)]">{src.name}</h3>
+                        <p className="truncate text-[11px] font-medium text-[var(--muted)]">
+                          {regionBadge ? `${regionBadge} · ` : ''}{categoryLabel(src.category)}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onToggleSubscribe(src.id)}
+                      aria-label={src.subscribed ? `${src.name}: ${t('discoverFollowing')}` : `${src.name}: ${t('discoverFollow')}`}
+                      aria-pressed={src.subscribed}
+                      data-active={src.subscribed || undefined}
+                      className="source-toggle-btn reaction-btn flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+                    >
+                      {src.subscribed ? (
+                        <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+                      ) : (
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>

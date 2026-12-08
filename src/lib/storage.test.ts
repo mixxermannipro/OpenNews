@@ -4,7 +4,16 @@ import { createDeviceBackup, parseDeviceBackup } from './deviceBackup.ts';
 import { DEFAULT_FEATURE_FLAGS, FEATURE_FLAG_KEYS, getVisibleMediaFilterKeys, resolveFeatureFlags } from './featureFlags.ts';
 import { DEFAULT_SOURCES } from './catalog.ts';
 import { mergeCatalogSources } from './sourceCatalogMerge.ts';
-import { recoverStorageSpace, safeStorageGet, safeStorageSet, STORAGE_SCHEMA_KEY, STORAGE_SCHEMA_VERSION } from './storage.ts';
+import {
+  recoverStorageSpace,
+  safeStorageGet,
+  safeStorageGetRaw,
+  safeStorageRemove,
+  safeStorageSet,
+  safeStorageSetRaw,
+  STORAGE_SCHEMA_KEY,
+  STORAGE_SCHEMA_VERSION,
+} from './storage.ts';
 import { runStorageMigrations } from './storageMigrations.ts';
 
 function createQuotaStorage(failFirstN = 0): {
@@ -275,7 +284,7 @@ describe('storage, migrations, backups, and featureFlags', () => {
     );
   });
 
-  it('removes legacy IndexedDB-migrated localStorage keys during recoverStorageSpace', () => {
+  it('removes volatile caches during recoverStorageSpace while preserving opennews_read_articles', () => {
     const { storage, data } = createQuotaStorage(0);
     data.set('opennews_read_articles', JSON.stringify([{ id: '1' }]));
     data.set('opennews_cached_articles', JSON.stringify([{ id: '2' }]));
@@ -283,9 +292,34 @@ describe('storage, migrations, backups, and featureFlags', () => {
 
     const freed = recoverStorageSpace(storage);
     assert.equal(freed, true);
-    assert.equal(data.has('opennews_read_articles'), false);
+    assert.equal(data.has('opennews_read_articles'), true);
     assert.equal(data.has('opennews_cached_articles'), false);
     assert.equal(data.has('opennews_preferences'), true);
+  });
+
+  it('safely reads, writes, and removes raw strings without throwing on restricted storage', () => {
+    const { storage } = createQuotaStorage(0);
+    assert.equal(safeStorageGetRaw('opennews_audio_speed', '1', storage), '1');
+    assert.equal(safeStorageSetRaw('opennews_audio_speed', '1.25', storage).ok, true);
+    assert.equal(safeStorageGetRaw('opennews_audio_speed', '1', storage), '1.25');
+    safeStorageRemove('opennews_audio_speed', storage);
+    assert.equal(safeStorageGetRaw('opennews_audio_speed', '1', storage), '1');
+
+    const broken: Storage = {
+      ...storage,
+      getItem() {
+        throw new Error('SecurityError');
+      },
+      setItem() {
+        throw new Error('SecurityError');
+      },
+      removeItem() {
+        throw new Error('SecurityError');
+      },
+    };
+    assert.equal(safeStorageGetRaw('k', 'fallback', broken), 'fallback');
+    assert.equal(safeStorageSetRaw('k', 'v', broken).ok, false);
+    assert.doesNotThrow(() => safeStorageRemove('k', broken));
   });
 
   it('merges newly added DEFAULT_SOURCES so they can be subscribed', () => {
@@ -350,5 +384,45 @@ describe('storage, migrations, backups, and featureFlags', () => {
     runStorageMigrations(localNative, null, { isNative: true });
     assert.equal(localNative.getItem('opennews_web_secret_ai_api_key'), null);
     assert.equal(JSON.parse(localNative.getItem('opennews_ai_config') || '{}').apiKey, 'AIza-native');
+  });
+
+  it('migrates legacy v2 user preferences to v3 without losing settings or renaming storage keys', () => {
+    const { storage: local } = createQuotaStorage(0);
+    local.setItem(STORAGE_SCHEMA_KEY, '2');
+    local.setItem('opennews_formats', JSON.stringify({
+      rss: true,
+      atom: true,
+      json: true,
+      podcasts: false,
+      openData: true,
+    }));
+    local.setItem('opennews_preferences', JSON.stringify({
+      language: 'de',
+      accent: 'green',
+      home: 'Alle',
+      retention: '999',
+      region: 'AT',
+      topics: ['Politik', 'Technologie'],
+      fullTextSourceIds: ['derstandard'],
+      hero: false,
+      images: true,
+    }));
+
+    const version = runStorageMigrations(local, null, { isNative: false });
+    assert.equal(version, 3);
+    assert.equal(local.getItem(STORAGE_SCHEMA_KEY), '3');
+
+    const migrated = JSON.parse(local.getItem('opennews_preferences') || '{}') as Record<string, unknown>;
+    assert.equal(migrated.home, 'Neueste');
+    assert.equal(migrated.retention, '4');
+    assert.equal(migrated.accent, 'green');
+    assert.equal(migrated.region, 'AT');
+    assert.equal(migrated.hero, false);
+    assert.deepEqual(migrated.topics, ['Politik', 'Technologie']);
+    assert.deepEqual(migrated.fullTextSourceIds, ['derstandard']);
+    // Podcasts disabled in legacy opennews_formats => audio omitted from derived preferredFormats
+    assert.deepEqual(migrated.preferredFormats, ['text', 'video', 'radio']);
+    // Original storage key remains intact
+    assert.ok(local.getItem('opennews_formats') !== null);
   });
 });

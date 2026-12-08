@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, ExternalLink, Headphones, ListMusic, Moon, Paus
 import type { PlayableMedia } from '../lib/articleMedia';
 import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
 import { safeHref } from '../lib/contentIdentity';
+import { triggerHaptic } from '../lib/haptics';
 import { useI18n } from '../lib/i18n';
 import { getMediaCopy } from '../lib/mediaCopy';
 import {
@@ -18,6 +19,7 @@ import {
   type NativeAudioPlaybackState,
 } from '../lib/nativeAudio';
 import type { AIProviderConfig, NewsArticle } from '../types/news';
+import { safeStorageGetRaw, safeStorageSetRaw } from '../lib/storage';
 import { ArticleImage } from './ArticleImage';
 import { TranscriptSummary } from './TranscriptSummary';
 
@@ -38,15 +40,11 @@ const SPEEDS = [0.85, 1, 1.25, 1.5, 1.75, 2] as const;
 const AUDIO_SPEED_STORAGE_KEY = 'opennews_audio_speed';
 
 function loadSavedSpeedIndex(): number {
-  try {
-    const raw = localStorage.getItem(AUDIO_SPEED_STORAGE_KEY);
-    if (!raw) return 1;
-    const parsed = Number(raw);
-    const idx = SPEEDS.findIndex(s => s === parsed);
-    return idx >= 0 ? idx : 1;
-  } catch {
-    return 1;
-  }
+  const raw = safeStorageGetRaw(AUDIO_SPEED_STORAGE_KEY);
+  if (!raw) return 1;
+  const parsed = Number(raw);
+  const idx = SPEEDS.findIndex(s => s === parsed);
+  return idx >= 0 ? idx : 1;
 }
 
 type SleepTimerChoice = null | 15 | 30 | 45 | 'end-of-episode';
@@ -196,6 +194,7 @@ export function MiniAudioPlayer({
   }, [sleepChoice, nativeMode]);
 
   const cycleSleepTimer = () => {
+    triggerHaptic('selection');
     const choices = isLive ? LIVE_SLEEP_CHOICES : EPISODE_SLEEP_CHOICES;
     const idx = choices.indexOf(sleepChoice);
     const next = choices[(idx + 1) % choices.length];
@@ -465,11 +464,7 @@ export function MiniAudioPlayer({
   const lastToggleSignalRef = useRef(togglePlaySignal);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(AUDIO_SPEED_STORAGE_KEY, String(SPEEDS[speedIndex]));
-    } catch {
-      // Ignore storage quota / privacy mode errors
-    }
+    safeStorageSetRaw(AUDIO_SPEED_STORAGE_KEY, String(SPEEDS[speedIndex]));
   }, [speedIndex]);
 
   const togglePlay = () => {
@@ -664,11 +659,14 @@ export function MiniAudioPlayer({
                     {onRemoveQueuedTrack && (
                       <button
                         type="button"
-                        onClick={() => onRemoveQueuedTrack(idx)}
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          onRemoveQueuedTrack(idx);
+                        }}
                         aria-label={`${item.article.title}: ${t('sourcesDelete')}`}
-                        className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                        className="tactile-press grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
                       >
-                        <Trash2 size={13} aria-hidden="true" />
+                        <Trash2 size={14} aria-hidden="true" />
                       </button>
                     )}
                   </li>
@@ -748,18 +746,24 @@ export function MiniAudioPlayer({
             {!isLive && (
               <button
                 type="button"
-                onClick={() => seekBy(-15)}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  seekBy(-15);
+                }}
                 aria-label={t('mediaAudioBack15')}
-                className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
               >
                 <RotateCcw size={15} aria-hidden="true" />
               </button>
             )}
             <button
               type="button"
-              onClick={togglePlay}
+              onClick={() => {
+                triggerHaptic('toggle');
+                togglePlay();
+              }}
               aria-label={playing ? t('mediaClipsPause') : t('mediaClipsPlay')}
-              className="grid h-10 w-10 place-items-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm transition active:scale-95"
+              className="tactile-press grid h-11 w-11 place-items-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm"
             >
               {playing ? (
                 <Pause size={16} fill="currentColor" aria-hidden="true" />
@@ -770,9 +774,12 @@ export function MiniAudioPlayer({
             {!isLive && (
               <button
                 type="button"
-                onClick={() => seekBy(30)}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  seekBy(30);
+                }}
                 aria-label={t('mediaAudioForward30')}
-                className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
               >
                 <RotateCw size={15} aria-hidden="true" />
               </button>
@@ -780,10 +787,13 @@ export function MiniAudioPlayer({
             {!isLive && nextTrack && onNextTrack && (
               <button
                 type="button"
-                onClick={onNextTrack}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  onNextTrack();
+                }}
                 title={`${copy.nextEpisode}: ${nextTrack.article.title}`}
                 aria-label={`${copy.nextEpisode}: ${nextTrack.article.title}`}
-                className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
               >
                 <SkipForward size={15} aria-hidden="true" />
               </button>
@@ -791,9 +801,12 @@ export function MiniAudioPlayer({
             {!isLive && (
               <button
                 type="button"
-                onClick={() => setSpeedIndex(i => (i + 1) % SPEEDS.length)}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setSpeedIndex(i => (i + 1) % SPEEDS.length);
+                }}
                 aria-label={t('mediaAudioSpeed')}
-                className="grid h-9 min-w-[2.25rem] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums text-[var(--ink)] transition hover:bg-[var(--control)]"
+                className="tactile-press grid h-11 min-w-[2.75rem] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums text-[var(--ink)] hover:bg-[var(--control)]"
               >
                 {speed}×
               </button>
@@ -804,7 +817,7 @@ export function MiniAudioPlayer({
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={copy.openOriginal}
-                className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
               >
                 <Radio size={15} aria-hidden="true" />
               </a>
@@ -814,7 +827,7 @@ export function MiniAudioPlayer({
               onClick={cycleSleepTimer}
               aria-label={copy.sleepTimer}
               title={sleepBadge ? `${copy.sleepTimer}: ${sleepBadge}` : copy.sleepTimer}
-              className={`inline-flex h-9 items-center gap-1 rounded-full px-2 text-[11px] font-bold transition ${
+              className={`tactile-press inline-flex h-11 min-w-[2.75rem] items-center justify-center gap-1 rounded-full px-2 text-[11px] font-bold ${
                 sleepChoice
                   ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
                   : 'text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]'
@@ -826,11 +839,14 @@ export function MiniAudioPlayer({
             {!isLive && (
               <button
                 type="button"
-                onClick={() => setExpanded(prev => !prev)}
+                onClick={() => {
+                  triggerHaptic('toggle');
+                  setExpanded(prev => !prev);
+                }}
                 aria-expanded={expanded}
                 aria-label={t('miniPlayerExpand')}
                 title={t('miniPlayerExpand')}
-                className={`inline-flex h-9 items-center gap-1 rounded-full px-2 text-[11px] font-bold transition ${
+                className={`tactile-press inline-flex h-11 min-w-[2.75rem] items-center justify-center gap-1 rounded-full px-2 text-[11px] font-bold ${
                   expanded
                     ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
                     : 'text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]'
@@ -844,7 +860,7 @@ export function MiniAudioPlayer({
               type="button"
               onClick={handleClose}
               aria-label={t('miniPlayerClose')}
-              className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--control)] hover:text-[var(--ink)]"
+              className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
             >
               <X size={16} aria-hidden="true" />
             </button>

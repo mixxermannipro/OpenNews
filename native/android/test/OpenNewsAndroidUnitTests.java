@@ -434,4 +434,19 @@ public class OpenNewsAndroidUnitTests {
             assertNotNull(expected);
         }
     }
+
+    @Test
+    public void widgetManualAndPeriodicJobIdsAreDistinct() {
+        assertTrue(WidgetRefreshService.JOB_ID != WidgetRefreshService.MANUAL_JOB_ID);
+    }
+
+    @Test
+    public void widgetRefreshDeadlineBoundsFutureWaitTime() {
+        long start = 1_000_000L;
+        long deadline = start + WidgetRefreshService.REFRESH_WALL_CLOCK_BUDGET_MS;
+        assertEquals(15_000L, WidgetRefreshService.remainingBudgetMs(deadline, start, 15_000L));
+        assertEquals(5_000L, WidgetRefreshService.remainingBudgetMs(deadline, deadline - 5_000L, 15_000L));
+        assertEquals(0L, WidgetRefreshService.remainingBudgetMs(deadline, deadline, 15_000L));
+        assertEquals(0L, WidgetRefreshService.remainingBudgetMs(deadline, deadline + 1_000L, 15_000L));
+    }
 }

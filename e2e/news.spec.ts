@@ -168,7 +168,8 @@ test('opens portrait clips full-screen, keeps the sound choice and closes the pl
   await page.reload();
   await enterApp(page);
   await page.getByRole('button', { name: 'Video & Audio' }).click();
-  await page.getByRole('button', { name: 'Testclip 1' }).click();
+  const clipsRail = page.getByRole('region', { name: 'Kurze Clips' });
+  await clipsRail.getByRole('button', { name: 'Testclip 1', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Clips' });
   await expect(dialog).toBeVisible();
   expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
@@ -398,7 +399,7 @@ test('keeps notification and personalization settings in their own groups on the
   await notifications.click();
   await expect(notifications).toBeChecked();
   await page.getByRole('button', { name: 'Zurück', exact: true }).click();
-  await page.getByRole('button', { name: 'KI & Personalisierung', exact: true }).click();
+  await page.getByRole('button', { name: 'KI (optional)', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Algorithmus zurücksetzen' })).toBeVisible();
 });
 
@@ -413,7 +414,7 @@ test('offers a project contact link for voluntary beta feedback and privacy requ
   );
 
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
-  await page.getByRole('button', { name: 'Datenschutz', exact: true }).click();
+  await page.getByRole('button', { name: 'Daten & Datenschutz', exact: true }).click();
   await expect(
     page.locator(`a[href^="mailto:"], a[href="${expectedIssueLink}"]`).first(),
   ).toBeVisible();

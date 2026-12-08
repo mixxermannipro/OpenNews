@@ -79,7 +79,7 @@ test('completes core flow: onboarding, feed, reader summary + opt-in full text, 
   // 6. Export profile JSON backup
   await page.getByRole('button', { name: 'Profil', exact: true }).click();
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
-  await page.getByRole('button', { name: 'Datenschutz', exact: true }).click();
+  await page.getByRole('button', { name: 'Daten & Datenschutz', exact: true }).click();
 
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Sicherung exportieren' }).click();
@@ -108,7 +108,7 @@ test('completes core flow: onboarding, feed, reader summary + opt-in full text, 
   await page.getByRole('button', { name: 'Einrichtung überspringen' }).click();
   await page.getByRole('button', { name: 'Profil', exact: true }).click();
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
-  await page.getByRole('button', { name: 'Datenschutz', exact: true }).click();
+  await page.getByRole('button', { name: 'Daten & Datenschutz', exact: true }).click();
 
   await page.locator('input[type="file"][accept*="json"]').setInputFiles(backupPath);
   await expect(page.getByRole('status').filter({ hasText: /\S+/ }).first()).toBeVisible();

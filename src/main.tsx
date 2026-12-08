@@ -1,44 +1,68 @@
-import {createRoot} from 'react-dom/client';
+import { createRoot } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
-import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 import { installDiagnostics } from './lib/diagnostics';
 import { loadLanguageDictionary, resolveLanguage } from './lib/i18n';
+import { prefetchInitialFeeds } from './lib/initialFeedPrefetch';
 import { notifyUpdateAvailable } from './lib/pwaUpdates';
+import { safeStorageGet } from './lib/storage';
+import { prewarmArticleStorage } from './hooks/useArticleStorage';
 
 installDiagnostics();
 
 function readStoredLanguage(): string | undefined {
-  try {
-    const raw = localStorage.getItem('opennews_preferences');
-    if (!raw) return undefined;
-    const parsed = JSON.parse(raw) as { language?: string };
-    return typeof parsed.language === 'string' ? parsed.language : undefined;
-  } catch {
-    return undefined;
+  const parsed = safeStorageGet<{ language?: unknown } | null>('opennews_preferences', null);
+  return typeof parsed?.language === 'string' ? parsed.language : undefined;
+}
+
+function scheduleServiceWorkerSetup() {
+  const run = async () => {
+    if (Capacitor.isNativePlatform()) {
+      const serviceWorker = navigator.serviceWorker;
+      if (serviceWorker?.controller) {
+        const registrations = await serviceWorker.getRegistrations();
+        const removed = await Promise.all(registrations.map(registration => registration.unregister()));
+        if (removed.some(Boolean)) {
+          window.location.reload();
+        }
+      }
+      return;
+    }
+    try {
+      const { registerSW } = await import('virtual:pwa-register');
+      const updateSW = registerSW({
+        onNeedRefresh() {
+          notifyUpdateAvailable(() => updateSW(true));
+        },
+      });
+    } catch {
+      // Service worker registration is non-critical in unsupported contexts
+    }
+  };
+
+  const trigger = () => {
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+    if (typeof ric === 'function') {
+      ric(() => { void run(); }, { timeout: 2500 });
+    } else {
+      window.setTimeout(() => { void run(); }, 1200);
+    }
+  };
+
+  if (document.readyState === 'complete') {
+    trigger();
+  } else {
+    window.addEventListener('load', trigger, { once: true });
   }
 }
 
 async function start() {
-  if (Capacitor.isNativePlatform()) {
-    const serviceWorker = navigator.serviceWorker;
-    if (serviceWorker?.controller) {
-      const registrations = await serviceWorker.getRegistrations();
-      const removed = await Promise.all(registrations.map(registration => registration.unregister()));
-      if (removed.some(Boolean)) {
-        window.location.reload();
-        return;
-      }
-    }
-  } else {
-    const updateSW = registerSW({
-      onNeedRefresh() {
-        notifyUpdateAvailable(() => updateSW(true));
-      },
-    });
-  }
+  // Kick off IndexedDB open + first feed batch in parallel with locale loading before React mounts
+  prewarmArticleStorage();
+  prefetchInitialFeeds();
+
   const initialLang = resolveLanguage(readStoredLanguage());
   await loadLanguageDictionary(initialLang).catch(() => {});
   createRoot(document.getElementById('root')!).render(
@@ -46,6 +70,9 @@ async function start() {
       <App />
     </ErrorBoundary>,
   );
+
+  // Defer PWA service-worker registration until after first paint / load
+  scheduleServiceWorkerSetup();
 }
 
 void start();

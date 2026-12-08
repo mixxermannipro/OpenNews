@@ -1,4 +1,14 @@
-import type { AISummaryResult, NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
+import type { AISummaryResult, AppLanguage, NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
+import {
+  isAudioPodcastSource,
+  isVideoSource,
+  matchesUserRegionOrLanguage,
+  normalizeRegionCode,
+  type ContentFormat,
+  type UserRegion,
+} from './regionFormat';
+
+export type LearnedFormat = 'text' | 'audio' | 'video' | 'radio' | 'clips';
 
 export function createDefaultProfile(): PersonalizationProfile {
   return {
@@ -12,6 +22,11 @@ export function createDefaultProfile(): PersonalizationProfile {
     readingSecondsByTopic: {},
     readingSecondsBySource: {},
     totalReadingSeconds: 0,
+    formatWeights: {},
+    regionWeights: {},
+    sourceLastOpenedAt: {},
+    sourceFirstSeenAt: {},
+    dismissedUnsubscribeIds: [],
   };
 }
 
@@ -27,22 +42,46 @@ export function normalizeProfile(raw: Partial<PersonalizationProfile> | null | u
     readingSecondsByTopic: raw.readingSecondsByTopic || {},
     readingSecondsBySource: raw.readingSecondsBySource || {},
     totalReadingSeconds: typeof raw.totalReadingSeconds === 'number' ? raw.totalReadingSeconds : 0,
+    formatWeights: raw.formatWeights || {},
+    regionWeights: raw.regionWeights || {},
+    sourceLastOpenedAt: raw.sourceLastOpenedAt || {},
+    sourceFirstSeenAt: raw.sourceFirstSeenAt || {},
+    dismissedUnsubscribeIds: Array.isArray(raw.dismissedUnsubscribeIds) ? raw.dismissedUnsubscribeIds : [],
   };
 }
 
 const WEIGHT_HALF_LIFE_MS = 21 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function weightUpdateTime() {
   const hour = 60 * 60 * 1000;
   return Math.floor(Date.now() / hour) * hour;
 }
 
+export function inferArticleFormat(article: NewsArticle, source?: NewsSource): LearnedFormat {
+  const media = article.media ?? [];
+  if (media.some(m => (m.type === 'video' || m.type === 'youtube') && m.portrait)) {
+    return 'clips';
+  }
+  if (article.videoUrl || article.youtubeId || media.some(m => m.type === 'video' || m.type === 'youtube')) {
+    return 'video';
+  }
+  if (article.audioUrl || media.some(m => m.type === 'audio')) {
+    return 'audio';
+  }
+  if (source) {
+    if (isVideoSource(source)) return 'video';
+    if (isAudioPodcastSource(source)) return 'audio';
+  }
+  return 'text';
+}
+
 export function decayProfileWeights(profile: PersonalizationProfile, now = Date.now()): PersonalizationProfile {
   if (profile.weightsUpdatedAt === undefined) return { ...profile, weightsUpdatedAt: now };
   if (now <= profile.weightsUpdatedAt) return profile;
   const factor = 2 ** (-(now - profile.weightsUpdatedAt) / WEIGHT_HALF_LIFE_MS);
-  const decay = (weights: Record<string, number>) => Object.fromEntries(
-    Object.entries(weights).map(([key, value]) => [key, value * factor]).filter(([, value]) => Math.abs(Number(value)) >= 0.01)
+  const decay = (weights: Record<string, number> | undefined) => Object.fromEntries(
+    Object.entries(weights ?? {}).map(([key, value]) => [key, value * factor]).filter(([, value]) => Math.abs(Number(value)) >= 0.01)
   );
   return {
     ...profile,
@@ -50,11 +89,24 @@ export function decayProfileWeights(profile: PersonalizationProfile, now = Date.
     topicWeights: decay(profile.topicWeights),
     sourceWeights: decay(profile.sourceWeights),
     keywordWeights: decay(profile.keywordWeights),
+    formatWeights: decay(profile.formatWeights),
+    regionWeights: decay(profile.regionWeights),
   };
 }
 
 export function resetProfileWeights(profile: PersonalizationProfile): PersonalizationProfile {
-  return { ...profile, topicWeights: {}, sourceWeights: {}, keywordWeights: {}, weightsUpdatedAt: weightUpdateTime() };
+  return {
+    ...profile,
+    topicWeights: {},
+    sourceWeights: {},
+    keywordWeights: {},
+    formatWeights: {},
+    regionWeights: {},
+    sourceLastOpenedAt: {},
+    sourceFirstSeenAt: {},
+    dismissedUnsubscribeIds: [],
+    weightsUpdatedAt: weightUpdateTime(),
+  };
 }
 
 export function adjustTopicWeight(
@@ -95,8 +147,8 @@ export function removeSourceWeight(profile: PersonalizationProfile, sourceId: st
   return { ...profile, sourceWeights: next, weightsUpdatedAt: weightUpdateTime() };
 }
 
-function adjustWeight(map: Record<string, number>, key: string, delta: number): Record<string, number> {
-  const next = { ...map };
+function adjustWeight(map: Record<string, number> | undefined, key: string, delta: number): Record<string, number> {
+  const next = { ...(map ?? {}) };
   const val = Math.round(((next[key] ?? 0) + delta) * 100) / 100;
   if (Math.abs(val) < 0.05) {
     delete next[key];
@@ -106,9 +158,80 @@ function adjustWeight(map: Record<string, number>, key: string, delta: number): 
   return next;
 }
 
+export function recordFormatInteraction(
+  profile: PersonalizationProfile,
+  format: LearnedFormat,
+  delta: number,
+  options: { region?: string; sourceId?: string; nowMs?: number } = {},
+): PersonalizationProfile {
+  if (!Number.isFinite(delta) || delta === 0) return profile;
+  const decayed = decayProfileWeights(profile, weightUpdateTime());
+  const regionCode = normalizeRegionCode(options.region);
+  const nextFormatWeights = adjustWeight(decayed.formatWeights, format, delta);
+  const nextRegionWeights = regionCode
+    ? adjustWeight(decayed.regionWeights, regionCode, delta * 0.7)
+    : (decayed.regionWeights ?? {});
+  const nextSourceWeights = options.sourceId
+    ? adjustWeight(decayed.sourceWeights, options.sourceId, delta * 0.6)
+    : decayed.sourceWeights;
+  const nextLastOpened = options.sourceId && delta > 0
+    ? { ...(decayed.sourceLastOpenedAt ?? {}), [options.sourceId]: options.nowMs ?? Date.now() }
+    : (decayed.sourceLastOpenedAt ?? {});
+
+  return {
+    ...decayed,
+    formatWeights: nextFormatWeights,
+    regionWeights: nextRegionWeights,
+    sourceWeights: nextSourceWeights,
+    sourceLastOpenedAt: nextLastOpened,
+  };
+}
+
+/**
+ * Records a gentle negative signal when a user skips a clip or story quickly.
+ * Never removes or blocks the source; simply teaches local ranking preferences.
+ */
+export function recordArticleSkip(
+  profile: PersonalizationProfile,
+  article: NewsArticle,
+  source?: NewsSource,
+): PersonalizationProfile {
+  const decayed = decayProfileWeights(profile, weightUpdateTime());
+  const format = inferArticleFormat(article, source);
+  const regionCode = normalizeRegionCode(source?.region);
+  return {
+    ...decayed,
+    topicWeights: adjustWeight(decayed.topicWeights, article.category, -0.35),
+    sourceWeights: adjustWeight(decayed.sourceWeights, article.sourceId, -0.45),
+    formatWeights: adjustWeight(decayed.formatWeights, format, -0.5),
+    regionWeights: regionCode
+      ? adjustWeight(decayed.regionWeights, regionCode, -0.25)
+      : (decayed.regionWeights ?? {}),
+  };
+}
+
+export function recordSourceSubscriptions(
+  profile: PersonalizationProfile,
+  sourceIds: readonly string[],
+  nowMs: number = Date.now(),
+): PersonalizationProfile {
+  const existing = profile.sourceFirstSeenAt ?? {};
+  let changed = false;
+  const next = { ...existing };
+  for (const id of sourceIds) {
+    if (!next[id]) {
+      next[id] = nowMs;
+      changed = true;
+    }
+  }
+  if (!changed) return profile;
+  return { ...profile, sourceFirstSeenAt: next };
+}
+
 export function toggleArticleLike(
   profile: PersonalizationProfile,
-  article: NewsArticle
+  article: NewsArticle,
+  source?: NewsSource,
 ): PersonalizationProfile {
   profile = decayProfileWeights(profile, weightUpdateTime());
   const alreadyLiked = profile.likedIds.includes(article.id);
@@ -116,9 +239,17 @@ export function toggleArticleLike(
   const topicDelta = alreadyLiked ? -3 : wasDisliked ? 5.5 : 3;
   const sourceDelta = alreadyLiked ? -3 : wasDisliked ? 4.5 : 3;
   const keywordDelta = alreadyLiked ? -1 : wasDisliked ? 2.2 : 1;
+  const formatDelta = alreadyLiked ? -1.2 : wasDisliked ? 2.0 : 1.2;
+  const regionDelta = alreadyLiked ? -1.0 : wasDisliked ? 1.6 : 1.0;
 
-  let topicWeights = adjustWeight(profile.topicWeights, article.category, topicDelta);
-  let sourceWeights = adjustWeight(profile.sourceWeights, article.sourceId, sourceDelta);
+  const topicWeights = adjustWeight(profile.topicWeights, article.category, topicDelta);
+  const sourceWeights = adjustWeight(profile.sourceWeights, article.sourceId, sourceDelta);
+  const format = inferArticleFormat(article, source);
+  const formatWeights = adjustWeight(profile.formatWeights, format, formatDelta);
+  const regionCode = normalizeRegionCode(source?.region);
+  const regionWeights = regionCode
+    ? adjustWeight(profile.regionWeights, regionCode, regionDelta)
+    : (profile.regionWeights ?? {});
   let keywordWeights = { ...profile.keywordWeights };
   for (const kw of article.keywords.slice(0, 6)) {
     keywordWeights = adjustWeight(keywordWeights, kw, keywordDelta);
@@ -135,12 +266,15 @@ export function toggleArticleLike(
     topicWeights,
     sourceWeights,
     keywordWeights,
+    formatWeights,
+    regionWeights,
   };
 }
 
 export function toggleArticleDislike(
   profile: PersonalizationProfile,
-  article: NewsArticle
+  article: NewsArticle,
+  source?: NewsSource,
 ): PersonalizationProfile {
   profile = decayProfileWeights(profile, weightUpdateTime());
   const alreadyDisliked = profile.dislikedIds.includes(article.id);
@@ -148,6 +282,8 @@ export function toggleArticleDislike(
   const topicDelta = alreadyDisliked ? 2.5 : wasLiked ? -5.5 : -2.5;
   const sourceDelta = alreadyDisliked ? 1.5 : wasLiked ? -4.5 : -1.5;
   const keywordDelta = alreadyDisliked ? 1.2 : wasLiked ? -2.2 : -1.2;
+  const formatDelta = alreadyDisliked ? 0.8 : wasLiked ? -2.0 : -0.8;
+  const regionDelta = alreadyDisliked ? 0.6 : wasLiked ? -1.6 : -0.6;
 
   let keywordWeights = { ...profile.keywordWeights };
   for (const kw of article.keywords.slice(0, 6)) {
@@ -156,6 +292,12 @@ export function toggleArticleDislike(
 
   const topicWeights = adjustWeight(profile.topicWeights, article.category, topicDelta);
   const sourceWeights = adjustWeight(profile.sourceWeights, article.sourceId, sourceDelta);
+  const format = inferArticleFormat(article, source);
+  const formatWeights = adjustWeight(profile.formatWeights, format, formatDelta);
+  const regionCode = normalizeRegionCode(source?.region);
+  const regionWeights = regionCode
+    ? adjustWeight(profile.regionWeights, regionCode, regionDelta)
+    : (profile.regionWeights ?? {});
 
   return {
     ...profile,
@@ -168,6 +310,8 @@ export function toggleArticleDislike(
     keywordWeights,
     topicWeights,
     sourceWeights,
+    formatWeights,
+    regionWeights,
   };
 }
 
@@ -178,18 +322,22 @@ export function toggleArticleDislike(
 export function dismissArticleLessLikeThis(
   profile: PersonalizationProfile,
   article: NewsArticle,
+  source?: NewsSource,
 ): PersonalizationProfile {
   if (profile.dislikedIds.includes(article.id)) return profile;
-  return toggleArticleDislike(profile, article);
+  return toggleArticleDislike(profile, article, source);
 }
 
 export function toggleArticleBookmark(
   profile: PersonalizationProfile,
-  article: NewsArticle
+  article: NewsArticle,
+  source?: NewsSource,
 ): PersonalizationProfile {
   profile = decayProfileWeights(profile, weightUpdateTime());
   const alreadySaved = profile.bookmarkedIds.includes(article.id);
   const delta = alreadySaved ? -1.5 : 1.5;
+  const format = inferArticleFormat(article, source);
+  const regionCode = normalizeRegionCode(source?.region);
 
   return {
     ...profile,
@@ -198,24 +346,51 @@ export function toggleArticleBookmark(
       : [article.id, ...profile.bookmarkedIds],
     topicWeights: adjustWeight(profile.topicWeights, article.category, delta),
     sourceWeights: adjustWeight(profile.sourceWeights, article.sourceId, delta),
+    formatWeights: adjustWeight(profile.formatWeights, format, delta * 0.6),
+    regionWeights: regionCode
+      ? adjustWeight(profile.regionWeights, regionCode, delta * 0.5)
+      : (profile.regionWeights ?? {}),
   };
 }
 
 export function recordArticleRead(
   profile: PersonalizationProfile,
-  article: NewsArticle
+  article: NewsArticle,
+  source?: NewsSource,
+  nowMs: number = Date.now(),
 ): PersonalizationProfile {
-  if (profile.readIds.includes(article.id)) return profile;
+  const alreadyRead = profile.readIds.includes(article.id);
+  const nextLastOpened = {
+    ...(profile.sourceLastOpenedAt ?? {}),
+    [article.sourceId]: nowMs,
+  };
+  const nextDismissed = (profile.dismissedUnsubscribeIds ?? []).filter(id => id !== article.sourceId);
+  if (alreadyRead) {
+    return {
+      ...profile,
+      sourceLastOpenedAt: nextLastOpened,
+      dismissedUnsubscribeIds: nextDismissed,
+    };
+  }
+  const regionCode = normalizeRegionCode(source?.region);
+  const format = inferArticleFormat(article, source);
   return {
     ...profile,
     readIds: [article.id, ...profile.readIds].slice(0, 600),
+    sourceLastOpenedAt: nextLastOpened,
+    dismissedUnsubscribeIds: nextDismissed,
+    formatWeights: adjustWeight(profile.formatWeights, format, 0.25),
+    regionWeights: regionCode
+      ? adjustWeight(profile.regionWeights, regionCode, 0.2)
+      : (profile.regionWeights ?? {}),
   };
 }
 
 export function recordReadingDuration(
   profile: PersonalizationProfile,
   article: NewsArticle,
-  seconds: number
+  seconds: number,
+  source?: NewsSource,
 ): PersonalizationProfile {
   const clamped = Math.max(0, Math.min(600, Math.round(seconds)));
   if (!Number.isFinite(clamped) || clamped < 3) return profile;
@@ -241,6 +416,9 @@ export function recordReadingDuration(
     }
   }
 
+  const format = inferArticleFormat(article, source);
+  const regionCode = normalizeRegionCode(source?.region);
+
   return {
     ...profile,
     readingSecondsByTopic: nextTopicSecs,
@@ -249,7 +427,131 @@ export function recordReadingDuration(
     topicWeights: adjustWeight(profile.topicWeights, article.category, weightDelta),
     sourceWeights: adjustWeight(profile.sourceWeights, article.sourceId, weightDelta * 0.8),
     keywordWeights,
+    formatWeights: adjustWeight(profile.formatWeights, format, weightDelta * 0.5),
+    regionWeights: regionCode
+      ? adjustWeight(profile.regionWeights, regionCode, weightDelta * 0.5)
+      : (profile.regionWeights ?? {}),
   };
+}
+
+export interface StaleSourceSuggestion {
+  source: NewsSource;
+  daysSinceLastOpen: number;
+  neverOpened: boolean;
+}
+
+/**
+ * Finds subscribed sources that have not been opened for at least `staleDays` (default 21).
+ * Suggestions are strictly advisory — never automatically unsubscribed.
+ */
+export function getStaleSubscribedSources(
+  sources: readonly NewsSource[],
+  profile: PersonalizationProfile,
+  options: { nowMs?: number; staleDays?: number; limit?: number } = {},
+): StaleSourceSuggestion[] {
+  const nowMs = options.nowMs ?? Date.now();
+  const staleDays = options.staleDays ?? 21;
+  const limit = options.limit ?? 5;
+  const cutoffMs = nowMs - staleDays * DAY_MS;
+  const dismissed = new Set(profile.dismissedUnsubscribeIds ?? []);
+  const lastOpenedMap = profile.sourceLastOpenedAt ?? {};
+  const firstSeenMap = profile.sourceFirstSeenAt ?? {};
+
+  const suggestions: StaleSourceSuggestion[] = [];
+  for (const source of sources) {
+    if (!source.subscribed || dismissed.has(source.id)) continue;
+    const lastOpened = lastOpenedMap[source.id];
+    const firstSeen = firstSeenMap[source.id];
+    const referenceTs = lastOpened ?? firstSeen;
+    if (!referenceTs || referenceTs > cutoffMs) continue;
+    const daysSinceLastOpen = Math.max(staleDays, Math.floor((nowMs - referenceTs) / DAY_MS));
+    suggestions.push({
+      source,
+      daysSinceLastOpen,
+      neverOpened: lastOpened === undefined,
+    });
+  }
+
+  suggestions.sort((a, b) => b.daysSinceLastOpen - a.daysSinceLastOpen || a.source.name.localeCompare(b.source.name));
+  return suggestions.slice(0, limit);
+}
+
+export function dismissUnsubscribeSuggestion(
+  profile: PersonalizationProfile,
+  sourceId: string,
+): PersonalizationProfile {
+  const existing = profile.dismissedUnsubscribeIds ?? [];
+  if (existing.includes(sourceId)) return profile;
+  return {
+    ...profile,
+    dismissedUnsubscribeIds: [...existing, sourceId].slice(-200),
+  };
+}
+
+export interface RecommendedSource {
+  source: NewsSource;
+  score: number;
+  matchedTopic?: string;
+}
+
+/**
+ * Recommends new unsubscribed sources ("Für dich") based on chosen country/languages,
+ * preferred formats, and locally learned topic, region, and format weights.
+ */
+export function recommendSourcesForYou(
+  sources: readonly NewsSource[],
+  profile: PersonalizationProfile,
+  prefs: {
+    region?: UserRegion;
+    contentLanguages?: readonly AppLanguage[];
+    preferredFormats?: readonly ContentFormat[];
+  } = {},
+  limit = 6,
+): RecommendedSource[] {
+  const formats = new Set<ContentFormat>(prefs.preferredFormats ?? ['text', 'audio', 'video', 'radio']);
+  const topicWeights = profile.topicWeights ?? {};
+  const regionWeights = profile.regionWeights ?? {};
+  const formatWeights = profile.formatWeights ?? {};
+
+  const candidates: RecommendedSource[] = [];
+  for (const source of sources) {
+    if (source.subscribed) continue;
+    const isVid = isVideoSource(source);
+    const isAud = isAudioPodcastSource(source);
+    const isTxt = source.format !== 'podcast';
+    const formatAllowed = (isTxt && formats.has('text'))
+      || (isAud && formats.has('audio'))
+      || (isVid && formats.has('video'));
+    if (!formatAllowed) continue;
+
+    const matchesLocale = matchesUserRegionOrLanguage(source, {
+      region: prefs.region,
+      contentLanguages: prefs.contentLanguages,
+    });
+    if (!matchesLocale) continue;
+
+    const topicW = topicWeights[source.category] ?? 0;
+    const regionCode = normalizeRegionCode(source.region);
+    const regionW = regionCode ? (regionWeights[regionCode] ?? 0) : 0;
+    const learnedFmt: LearnedFormat = isVid ? 'video' : isAud ? 'audio' : 'text';
+    const fmtW = formatWeights[learnedFmt] ?? 0;
+
+    let score = 0;
+    if (source.recommended) score += 3;
+    if (prefs.region && prefs.region !== 'INT' && regionCode === prefs.region) score += 2.5;
+    score += 2.5 * Math.tanh(topicW / 4);
+    score += 1.2 * Math.tanh(regionW / 4);
+    score += 1.0 * Math.tanh(fmtW / 4);
+
+    candidates.push({
+      source,
+      score: Number(score.toFixed(2)),
+      ...(topicW >= 1 ? { matchedTopic: source.category } : {}),
+    });
+  }
+
+  candidates.sort((a, b) => b.score - a.score || a.source.name.localeCompare(b.source.name));
+  return candidates.slice(0, limit);
 }
 
 export interface ScoredArticle {
@@ -264,7 +566,7 @@ export function scoreArticle(
   subscribedSourceIds: Set<string>,
   nowMs: number = Date.now(),
   interestDecayHours = 72,
-  lookupSets?: { dislikedIds: Set<string>; readIds: Set<string> },
+  lookupSets?: { dislikedIds: Set<string>; readIds: Set<string>; sourcesById?: Map<string, NewsSource> },
 ): ScoredArticle {
   const isDisliked = lookupSets ? lookupSets.dislikedIds.has(article.id) : profile.dislikedIds.includes(article.id);
   if (isDisliked) {
@@ -276,6 +578,13 @@ export function scoreArticle(
   const freshness = 12 * Math.exp(-ageHours / 20);
   const topicScore = 3 * Math.tanh((profile.topicWeights[article.category] ?? 0) / 6);
   const sourceScore = 1.5 * Math.tanh((profile.sourceWeights[article.sourceId] ?? 0) / 4);
+  const source = lookupSets?.sourcesById?.get(article.sourceId);
+  const format = inferArticleFormat(article, source);
+  const formatScore = 1.0 * Math.tanh(((profile.formatWeights ?? {})[format] ?? 0) / 4);
+  const regionCode = normalizeRegionCode(source?.region);
+  const regionScore = regionCode
+    ? 1.0 * Math.tanh(((profile.regionWeights ?? {})[regionCode] ?? 0) / 4)
+    : 0;
   let keywordWeight = 0;
   let positiveKeywords = 0;
   let negativeKeywords = 0;
@@ -290,7 +599,7 @@ export function scoreArticle(
     }
   }
   const keywordScore = 1.5 * Math.tanh(keywordWeight / 4);
-  const interest = topicScore + sourceScore + keywordScore;
+  const interest = topicScore + sourceScore + keywordScore + formatScore + regionScore;
   const specificInterest = Math.max(0, Math.min(3, positiveKeywords * 0.9 - negativeKeywords * 0.5));
   const breakingBonus = article.isBreaking ? 14 * Math.exp(-ageHours / 12) : 0;
   const isRead = lookupSets ? lookupSets.readIds.has(article.id) : profile.readIds.includes(article.id);
@@ -304,7 +613,7 @@ export function scoreArticle(
     reason = 'Eilmeldung';
   } else if (topicScore >= 1.2) {
     reason = `Passt zu deinem Interesse an ${article.category}`;
-  } else if (sourceScore >= 0.9 || keywordScore >= 0.75) {
+  } else if (sourceScore >= 0.9 || keywordScore >= 0.75 || formatScore >= 0.65 || regionScore >= 0.65) {
     reason = 'Passt zu deinen Interessen';
   }
 
@@ -320,9 +629,11 @@ export function rankArticlesForYou(
   interestDecayHours = 72,
 ): ScoredArticle[] {
   const subscribedIds = new Set(sources.filter((s) => s.subscribed).map((s) => s.id));
+  const sourcesById = new Map(sources.map((s) => [s.id, s]));
   const lookupSets = {
     dislikedIds: new Set(profile.dislikedIds),
     readIds: new Set(profile.readIds),
+    sourcesById,
   };
   const ranked = articles
     .map((a) => scoreArticle(a, profile, subscribedIds, nowMs, interestDecayHours, lookupSets))

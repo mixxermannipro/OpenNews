@@ -11,6 +11,7 @@ import { filterUnreadStories, type ReadingProgressEntry } from '../lib/readerExt
 import { STARTER_PACKS } from '../lib/catalog';
 import { useI18n } from '../lib/i18n';
 import { localizeRankingReason } from '../lib/personalization';
+import { triggerHaptic } from '../lib/haptics';
 import { ViewStatus } from './ViewStatus';
 import { ArticleImage } from './ArticleImage';
 import { SourceIcon } from './SourceIcon';
@@ -112,7 +113,7 @@ function HomeSkeleton({ showHero }: { showHero: boolean }) {
   );
 }
 
-export const HomeView: React.FC<HomeViewProps> = ({
+export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   stories,
   hasActiveSources,
   showHero,
@@ -141,7 +142,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onDismissLessLikeThis,
   onOpenDiscover,
   shortcutsSuspended = false,
-}) => {
+}: HomeViewProps) {
   const { lang, t, homeTabLabel, categoryLabel, formatHeaderDate, formatRelative, formatTimelineDate, formatTime } = useI18n();
   const gesture = useRef<{ x: number; y: number; distance: number } | null>(null);
   const pullIndicator = useRef<HTMLDivElement>(null);
@@ -178,15 +179,30 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const readSet = useMemo(() => new Set(profile.readIds), [profile.readIds]);
   const queueSet = useMemo(() => new Set(readingQueueIds), [readingQueueIds]);
 
+  const [topicsExpanded, setTopicsExpanded] = useState(false);
+
   const availableTopics = useMemo(() => {
     if (!isToday) return [];
     const present = new Set(stories.map(story => story.lead.category));
-    return EDITORIAL_TOPICS.filter(topic => present.has(topic));
-  }, [isToday, stories]);
+    return EDITORIAL_TOPICS
+      .filter(topic => present.has(topic))
+      .sort((a, b) => (profile.topicWeights[b] ?? 0) - (profile.topicWeights[a] ?? 0));
+  }, [isToday, stories, profile.topicWeights]);
 
   const activeTopic = isToday && topicFilter !== 'Alle' && availableTopics.includes(topicFilter)
     ? topicFilter
     : 'Alle';
+
+  const visibleTopics = useMemo(() => {
+    if (topicsExpanded || availableTopics.length <= 4) return availableTopics;
+    const top = availableTopics.slice(0, 4);
+    if (activeTopic !== 'Alle' && !top.includes(activeTopic)) {
+      return [...top.slice(0, 3), activeTopic];
+    }
+    return top;
+  }, [availableTopics, topicsExpanded, activeTopic]);
+
+  const hiddenTopicCount = Math.max(0, availableTopics.length - visibleTopics.length);
 
   const topicStories = useMemo(() => {
     if (!isToday || activeTopic === 'Alle') return stories;
@@ -210,8 +226,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   );
 
   const batchKey = `${selectedCategory}:${activeTopic}:${unreadOnly ? 'unread' : 'all'}`;
-  const [batch, setBatch] = useState({ key: batchKey, limit: 20 });
-  const visibleLimit = batch.key === batchKey ? batch.limit : 20;
+  const [batch, setBatch] = useState({ key: batchKey, limit: 14 });
+  const visibleLimit = batch.key === batchKey ? batch.limit : 14;
   const visibleArticles = filteredStories.slice(0, visibleLimit);
   const readerContextList = useMemo(
     () => filteredStories.slice(0, Math.max(visibleLimit, 36)).map(story => story.lead),
@@ -506,6 +522,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       type="button"
                       aria-pressed={selectedCategory === cat}
                       onClick={() => {
+                        if (selectedCategory !== cat) triggerHaptic('selection');
                         onSelectCategory(cat);
                         if (cat !== 'Heute') setTopicFilter('Alle');
                       }}
@@ -602,15 +619,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       aria-label={t('sourcesCatAll')}
                       className="no-scrollbar topic-rail-fade -mx-1 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1 pr-6"
                     >
-                      {(['Alle', ...availableTopics] as const).map(topic => {
+                      {(['Alle', ...visibleTopics] as const).map(topic => {
                         const active = activeTopic === topic;
                         return (
                           <button
                             key={topic}
                             type="button"
                             aria-pressed={active}
-                            onClick={() => setTopicFilter(topic)}
-                            className={`relative inline-flex min-h-11 shrink-0 items-center px-2.5 text-[13.5px] whitespace-nowrap transition-colors ${
+                            onClick={() => {
+                              if (activeTopic !== topic) triggerHaptic('selection');
+                              setTopicFilter(topic);
+                            }}
+                            className={`tactile-press relative inline-flex min-h-11 shrink-0 items-center px-2.5 text-[13.5px] whitespace-nowrap transition-colors ${
                               active
                                 ? 'font-bold text-[var(--ink)]'
                                 : 'font-medium text-[var(--muted)] hover:text-[var(--ink)]'
@@ -626,6 +646,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           </button>
                         );
                       })}
+                      {(hiddenTopicCount > 0 || topicsExpanded) && availableTopics.length > 4 && (
+                        <button
+                          type="button"
+                          aria-expanded={topicsExpanded}
+                          onClick={() => setTopicsExpanded(prev => !prev)}
+                          className="inline-flex min-h-11 shrink-0 items-center px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--accent)] transition-colors hover:opacity-80"
+                        >
+                          {topicsExpanded ? t('lessLabel') : `${t('moreLabel')} (+${hiddenTopicCount})`}
+                        </button>
+                      )}
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       {onMarkAllRead && unreadCountInScope > 0 && (
@@ -920,4 +950,4 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </div>
     </section>
   );
-};
+});

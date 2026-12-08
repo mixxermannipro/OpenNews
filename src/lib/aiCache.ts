@@ -1,5 +1,6 @@
 import type { AIProviderConfig } from '../types/news';
 import { resolveRetention, type Retention } from './preferences';
+import { safeStorageGet } from './storage';
 
 const day = 86_400_000;
 const store = 'results';
@@ -50,11 +51,8 @@ export function isFreshAIResult(entry: Pick<Entry, 'created'>, retention: Retent
 }
 
 function currentRetention() {
-  try {
-    return resolveRetention(JSON.parse(localStorage.getItem('opennews_preferences') ?? '{}')?.retention);
-  } catch {
-    return resolveRetention(undefined);
-  }
+  const prefs = safeStorageGet<{ retention?: unknown } | null>('opennews_preferences', null);
+  return resolveRetention(prefs?.retention);
 }
 
 function openDatabase() {

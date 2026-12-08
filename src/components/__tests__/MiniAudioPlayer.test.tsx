@@ -1,0 +1,90 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '../../lib/i18n';
+import { DEFAULT_AI_CONFIG } from '../../lib/aiClient';
+import { MiniAudioPlayer, type ActiveAudioTrack } from '../MiniAudioPlayer';
+
+function makeTrack(overrides?: Partial<ActiveAudioTrack>): ActiveAudioTrack {
+  return {
+    article: {
+      id: 'ep-1',
+      sourceId: 'dlf',
+      sourceName: 'Deutschlandfunk',
+      sourceShortCode: 'DLF',
+      sourceColor: '#1E40AF',
+      title: 'Nachrichten am Morgen',
+      summary: 'Tagesaktuelles Audio-Update.',
+      paragraphs: ['Absatz'],
+      link: 'https://example.org/ep-1',
+      category: 'Politik',
+      publishedAt: new Date().toISOString(),
+      readingTimeMin: 5,
+      keywords: ['audio'],
+    },
+    media: {
+      type: 'audio',
+      url: 'https://cdn.example.org/ep-1.mp3',
+      durationSec: 320,
+    },
+    ...overrides,
+  };
+}
+
+describe('MiniAudioPlayer', () => {
+  it('renders episode title, cycles playback speed with safeStorage persistence, and closes cleanly', () => {
+    window.localStorage.clear();
+    const onClose = vi.fn();
+
+    render(
+      <I18nProvider lang="de">
+        <MiniAudioPlayer
+          track={makeTrack()}
+          background={true}
+          aiConfig={DEFAULT_AI_CONFIG}
+          onSavePosition={vi.fn()}
+          onEngaged={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onClose={onClose}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByText('Nachrichten am Morgen')).toBeInTheDocument();
+    expect(screen.getByText('Deutschlandfunk')).toBeInTheDocument();
+
+    const speedBtn = screen.getByRole('button', { name: 'Wiedergabegeschwindigkeit' });
+    fireEvent.click(speedBtn);
+    expect(window.localStorage.getItem('opennews_audio_speed')).toBe('1.25');
+
+    const closeBtn = screen.getByRole('button', { name: 'Player schließen' });
+    fireEvent.click(closeBtn);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders live radio metadata badge when track isLive', () => {
+    render(
+      <I18nProvider lang="de">
+        <MiniAudioPlayer
+          track={makeTrack({
+            isLive: true,
+            radioStation: {
+              id: 'dlf-live',
+              region: 'DE',
+              accentColor: '#1E40AF',
+              shortCode: 'DLF',
+              subtitle: 'Deutschland · Nachrichten',
+            },
+          })}
+          background={true}
+          aiConfig={DEFAULT_AI_CONFIG}
+          onSavePosition={vi.fn()}
+          onEngaged={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.getAllByText(/LIVE/i).length).toBeGreaterThan(0);
+  });
+});

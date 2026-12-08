@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -13,10 +13,18 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { AppLanguage, FeedHealth, NewsCategory, NewsSource } from '../types/news';
+import type { AppLanguage, FeedHealth, NewsCategory, NewsSource, PersonalizationProfile } from '../types/news';
 import { APP_LANGUAGES, useI18n } from '../lib/i18n';
 import { STARTER_PACKS, type StarterPack } from '../lib/catalog';
 import { getDiscoverCopy } from '../lib/discoverCopy';
+import { recommendSourcesForYou, type StaleSourceSuggestion } from '../lib/personalization';
+import {
+  formatRegionBadge,
+  getFormatLabel,
+  isVideoSource,
+  type ContentFormat,
+  type UserRegion,
+} from '../lib/regionFormat';
 import { searchAndFilterSources, type SourceTypeFilter } from '../lib/sourceSearch';
 import { buildUnifiedIndex, searchUnified } from '../lib/unifiedSearch';
 import { publicHttpUrl } from '../lib/nativeFeed';
@@ -37,6 +45,12 @@ const CUSTOM_CATEGORIES: Array<Exclude<NewsCategory, 'Alle' | 'Für dich'>> = [
 export interface SourcesManagerProps {
   sources: NewsSource[];
   feedHealth: Record<string, FeedHealth>;
+  profile?: PersonalizationProfile;
+  userRegion?: UserRegion;
+  contentLanguages?: readonly AppLanguage[];
+  preferredFormats?: readonly ContentFormat[];
+  staleSources?: readonly StaleSourceSuggestion[];
+  onDismissStaleSource?: (sourceId: string) => void;
   fullTextSourceIds?: string[];
   initialOnlyFailed?: boolean;
   onToggleSource: (sourceId: string) => void;
@@ -53,6 +67,12 @@ export interface SourcesManagerProps {
 export const SourcesManager: React.FC<SourcesManagerProps> = ({
   sources,
   feedHealth,
+  profile,
+  userRegion,
+  contentLanguages,
+  preferredFormats,
+  staleSources = [],
+  onDismissStaleSource,
   fullTextSourceIds = [],
   initialOnlyFailed = false,
   onToggleSource,
@@ -68,7 +88,9 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
   const { lang, locale, t, categoryLabel } = useI18n();
 
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [selectedLang, setSelectedLang] = useState<'all' | AppLanguage>('all');
+  const [showAllLangs, setShowAllLangs] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<'all' | Exclude<NewsCategory, 'Alle' | 'Für dich'>>('all');
   const [sourceType, setSourceType] = useState<SourceTypeFilter>('all');
   const [onlySelected, setOnlySelected] = useState(false);
@@ -117,7 +139,7 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
   const filteredSources = useMemo(
     () => {
       const base = searchAndFilterSources(sources, {
-        query,
+        query: deferredQuery,
         language: selectedLang,
         category: selectedCategory,
         type: sourceType,
@@ -127,16 +149,16 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
       if (!onlyFailed) return base;
       return base.filter(src => isSourceFailing(src));
     },
-    [sources, query, selectedLang, selectedCategory, sourceType, onlySelected, onlyFailed, feedHealth, locale],
+    [sources, deferredQuery, selectedLang, selectedCategory, sourceType, onlySelected, onlyFailed, feedHealth, locale],
   );
 
   const sourcesIndex = useMemo(() => buildUnifiedIndex(sources), [sources]);
   const didYouMean = useMemo(
     () =>
-      filteredSources.length === 0 && query.trim()
-        ? searchUnified(sourcesIndex, query, { limit: 1, language: lang, allowSuggestion: true }).suggestion
+      filteredSources.length === 0 && deferredQuery.trim()
+        ? searchUnified(sourcesIndex, deferredQuery, { limit: 1, language: lang, allowSuggestion: true }).suggestion
         : undefined,
-    [filteredSources.length, query, sourcesIndex, lang],
+    [filteredSources.length, deferredQuery, sourcesIndex, lang],
   );
 
   const orderedPacks = useMemo(() => {
@@ -224,6 +246,30 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
     [filteredSources],
   );
 
+  const primaryLanguages = useMemo(() => {
+    const preferred = contentLanguages && contentLanguages.length > 0 ? contentLanguages : [lang];
+    const set = new Set<AppLanguage>(preferred);
+    if (selectedLang !== 'all') set.add(selectedLang);
+    return APP_LANGUAGES.filter(item => set.has(item.code));
+  }, [contentLanguages, lang, selectedLang]);
+
+  const visibleLanguages = showAllLangs ? APP_LANGUAGES : primaryLanguages;
+  const hiddenLanguageCount = Math.max(0, APP_LANGUAGES.length - primaryLanguages.length);
+
+  const forYouSources = useMemo(() => {
+    if (!profile) return [];
+    return recommendSourcesForYou(
+      sources,
+      profile,
+      {
+        region: userRegion,
+        contentLanguages: contentLanguages && contentLanguages.length > 0 ? contentLanguages : [lang],
+        preferredFormats,
+      },
+      4,
+    );
+  }, [sources, profile, userRegion, contentLanguages, lang, preferredFormats]);
+
   return (
     <div className="space-y-5">
       {/* Search + Quick Actions Bar */}
@@ -254,7 +300,7 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
           )}
         </div>
 
-        {/* Language Filter Bar */}
+        {/* Language Filter Bar (primary languages first, remaining behind "Mehr") */}
         <div
           role="group"
           aria-label={t('profileLanguage')}
@@ -269,7 +315,7 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
             {t('sourcesLangAll')}
             <span className="ml-1.5 opacity-70 tabular-nums">{languageCounts.all ?? 0}</span>
           </button>
-          {APP_LANGUAGES.map(item => (
+          {visibleLanguages.map(item => (
             <button
               key={item.code}
               type="button"
@@ -281,6 +327,16 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
               <span className="ml-1.5 opacity-70 tabular-nums">{languageCounts[item.code] ?? 0}</span>
             </button>
           ))}
+          {hiddenLanguageCount > 0 && (
+            <button
+              type="button"
+              className="choice-pill shrink-0 whitespace-nowrap text-xs"
+              aria-expanded={showAllLangs}
+              onClick={() => setShowAllLangs(prev => !prev)}
+            >
+              {showAllLangs ? t('lessLabel') : `${t('moreLabel')} (+${hiddenLanguageCount})`}
+            </button>
+          )}
         </div>
 
         {/* Type + Selected + Category Filters */}
@@ -404,6 +460,111 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
         />
       )}
 
+      {/* Advisory Unsubscribe Suggestions for Long-Unopened Sources (never automatic) */}
+      {!hasActiveFilters && staleSources.length > 0 && (
+        <section
+          aria-labelledby="stale-sources-heading"
+          data-testid="stale-sources-card"
+          className="settings-group space-y-3 p-4"
+        >
+          <div className="space-y-0.5">
+            <h2 id="stale-sources-heading" className="text-sm font-bold tracking-tight text-[var(--ink)]">
+              {t('sourcesStaleTitle')}
+            </h2>
+            <p className="text-xs leading-relaxed text-[var(--muted)]">{t('sourcesStaleDesc')}</p>
+          </div>
+          <ul className="divide-y divide-[var(--line)]">
+            {staleSources.slice(0, 5).map(({ source, daysSinceLastOpen }) => {
+              const regionBadge = formatRegionBadge(source.region);
+              return (
+                <li
+                  key={source.id}
+                  data-stale-source-id={source.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <SourceIcon source={source} size="h-9 w-9" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-[var(--ink)]">{source.name}</p>
+                      <p className="truncate text-xs text-[var(--muted)]">
+                        {regionBadge ? `${regionBadge} · ` : ''}
+                        {t('sourcesStaleDays', { days: daysSinceLastOpen })}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {onDismissStaleSource && (
+                      <button
+                        type="button"
+                        onClick={() => onDismissStaleSource(source.id)}
+                        className="choice-pill min-h-[38px] px-3 text-xs"
+                      >
+                        {t('sourcesStaleKeep')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onToggleSource(source.id)}
+                      className="choice-pill min-h-[38px] px-3 text-xs text-rose-600 dark:text-rose-400"
+                    >
+                      {t('sourcesStaleUnsubscribe')}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {/* Personalized "Für dich" Source Recommendations */}
+      {!hasActiveFilters && forYouSources.length > 0 && (
+        <section
+          aria-labelledby="for-you-sources-heading"
+          data-testid="for-you-sources-section"
+          className="space-y-2.5"
+        >
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+              <h2 id="for-you-sources-heading" className="text-sm font-bold tracking-tight text-[var(--ink)]">
+                {t('sourcesForYouTitle')}
+              </h2>
+            </div>
+            <p className="text-xs text-[var(--muted)]">{t('sourcesForYouDesc')}</p>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {forYouSources.map(({ source: src }) => {
+              const regionBadge = formatRegionBadge(src.region);
+              return (
+                <div
+                  key={src.id}
+                  className="source-card flex items-center justify-between gap-3 rounded-[var(--card-radius)] border p-3"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <SourceIcon source={src} size="h-9 w-9" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-[var(--ink)]">{src.name}</p>
+                      <p className="truncate text-[11px] font-medium text-[var(--muted)]">
+                        {regionBadge ? `${regionBadge} · ` : ''}{categoryLabel(src.category)}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onToggleSource(src.id)}
+                    aria-label={`${src.name}: ${t('sourcesSelectAction')}`}
+                    className="source-toggle-btn reaction-btn inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-full px-3 text-xs font-semibold"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Curated 1-Tap Starter Packs */}
       {!hasActiveFilters && (
         <section aria-label={t('sourcesStarterPacks')} className="space-y-2.5">
@@ -513,9 +674,11 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs font-medium text-[var(--muted)] truncate">
-                        {src.region ? `${src.region} · ` : ''}
+                        {formatRegionBadge(src.region) ? `${formatRegionBadge(src.region)} · ` : ''}
                         {src.language.toUpperCase()} · {categoryLabel(src.category)}
-                        {src.format === 'podcast' ? ' · Media' : ''}
+                        {src.format === 'podcast'
+                          ? ` · ${isVideoSource(src) ? getFormatLabel('video', lang) : getFormatLabel('podcast', lang)}`
+                          : ''}
                       </p>
                       <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[var(--muted)]">
                         {src.description}

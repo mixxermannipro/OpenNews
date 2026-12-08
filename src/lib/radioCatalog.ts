@@ -1079,13 +1079,27 @@ export function filterRadioStations(
     query?: string;
     group?: RadioFilterGroup;
     language?: AppLanguage;
+    region?: string;
+    contentLanguages?: readonly AppLanguage[];
     favoriteIds?: readonly string[];
     /** Device-local play counts (station id -> plays); boosts frequently used stations. */
     playCounts?: Readonly<Record<string, number>>;
+    /** Locally learned country/region weights from user listening & reading. */
+    regionWeights?: Readonly<Record<string, number>>;
   } = {},
 ): RadioStation[] {
-  const { query = '', group = 'all', language = 'de', favoriteIds = [], playCounts = {} } = options;
+  const {
+    query = '',
+    group = 'all',
+    language = 'de',
+    region,
+    contentLanguages,
+    favoriteIds = [],
+    playCounts = {},
+    regionWeights = {},
+  } = options;
   const favorites = new Set(favoriteIds);
+  const langSet = new Set<AppLanguage>(contentLanguages?.length ? contentLanguages : [language]);
   const foldedQuery = normalizeRadioSearchText(query);
   const tokens = foldedQuery ? foldedQuery.split(/\s+/).filter(Boolean) : [];
 
@@ -1106,9 +1120,13 @@ export function filterRadioStations(
   const priority = (station: RadioStation): number => {
     let score = 0;
     if (favorites.has(station.id)) score += 1000;
+    if (region && region !== 'INT' && station.region === region) score += 140;
     if (station.language === language) score += 200;
-    if (DACH_REGIONS.has(station.region)) score += 40;
+    else if (langSet.has(station.language)) score += 130;
+    if (!region && DACH_REGIONS.has(station.region)) score += 40;
     if (station.category === 'news') score += 20;
+    const learnedRegionW = regionWeights[station.region] ?? 0;
+    if (learnedRegionW !== 0) score += 28 * Math.tanh(learnedRegionW / 4);
     score += Math.min(playCounts[station.id] ?? 0, 50) * 4;
     score += Math.max(0, 100 - station.popularityRank) / 4;
     return score;

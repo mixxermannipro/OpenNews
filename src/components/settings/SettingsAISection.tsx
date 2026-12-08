@@ -1,28 +1,42 @@
 import React, { useEffect, useState } from 'react';
-import { Bot, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { Bot, ChevronDown, Eye, EyeOff, KeyRound } from 'lucide-react';
 import type { AIProviderConfig, AIProviderId } from '../../types/news';
 import { AI_PROVIDERS, testAIConnection } from '../../lib/aiClient';
 import { useI18n } from '../../lib/i18n';
 import { localAIAvailable } from '../../lib/localAI';
+import { getSettingsCopy } from '../../lib/settingsCopy';
 import { resolveSummaryStyle, SUMMARY_STYLES } from '../../lib/summaryStyles';
 
 interface SettingsAISectionProps {
   aiConfig: AIProviderConfig;
   onUpdateAIConfig: (config: AIProviderConfig) => void;
   onResetAlgorithm: () => void;
+  defaultExpandAdvanced?: boolean;
+  persistWebKeys?: boolean;
+  onTogglePersistWebKeys?: (persist: boolean) => void;
 }
 
 export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
   aiConfig,
   onUpdateAIConfig,
   onResetAlgorithm,
+  defaultExpandAdvanced = false,
+  persistWebKeys = false,
+  onTogglePersistWebKeys,
 }) => {
-  const { t } = useI18n();
-  const [showAISetup, setShowAISetup] = useState(Boolean(aiConfig.apiKey) || aiConfig.provider === 'device');
+  const { lang, t } = useI18n();
+  const [showAISetup, setShowAISetup] = useState(
+    Boolean(aiConfig.apiKey) || aiConfig.provider === 'device' || defaultExpandAdvanced,
+  );
   const [showAIKey, setShowAIKey] = useState(false);
   const [aiTestStatus, setAiTestStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const [testingAI, setTestingAI] = useState(false);
   const [deviceAvailable, setDeviceAvailable] = useState(false);
+
+  useEffect(() => {
+    if (defaultExpandAdvanced) setShowAISetup(true);
+  }, [defaultExpandAdvanced]);
 
   useEffect(() => {
     let active = true;
@@ -52,18 +66,22 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
     setTestingAI(false);
   };
 
+  const showAdvancedOpen = defaultExpandAdvanced || aiConfig.provider === 'custom' || persistWebKeys;
+
   return (
     <>
-      <section className="settings-group space-y-3 p-4" aria-labelledby="personalization-heading">
-        <h2 id="personalization-heading" className="font-semibold">{t('aiLocalRecTitle')}</h2>
-        <p className="text-sm text-[var(--muted)]">{t('aiLocalRecDesc')}</p>
-        <button type="button" className="choice-pill" onClick={onResetAlgorithm}>{t('aiResetAlgorithm')}</button>
+      <section className="settings-group space-y-3 p-5" aria-labelledby="personalization-heading">
+        <h2 id="personalization-heading" className="text-base font-bold text-[var(--ink)]">{t('aiLocalRecTitle')}</h2>
+        <p className="text-sm leading-relaxed text-[var(--muted)]">{t('aiLocalRecDesc')}</p>
+        <button type="button" className="choice-pill min-h-[44px]" onClick={onResetAlgorithm}>
+          {t('aiResetAlgorithm')}
+        </button>
       </section>
 
       <div className="liquid-glass rounded-[26px] p-5 space-y-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-500">
-            <Bot className="h-5 w-5" />
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-500">
+            <Bot className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
             <h2 className="text-base font-bold text-[var(--ink)]">{t('aiByokTitle')}</h2>
@@ -71,23 +89,33 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
           </div>
         </div>
 
-        <p className="text-sm text-[var(--muted)]">{t('aiByokRecommended')}</p>
-        <label className="flex flex-wrap items-center gap-2 text-sm">
-          {t('aiDefaultStyleLabel')}
+        <p className="text-sm leading-relaxed text-[var(--muted)]">{t('aiByokRecommended')}</p>
+
+        <label className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium text-[var(--ink)]">
+          <span>{t('aiDefaultStyleLabel')}</span>
           <select
-            className="preference-input"
+            className="preference-input min-h-[44px]"
             value={resolveSummaryStyle(aiConfig.summaryStyle)}
             onChange={event => onUpdateAIConfig({ ...aiConfig, summaryStyle: resolveSummaryStyle(event.target.value) })}
           >
-            {Object.entries(SUMMARY_STYLES).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}
+            {Object.entries(SUMMARY_STYLES).map(([id, preset]) => (
+              <option key={id} value={id}>{preset.label}</option>
+            ))}
           </select>
         </label>
-        {!deviceAvailable && <p className="text-sm">{t('aiDeviceUnavailable')}</p>}
-        {!showAISetup && <button className="choice-pill" type="button" onClick={() => setShowAISetup(true)}>{t('aiConnectProvider')}</button>}
+
+        {!deviceAvailable && <p className="text-xs text-[var(--muted)]">{t('aiDeviceUnavailable')}</p>}
+
+        {!showAISetup && (
+          <button className="choice-pill min-h-[44px]" type="button" onClick={() => setShowAISetup(true)}>
+            {t('aiConnectProvider')}
+          </button>
+        )}
+
         {showAISetup && (
-          <div className="space-y-4">
+          <div className="space-y-4 border-t border-[var(--line)] pt-4">
             <div>
-              <label htmlFor="ai-provider" className="block text-xs font-semibold text-[var(--muted)] mb-1.5">
+              <label htmlFor="ai-provider" className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
                 {t('aiSelectProvider')}
               </label>
               <select
@@ -120,7 +148,7 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
                       onUpdateAIConfig({ ...aiConfig, model: e.target.value });
                       setAiTestStatus(null);
                     }}
-                    className="preference-input w-full"
+                    className="preference-input min-h-[44px] w-full"
                   />
                   <div className="flex flex-wrap gap-2" aria-label={t('aiModelSuggestions')}>
                     {activeProviderMeta.models.map((model) => (
@@ -128,7 +156,7 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
                         key={model.id}
                         type="button"
                         aria-pressed={aiConfig.model === model.id}
-                        className="choice-pill"
+                        className="choice-pill min-h-[44px]"
                         onClick={() => {
                           onUpdateAIConfig({ ...aiConfig, model: model.id });
                           setAiTestStatus(null);
@@ -140,26 +168,8 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
                   </div>
                 </div>
 
-                {aiConfig.provider === 'custom' && (
-                  <div>
-                    <label htmlFor="ai-endpoint" className="block text-xs font-semibold text-[var(--muted)] mb-1.5">
-                      {t('aiCustomEndpointLabel')}
-                    </label>
-                    <input
-                      id="ai-endpoint"
-                      type="url"
-                      value={aiConfig.customEndpoint || ''}
-                      onChange={(e) =>
-                        onUpdateAIConfig({ ...aiConfig, customEndpoint: e.target.value })
-                      }
-                      placeholder="https://openrouter.ai/api/v1/chat/completions"
-                      className="w-full min-h-[44px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-3.5 text-sm text-[var(--ink)]"
-                    />
-                  </div>
-                )}
-
                 <div>
-                  <label htmlFor="ai-apikey" className="block text-xs font-semibold text-[var(--muted)] mb-1.5">
+                  <label htmlFor="ai-apikey" className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
                     {t('aiApiKeyLabel')}
                   </label>
                   <div className="relative flex items-center">
@@ -205,38 +215,87 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
               )}
             </div>
 
-            <div className="divide-y divide-[var(--line)] border-t border-[var(--line)] pt-3">
-              {[
-                {
-                  key: 'autoSummarize' as const,
-                  label: t('aiAutoSummarize'),
-                },
-              ].map((opt) => (
-                <div key={opt.key} className="flex items-center justify-between py-3">
-                  <span className="text-sm font-medium text-[var(--ink)]">
-                    {opt.label}
-                  </span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={aiConfig[opt.key]}
-                    aria-label={opt.label}
-                    onClick={() =>
-                      onUpdateAIConfig({ ...aiConfig, [opt.key]: !aiConfig[opt.key] })
-                    }
-                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                      aiConfig[opt.key] ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-[var(--control)] ring-1 ring-inset ring-[var(--line)]'
+            <div className="divide-y divide-[var(--line)] border-t border-[var(--line)] pt-2">
+              <div className="flex min-h-[44px] items-center justify-between gap-4 py-2">
+                <span className="text-sm font-medium text-[var(--ink)]">
+                  {t('aiAutoSummarize')}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={aiConfig.autoSummarize}
+                  aria-label={t('aiAutoSummarize')}
+                  onClick={() => onUpdateAIConfig({ ...aiConfig, autoSummarize: !aiConfig.autoSummarize })}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                    aiConfig.autoSummarize ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-[var(--control)] ring-1 ring-inset ring-[var(--line)]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                      aiConfig.autoSummarize ? 'translate-x-6' : 'translate-x-1'
                     }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                        aiConfig[opt.key] ? 'translate-x-6' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
-                </div>
-              ))}
+                  />
+                </button>
+              </div>
             </div>
+
+            <details
+              data-testid="ai-advanced-drawer"
+              open={showAdvancedOpen || undefined}
+              className="group rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] px-4 py-2"
+            >
+              <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold text-[var(--ink)]">
+                <span>{t('settingsAdvancedAITitle')}</span>
+                <ChevronDown className="h-4 w-4 text-[var(--muted)] transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="space-y-4 pb-3 pt-2">
+                <div>
+                  <label htmlFor="ai-endpoint" className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
+                    {t('aiCustomEndpointLabel')}
+                  </label>
+                  <input
+                    id="ai-endpoint"
+                    type="url"
+                    value={aiConfig.customEndpoint || ''}
+                    onChange={(e) => onUpdateAIConfig({ ...aiConfig, customEndpoint: e.target.value })}
+                    placeholder="https://openrouter.ai/api/v1/chat/completions"
+                    className="w-full min-h-[44px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-3.5 text-sm text-[var(--ink)]"
+                  />
+                </div>
+
+                {!Capacitor.isNativePlatform() && onTogglePersistWebKeys && (
+                  <div className="flex items-start justify-between gap-4 border-t border-[var(--line)] pt-3">
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-[var(--ink)]">{getSettingsCopy(lang).webKeysPersistLabel}</p>
+                      <p className="text-xs leading-relaxed text-[var(--muted)]">
+                        {getSettingsCopy(lang).webKeysPersistHelp}
+                      </p>
+                      {!persistWebKeys && (
+                        <p className="text-xs font-medium text-[var(--accent)]">
+                          {getSettingsCopy(lang).webKeysSessionActive}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={persistWebKeys}
+                      aria-label={getSettingsCopy(lang).webKeysPersistLabel}
+                      onClick={() => onTogglePersistWebKeys(!persistWebKeys)}
+                      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                        persistWebKeys ? 'bg-amber-600 dark:bg-amber-500' : 'bg-[var(--control)] ring-1 ring-inset ring-[var(--line)]'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                          persistWebKeys ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </details>
           </div>
         )}
       </div>

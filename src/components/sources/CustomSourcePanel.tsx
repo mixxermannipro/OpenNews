@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Download, Globe, Layers, Loader2, Plus, Search, Upload } from 'lucide-react';
 import type { NewsCategory, NewsSource } from '../../types/news';
@@ -49,9 +49,19 @@ export const CustomSourcePanel: React.FC<CustomSourcePanelProps> = ({
   const [customError, setCustomError] = useState<string | null>(null);
   const [transferStatus, setTransferStatus] = useState('');
 
+  const discoverControllerRef = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    discoverControllerRef.current?.abort();
+    discoverControllerRef.current = null;
+  }, []);
+
   const runDiscover = async (rawAddress: string) => {
     const q = rawAddress.trim();
     if (!q) return;
+    discoverControllerRef.current?.abort();
+    const controller = new AbortController();
+    discoverControllerRef.current = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(), 10_000);
     setDiscovering(true);
     setDiscoveryStatus('');
     setDiscoveredFeeds([]);
@@ -60,17 +70,26 @@ export const CustomSourcePanel: React.FC<CustomSourcePanelProps> = ({
       if (Capacitor.isNativePlatform()) {
         found = await discoverNativeFeeds(q);
       } else {
-        const resp = await fetch(`/api/feeds/discover?q=${encodeURIComponent(q)}`);
+        const resp = await fetch(`/api/feeds/discover?q=${encodeURIComponent(q)}`, {
+          signal: controller.signal,
+        });
         if (!resp.ok) throw new Error('Feed discovery failed');
         const data = await resp.json();
         found = Array.isArray(data.discovered) ? data.discovered : [];
       }
+      if (controller.signal.aborted) return;
       setDiscoveredFeeds(found);
       if (!found.length) setDiscoveryStatus(t('sourcesDiscoverEmpty'));
     } catch {
-      setDiscoveryStatus(t('sourcesDiscoverError'));
+      if (!controller.signal.aborted || discoverControllerRef.current === controller) {
+        setDiscoveryStatus(t('sourcesDiscoverError'));
+      }
     } finally {
-      setDiscovering(false);
+      window.clearTimeout(timeoutId);
+      if (discoverControllerRef.current === controller) {
+        discoverControllerRef.current = null;
+        setDiscovering(false);
+      }
     }
   };
 

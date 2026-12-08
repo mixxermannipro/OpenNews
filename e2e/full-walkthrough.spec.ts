@@ -186,8 +186,10 @@ test('full end-to-end walkthrough across all views, dialogs, filters, settings, 
 
   // 6. Media & Clips: open clip -> open article from clip -> Reader opens & stays open (regression test!)
   await desktopNav.getByRole('button', { name: 'Video & Audio', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Kompaktclip zur Verkehrswende' })).toBeVisible();
-  await page.getByRole('button', { name: 'Kompaktclip zur Verkehrswende' }).click();
+  const clipsRail = page.getByRole('region', { name: 'Kurze Clips' });
+  const compactClip = clipsRail.getByRole('button', { name: 'Kompaktclip zur Verkehrswende' });
+  await expect(compactClip).toBeVisible();
+  await compactClip.click();
   const clipsDialog = page.getByRole('dialog', { name: 'Clips' });
   await expect(clipsDialog).toBeVisible();
   await clipsDialog.getByRole('button', { name: 'Artikel', exact: true }).first().click();
@@ -215,8 +217,8 @@ test('full end-to-end walkthrough across all views, dialogs, filters, settings, 
   await page.getByRole('button', { name: 'Zurück' }).click();
   await page.getByRole('button', { name: 'Lesen', exact: true }).click();
   await page.getByRole('button', { name: 'Zurück' }).click();
-  await page.getByRole('button', { name: 'Datenschutz', exact: true }).click();
-  await page.getByRole('button', { name: 'Zurück' }).click();
+  await page.getByRole('button', { name: 'Daten & Datenschutz', exact: true }).click();
+  await page.getByRole('button', { name: 'Zurück', exact: true }).click();
 
   // 9. Mobile viewport overflow audit across main tabs
   await page.setViewportSize({ width: 390, height: 844 });
@@ -248,7 +250,7 @@ test('switches UI language from German to English and preserves BYOK keys in ses
 
   // Verify BYOK API key stays in sessionStorage (not localStorage) when opt-in is off
   await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByRole('button', { name: /AI & personalization/i }).click();
+  await page.getByRole('button', { name: /AI \(optional\)/i }).click();
   await page.getByRole('button', { name: /Connect AI provider/i }).click();
   const keyInput = page.locator('#ai-apikey');
   await expect(keyInput).toBeVisible();

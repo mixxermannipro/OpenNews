@@ -1,6 +1,8 @@
-import type { AIProviderConfig, TTSProviderConfig } from '../types/news';
+import type { AIProviderConfig, FormatPreferences, TTSProviderConfig } from '../types/news';
 import { migrateAIConfig } from './aiConfig';
-import { migrateTTSConfig } from './ttsClient';
+import { resolveHomeTab, resolveRetention } from './preferences';
+import { DEFAULT_CONTENT_FORMATS, resolvePreferredFormats } from './regionFormat';
+import { migrateTTSConfig } from './ttsConfig';
 import { STORAGE_SCHEMA_KEY, STORAGE_SCHEMA_VERSION } from './storage';
 
 function getLocal(): Storage | null {
@@ -86,6 +88,45 @@ export function runStorageMigrations(
       } catch {
         // Ignore malformed legacy config
       }
+    }
+  }
+
+  // Migration v3: normalize legacy preferences without changing storage keys or losing settings
+  if (currentVersion < 3) {
+    try {
+      const rawPrefs = local.getItem('opennews_preferences');
+      if (rawPrefs) {
+        const parsed = JSON.parse(rawPrefs) as Record<string, unknown>;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const next: Record<string, unknown> = { ...parsed };
+          if ('home' in next) {
+            next.home = resolveHomeTab(next.home);
+          }
+          if ('retention' in next) {
+            next.retention = resolveRetention(next.retention);
+          }
+          if (!Array.isArray(next.preferredFormats) || next.preferredFormats.length === 0) {
+            let derived = [...DEFAULT_CONTENT_FORMATS];
+            try {
+              const rawFormats = local.getItem('opennews_formats');
+              if (rawFormats) {
+                const fp = JSON.parse(rawFormats) as Partial<FormatPreferences>;
+                if (fp && fp.podcasts === false) {
+                  derived = derived.filter(fmt => fmt !== 'audio');
+                }
+              }
+            } catch {
+              // Ignore malformed format prefs
+            }
+            next.preferredFormats = derived;
+          } else {
+            next.preferredFormats = resolvePreferredFormats(next.preferredFormats);
+          }
+          local.setItem('opennews_preferences', JSON.stringify(next));
+        }
+      }
+    } catch {
+      // Keep user preferences untouched if malformed
     }
   }
 

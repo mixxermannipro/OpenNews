@@ -10,6 +10,8 @@ interface ArticleImageProps {
   className?: string;
   priority?: boolean;
   hideOnError?: boolean;
+  width?: number;
+  height?: number;
 }
 
 const YOUTUBE_HQ_THUMB = /^(https:\/\/i\d?\.ytimg\.com\/vi\/[A-Za-z0-9_-]{11})\/hqdefault\.jpg(\?.*)?$/i;
@@ -35,6 +37,8 @@ export const ArticleImage: React.FC<ArticleImageProps> = ({
   className = '',
   priority = false,
   hideOnError = false,
+  width,
+  height,
 }) => {
   const imgRef = useRef<HTMLImageElement>(null);
   const [fallbackForSrc, setFallbackForSrc] = useState<string | null>(null);
@@ -117,9 +121,11 @@ export const ArticleImage: React.FC<ArticleImageProps> = ({
         ref={imgRef}
         src={activeSrc}
         alt={alt}
+        width={width ?? (priority ? 640 : 320)}
+        height={height ?? (priority ? 360 : 200)}
         loading={priority ? 'eager' : 'lazy'}
         decoding="async"
-        fetchPriority={priority ? 'high' : undefined}
+        fetchPriority={priority ? 'high' : 'low'}
         referrerPolicy="no-referrer"
         onError={handleImageIssue}
         onLoad={(e) => {

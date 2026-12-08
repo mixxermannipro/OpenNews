@@ -186,3 +186,35 @@ test('extractLiveSearchSuggestions preserves accented proper nouns like Sánchez
   assert.ok(!suggestions.includes('Los') && !suggestions.includes('Para') && !suggestions.includes('Les') && !suggestions.includes('Pour'));
   assert.ok(!suggestions.includes('nchez'));
 });
+
+test('curateDiscoverFeed and selectDiscoverSources adapt to local profile weights, region, and preferred formats', async () => {
+  const { createDefaultProfile } = await import('./personalization');
+  const sources: NewsSource[] = [
+    { id: 'de-src', name: 'DE News', url: 'https://de.example/rss', format: 'rss', category: 'Politik', description: '', language: 'de', region: 'DE', subscribed: false, recommended: true, accentColor: '#000', shortCode: 'DE' },
+    { id: 'at-src', name: 'AT Tech', url: 'https://at.example/rss', format: 'rss', category: 'Technologie', description: '', language: 'de', region: 'AT', subscribed: false, recommended: true, accentColor: '#000', shortCode: 'AT' },
+  ];
+  const sourcesById = new Map(sources.map(s => [s.id, s]));
+  const profile = {
+    ...createDefaultProfile(),
+    topicWeights: { Technologie: 5 },
+    regionWeights: { AT: 4 },
+  };
+  const a1 = makeArticle('de-1', 'de-src', 'Debatte in Berlin', { category: 'Politik' });
+  const a2 = makeArticle('at-1', 'at-src', 'Neue Forschung in Wien', { category: 'Technologie' });
+
+  const curated = curateDiscoverFeed([a1, a2], 'Alle', NOW, [], {
+    profile,
+    sourcesById,
+    region: 'AT',
+    contentLanguages: ['de'],
+  });
+  assert.equal(curated[0]?.id, 'at-1');
+
+  const recs = selectDiscoverSources(sources, 'de', 'discover', 'Alle', 4, {
+    profile,
+    region: 'AT',
+    contentLanguages: ['de'],
+    preferredFormats: ['text'],
+  });
+  assert.equal(recs[0]?.id, 'at-src');
+});

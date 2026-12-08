@@ -11,15 +11,16 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | **Mehrsprachigkeit** | 6 App-Sprachen (`de`, `en`, `fr`, `es`, `it`, `pt`) mit automatischer Systemerkennung und lokalisierten Datumsformaten |
 | **Feed-Formate** | RSS 2.0, RSS 1.0/RDF, Atom 1.0, JSON Feed 1.0/1.1, Podcast-Feeds (`src/lib/rssParser.ts`) |
 | **Startseite** | **Heute** (Titelseite mit Aufmacher, Schlagzeilen, Ressortfilter & Dubletten-Cluster), **Für dich** (48 h, lokal personalisiert), **Neueste** (streng chronologisch), Gelesen-/Ungelesen-Schalter („Alle als gelesen“), Fehlerhinweis auf Quellen, Pull-to-Refresh, Wischgeste „Weniger davon“, Desktop-Suche (`/`), Tastaturkürzel (`?`, `j`/`k`/`Enter`/`r`) |
-| **Personalisierung** | Likes, Dislikes, Lesezeichen, Lesezeit und Lesehistorie passen lokale Gewichte an (21-Tage-Zerfall; „Neueste“ bleibt chronologisch); Themen-/Quellengewichte im Profil direkt verstärken, dämpfen oder entfernen |
+| **Personalisierung & Onboarding** | Geführter Erststart (Land/Region automatisch vorgeschlagen, Inhalts-Sprachen, gewünschte Formate Text/Audio/Video/Radio) setzt passende Start-Quellen und Radio-Favoriten (später jederzeit änderbar); Likes, Dislikes, Lesezeichen, Lesezeit, Audio-/Radio-Wiedergabe und schnelle Clip-Skips passen lokale Themen-, Quellen-, Format- und Regionsgewichte an (21-Tage-Zerfall; „Neueste“ bleibt chronologisch); unverbindliche Abbestell-Vorschläge nach 21 Tagen ohne Öffnen sowie „Für dich“-Quellenvorschläge |
 | **Gespeichert & Rückblick** | Desktop-Schnellzugriff, Suche, Themen-/Quellenfilter, sortierbare Leseliste, Zitate mit eigenen Notizen (Markdown-Export & In-App-Öffnen) und lokaler On-Device-Wochenrückblick ohne API-Pflicht (optional KI-veredelt) |
 | **Artikel-Reader** | Feed-Zusammenfassung als Standard, **Opt-in-Volltext pro Quelle**, Lesefortschritt & Weiterlesen-Hinweis, Vor-/Zurück-Tastaturkürzel, Kapitel-Sprungleiste, Paywall-Alternativen, **Zeitungsmodus** (2-Spalten-Layout), Lesethemen (Papier / Sepia / Nacht / Standard), Zitate/Markierungen und Lese-Warteschlange |
 | **Vorlesen (TTS)** | Szenario-bezogene Stimmen (**Artikel**, **Tagesüberblick**, **Fokus**) mit Systemstimme (offline) oder optionalem eigenem API-Key (Google Gemini, OpenAI, ElevenLabs, Custom HTTPS) |
-| **Video, Audio & Radio** | Medien-Hub (`Alle`, `Videos`, `Audio`, `Radio`, `Clips`), 50 geprüfte HTTPS-Radiosender (`src/lib/radioCatalog.ts`), Weiterhören-Regal, persistenter Mini-Audio-Player inkl. Schlaftimer, ausklappbarem „Aktuell läuft“-Panel (Shownotes, Transkript & bearbeitbare Warteschlange), Vollbild-Clips-Feed |
+| **Video, Audio & Radio** | Medien-Hub (`Alle`, `Video`, `Audio`, `Radio`, `Clips`), 72 geprüfte HTTPS-Radiosender (`src/lib/radioCatalog.ts`), Vorauswahl nach gewähltem Land/Sprachen mit einklappbarem Bereich „Mehr aus anderen Ländern“, Weiterhören-Regal, persistenter Mini-Audio-Player inkl. Schlaftimer, ausklappbarem „Aktuell läuft“-Panel (Shownotes, Transkript & bearbeitbare Warteschlange), Vollbild-Clips-Feed |
 | **Optionale KI & Briefings** | Lokale Artikeltyp-Erkennung, Clickbait-Filter, Story-Radar, Tagesüberblick ohne API-Key, optionales BYOK für Zusammenfassungsstile, „Frag den Artikel“, Perspektivenvergleich, Medientranskripte & Wochenrückblick |
-| **Feature-Flags** | Optionale Module (`dailyBriefing`, `liveRadio`, `clips`, `weeklyReview`, `cloudTts`, `pushMonitor`, `androidAuto`) über `src/lib/featureFlags.ts` in den Einstellungen schaltbar |
-| **Android & Widget** | Capacitor-8-WebView, `SecureSecrets` (Android Keystore AES-256-GCM), scrollbares Homescreen-Widget mit LRU-Thumbnail-Cache, Android Auto (`OpenNewsAutoMediaService`) und stromsparender Push-Monitor (`30`/`60` Min.) |
-| **Speicher & Sicherung** | Speicher- & Backup-Schema `2` (`storageMigrations.ts`, `deviceBackup.ts`): Quota-Bereinigung (`storage.ts`) sowie JSON-Export/-Import bis 5 MB inkl. Profilgewichten, Lesezeichen-Snapshots, Highlights, Leseliste & Einstellungen (streng ohne API-Schlüssel) |
+| **Einstellungen & Suche** | Klare Gruppen (*Inhalte*, *Quellen*, *Audio & Sprache*, *Benachrichtigungen*, *Darstellung*, *Lesen*, *KI (optional)*, *Daten & Datenschutz*, *Über*), mehrsprachige Einstellungs-Suche (`src/lib/settingsSearch.ts`) und eingeklappter Bereich *Erweitert* für Feed-Formate, Feature-Flags, Diagnose und eigene Endpunkte (Bestandsaufnahme in `docs/settings-map.md`) |
+| **Feature-Flags** | Optionale Module (`dailyBriefing`, `liveRadio`, `clips`, `weeklyReview`, `cloudTts`, `pushMonitor`, `androidAuto`) über `src/lib/featureFlags.ts` in den Einstellungen unter *Erweitert* schaltbar |
+| **Android & Widget** | Capacitor-8-WebView, `SecureSecrets` (Android Keystore AES-256-GCM), `OpenNewsHaptics` (systemnahe Haptik für Umschalter, Speichern & Tab-Wechsel, abschaltbar), scrollbares Homescreen-Widget mit LRU-Thumbnail-Cache, Android Auto (`OpenNewsAutoMediaService`) und stromsparender Push-Monitor (`30`/`60` Min.) |
+| **Speicher & Sicherung** | Speicher-Schema `3` / Backup-Schema `2` (`storageMigrations.ts`, `deviceBackup.ts`): Quota-Bereinigung (`storage.ts`) sowie JSON-Export/-Import bis 5 MB inkl. Profilgewichten, Lesezeichen-Snapshots, Highlights, Leseliste & Einstellungen (streng ohne API-Schlüssel) |
 
 **Aufbewahrung:** 2, 4, 7, 14, 30 oder 90 Tage (Standard **4**), maximal **420** Beiträge im Speicher.
 
@@ -30,10 +31,10 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 - `src/components/`: UI-Komponenten inklusive modularer Unterordner `reader/` (`ReaderToolbar`, `ReaderHeader`, `ReaderChapterBar`, `ReaderPaywallNotice`, `ReaderSummaryDialog`, `useReaderKeyboard`), `settings/` (`SettingsAISection`, `SettingsTTSSection`, `SettingsNotificationsSection`, `SettingsFeatureFlagsCard`) und `sources/` (`CustomSourcePanel`).
 - `src/lib/`: Frameworkunabhängige Fachlogik, Wörterbücher (`locales/`), Speicher-Migration (`storage.ts`, `storageMigrations.ts`), Feature-Flags (`featureFlags.ts`), Publisher-Regeln (`publisherPolicy.ts`) und API-Kern (`apiCore.ts`).
 - `functions/api/[[path]].ts` & `server.ts`: Gemeinsamer `/api/*`-Endpunkt für Cloudflare Pages Functions und Express.
-- `native/android/`: Native Android-Erweiterungen, Widget, Push-Monitor, Android Auto, `NativeDiagnostics.java` und JUnit-4-Tests (`native/android/test/OpenNewsAndroidUnitTests.java`).
+- `native/android/`: Native Android-Erweiterungen, Widget, Push-Monitor, Android Auto, `OpenNewsHaptics.java`, `NativeDiagnostics.java` und JUnit-4-Tests (`native/android/test/OpenNewsAndroidUnitTests.java`).
 - `apps/website/`: Produktwebsite für Cloudflare Pages (`npm run verify`).
 - `scripts/`: `build-pages.mjs`, `check-web-budget.mjs`, `check-docs-metrics.mjs`, `check-feeds.mjs`, `push-news.ts`.
-- `e2e/`: Playwright-Browsertests (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`).
+- `e2e/`: Playwright-Browsertests (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `mobile-dock-scrub.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`, `personalization-onboarding.spec.ts`, `settings-overhaul.spec.ts`, `offline-and-resilience.spec.ts`).
 
 ## Server-API (`/api/*`)
 
@@ -76,11 +77,11 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 
 | Schlüssel | Inhalt |
 | --- | --- |
-| `opennews_storage_schema` | Aktuelle Schema-Version (`2`) |
-| `opennews_preferences` | Darstellung, Startseite, Aufbewahrung, Themen |
+| `opennews_storage_schema` | Aktuelle Schema-Version (`3`) |
+| `opennews_preferences` | Darstellung, Startseite, Aufbewahrung, Themen, Land/Region, Inhalts-Sprachen & gewünschte Formate |
 | `opennews_feature_flags` | Schaltzustand der 7 optionalen v0.2-Module |
 | `opennews_fulltext_sources` | Explizite Opt-in-Liste der Quellen für Volltext-Extraktion |
-| `opennews_sources`, `opennews_profile` | Abonnierte Quellen, eigene Feeds, Reaktionen, Lesezeichen, Gewichte |
+| `opennews_sources`, `opennews_profile` | Abonnierte Quellen, eigene Feeds, Reaktionen, Lesezeichen, lokale Themen-/Quellen-/Format-/Regionsgewichte & Öffnungszeitstempel |
 | `opennews_ai_config`, `opennews_tts_config` | Konfiguration für KI & TTS; API-Keys im Web in `sessionStorage` (Opt-in `opennews_persist_web_keys`), auf Android verschlüsselt in `SecureSecrets` |
 | `opennews_cached_articles`, `opennews_saved_articles`, `opennews_read_articles` | Feed-Cache (max. 420), Offline-Kopien, Leseverlauf |
 | `opennews_notifications`, `opennews_feed_health`, `opennews_formats` | Push-Regeln (`30`/`60` Min.), Feed-Status, Medienformate |

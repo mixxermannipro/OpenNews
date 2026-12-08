@@ -25,7 +25,7 @@ Datenschutzfreundliche Nachrichten-App für RSS-, Atom-, JSON- und Podcast-Feeds
 
 OpenNews bündelt Nachrichten, Videos, Podcasts und Live-Radio aus frei wählbaren Quellen in einer ruhigen Oberfläche:
 
-- **Kein Konto, keine Cloud-Pflicht:** Quellenwahl, Reaktionen, Lesezeichen, Gewichte und Einstellungen liegen lokal auf dem Gerät (Schema v2 mit Quota-Schutz und JSON-Sicherung bis 5 MB).
+- **Kein Konto, keine Cloud-Pflicht:** Quellenwahl, Reaktionen, Lesezeichen, Gewichte und Einstellungen liegen lokal auf dem Gerät (Schema v3 mit Quota-Schutz und JSON-Sicherung bis 5 MB).
 - **Quellen & Sprachen:** 164 vorkonfigurierte Feeds in 6 Sprachen (`de`, `en`, `fr`, `es`, `it`, `pt`), 13 Starterpakete, 72 HTTPS-Radiosender (nach Hörerzahlen 2026, Details in [`docs/radio-catalog.md`](docs/radio-catalog.md)), OPML-Import/-Export und beliebig viele eigene Feeds.
 - **Nachvollziehbarer Reader:** Feed-Zusammenfassung als Standard, **Opt-in-Volltext pro Quelle**, Lesefortschritt, Zeitungsmodus, Vorlesen (Systemstimme + optionales BYOK-TTS) und lokale Zusammenfassungen.
 - **Sicherheit & Datenschutz by Design:** Strenge Origin-/Same-Origin-, Rate-Limit- und SSRF-Prüfungen in Web & Cloudflare Functions (`src/lib/apiCore.ts`). Im Web reicht `/api/ai/proxy` bzw. `/api/tts/proxy` KI-/TTS-Anfragen mit Key zustandslos (`Cache-Control: no-store`, ohne Schlüssel-/Text-Logging) weiter; Android ruft Anbieter direkt auf. Web-Schlüssel bleiben standardmäßig in `sessionStorage`, auf Android im Keystore (`SecureSecrets`); Android-Push nutzt lokal `JobScheduler` bei explizit deaktivierten Firebase-Collection-/Analytics-Flags im Manifest.
@@ -52,9 +52,11 @@ Produktionsbuild & Prüfung:
 ```bash
 npm run lint
 npm test
+npm run test:components
 npm run test:coverage
 npm audit --omit=dev --audit-level=moderate
-npm run build && node scripts/check-web-budget.mjs
+NODE_ENV=production npm run build && node scripts/check-web-budget.mjs
+node scripts/perf-audit.mjs --enforce
 npm run test:e2e
 node scripts/check-docs-metrics.mjs
 ```
@@ -103,10 +105,11 @@ npm run android:release -- 10
 
 ## Tests & Qualitätssicherung
 
-- **Web-Unit-Tests:** 296 Tests in 46 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
-- **Android-JUnit-Tests:** 24 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
-- **Playwright E2E:** 22 Browsertests in 6 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `mobile-dock-scrub.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`)
-- **CI & Sicherheit:** Web-Budget-Limit (`170 KiB` gzip), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrikprüfung
+- **Web-Unit-Tests:** 327 Tests in 52 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
+- **Web-Komponenten-Tests:** 8 Tests in 4 Dateien (`npm run test:components`, Vitest + Testing Library)
+- **Android-JUnit-Tests:** 26 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
+- **Playwright E2E:** 31 Browsertests in 9 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `mobile-dock-scrub.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`, `personalization-onboarding.spec.ts`, `settings-overhaul.spec.ts`, `offline-and-resilience.spec.ts`)
+- **CI & Sicherheit:** Web-Budget-Limit (`170 KiB` gzip) & Performance-Audit (`scripts/perf-audit.mjs --enforce`, `lighthouserc.json`), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrikprüfung
 
 ## Dokumentation
 
@@ -123,10 +126,13 @@ Alle Details zu Funktionen, API-Routen, Umgebungsvariablen, Datenschutz und Rele
 | [docs/quellen-rechte.md](docs/quellen-rechte.md) | Feed-Quellen, Urheberrecht, Paywalls & Takedown-Ablauf |
 | [docs/radio-catalog.md](docs/radio-catalog.md) | Kuratierter Radio-Katalog (Hörerzahlen 2026), Android-Auto-Sync & Stream-Prüfung |
 | [docs/search-quality.md](docs/search-quality.md) | Einheitliche mehrsprachige Suche, Benchmarks Vorher/Nachher & Transliteration |
+| [docs/settings-map.md](docs/settings-map.md) | Bestandsaufnahme aller Einstellungen, neue Ordnung, Suchindex & Migrationsregeln |
+| [docs/performance-baseline.md](docs/performance-baseline.md) | Performance-Baseline (Vorher/Nachher), Bundle-Analyse, Web Vitals & Stabilitätsmaßnahmen |
 | [docs/android-release.md](docs/android-release.md) | Play-Store-Signierung, Android Vitals, 30/60-Min.-Intervall & Checkliste |
 | [docs/android-widget.md](docs/android-widget.md) | Einrichtung und Größen des Android-Widgets |
 | [docs/ios-widget.md](docs/ios-widget.md) | Hinweis zum nicht verfügbaren iOS-Status & Xcode-Referenz |
 | [docs/web-deployment.md](docs/web-deployment.md) | Einheitliche Versionierung (`version.properties`), `/version.json`, Pages-Deployment & PWA-Updates |
+| [docs/design-hig.md](docs/design-hig.md) | Apple-HIG-Checkliste zu Motion, Liquid Glass, Tap-Zielen, Safe-Areas & Haptik |
 | [docs/icon.md](docs/icon.md) | App-Symbol (`#2A2A2A` / `#F6F5F2`), Adaptive/Monochrome Android, iOS 18 & Vorschau |
 | [SECURITY.md](SECURITY.md) | Sicherheitsmodell und Meldeweg |
 | [AGENTS.md](AGENTS.md) / [CONTRIBUTING.md](CONTRIBUTING.md) | Entwicklungsregeln, Git-Workflow & Beitragsrichtlinien |

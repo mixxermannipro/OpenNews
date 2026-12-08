@@ -46,22 +46,25 @@ final class AutoFeedFetcher {
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final Pattern NUMERIC_ENTITY = Pattern.compile("&#(x?[0-9a-fA-F]+);");
     private static final AtomicBoolean REFRESH_IN_FLIGHT = new AtomicBoolean(false);
+    static final long REFRESH_WALL_CLOCK_BUDGET_MS = 25_000L;
+    private static final long PER_FUTURE_CAP_MS = 14_000L;
 
     private AutoFeedFetcher() {}
 
     static void refreshAsync(final Context context, final boolean force) {
-        final AutoAudioStore store = new AutoAudioStore(context);
-        if (!force && (!store.isDirectFeedRefresh() || !store.isCacheStale())) {
-            return;
-        }
         if (!REFRESH_IN_FLIGHT.compareAndSet(false, true)) {
             return;
         }
+        final Context appContext = context.getApplicationContext();
         Thread worker = new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    refreshBlocking(context, force);
+                    AutoAudioStore store = new AutoAudioStore(appContext);
+                    if (!force && (!store.isDirectFeedRefresh() || !store.isCacheStale())) {
+                        return;
+                    }
+                    refreshBlocking(appContext, force);
                 } finally {
                     REFRESH_IN_FLIGHT.set(false);
                 }
@@ -127,9 +130,16 @@ final class AutoFeedFetcher {
             Map<String, List<AutoAudioStore.EpisodeEntry>> collected = new HashMap<>();
             int totalEpisodes = 0;
             boolean anyReachable = false;
+            long deadlineMs = System.currentTimeMillis() + REFRESH_WALL_CLOCK_BUDGET_MS;
             for (Map.Entry<String, Future<FetchOutcome>> entry : futures.entrySet()) {
+                long waitMs = WidgetRefreshService.remainingBudgetMs(
+                    deadlineMs,
+                    System.currentTimeMillis(),
+                    PER_FUTURE_CAP_MS
+                );
+                if (waitMs <= 0L) break;
                 try {
-                    FetchOutcome outcome = entry.getValue().get(14, TimeUnit.SECONDS);
+                    FetchOutcome outcome = entry.getValue().get(waitMs, TimeUnit.MILLISECONDS);
                     if (outcome == null) continue;
                     if (outcome.notModified) {
                         anyReachable = true;

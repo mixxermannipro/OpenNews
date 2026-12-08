@@ -326,7 +326,7 @@ export function MediaPlayer({
               >
                 {(paused || tapPulse) && (
                   <span
-                    className={`grid size-16 place-items-center rounded-full bg-black/55 backdrop-blur-md transition-all duration-200 ${
+                    className={`grid size-16 place-items-center rounded-full bg-black/55 backdrop-blur-md transition-[transform,opacity] duration-200 ${
                       paused ? 'scale-100 opacity-100' : 'scale-110 opacity-85'
                     }`}
                   >

@@ -9,7 +9,7 @@ import {
   type ArticleHighlight,
   type ReadingProgressEntry,
 } from '../lib/readerExtras';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -168,7 +168,8 @@ export const SavedView: React.FC<SavedViewProps> = ({
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [allKnownArticles, highlights]);
 
-  const normalizedQuery = normalizeSearchText(searchQuery);
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const normalizedQuery = normalizeSearchText(deferredSearchQuery);
 
   const filterArticlesList = (list: NewsArticle[]) =>
     list.filter(article => {
@@ -485,7 +486,7 @@ export const SavedView: React.FC<SavedViewProps> = ({
                   const isEditingNote = editingNoteId === item.id;
                   const href = safeHref(item.articleLink);
                   return (
-                    <li key={item.id} className="settings-group p-4 space-y-2.5">
+                    <li key={item.id} className="settings-group saved-quote-card p-4 space-y-2.5">
                       <blockquote className="border-l-2 border-[var(--accent)] pl-3 text-[15px] leading-relaxed text-[var(--ink)] font-editorial-serif">
                         „{item.quote}“
                       </blockquote>
@@ -617,18 +618,18 @@ export const SavedView: React.FC<SavedViewProps> = ({
                                   onClick={() => onAdjustTopicWeight(topic, -1)}
                                   aria-label={`${label}: ${t('savedWeightDampen')}`}
                                   title={t('savedWeightDampen')}
-                                  className="grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                                  className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
                                 >
-                                  <Minus size={12} aria-hidden="true" />
+                                  <Minus size={14} aria-hidden="true" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => onAdjustTopicWeight(topic, 1)}
                                   aria-label={`${label}: ${t('savedWeightBoost')}`}
                                   title={t('savedWeightBoost')}
-                                  className="grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                                  className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
                                 >
-                                  <Plus size={12} aria-hidden="true" />
+                                  <Plus size={14} aria-hidden="true" />
                                 </button>
                               </>
                             )}
@@ -638,17 +639,17 @@ export const SavedView: React.FC<SavedViewProps> = ({
                                 onClick={() => onRemoveTopicWeight(topic)}
                                 aria-label={`${label}: ${t('savedWeightRemove')}`}
                                 title={t('savedWeightRemove')}
-                                className="grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] hover:bg-rose-500/10 hover:text-rose-500"
+                                className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-rose-500/10 hover:text-rose-500"
                               >
-                                <X size={12} aria-hidden="true" />
+                                <X size={14} aria-hidden="true" />
                               </button>
                             )}
                           </div>
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--control)]">
                           <div
-                            className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
-                            style={{ width: `${Math.min(100, Math.max(0, weight * 10))}%` }}
+                            className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-300"
+                            style={{ transform: `scaleX(${Math.min(1, Math.max(0, weight / 10))})` }}
                           />
                         </div>
                       </div>
@@ -684,18 +685,18 @@ export const SavedView: React.FC<SavedViewProps> = ({
                                 onClick={() => onAdjustSourceWeight(src.id, -1)}
                                 aria-label={`${src.name}: ${t('savedWeightDampen')}`}
                                 title={t('savedWeightDampen')}
-                                className="grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                                className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
                               >
-                                <Minus size={12} aria-hidden="true" />
+                                <Minus size={14} aria-hidden="true" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => onAdjustSourceWeight(src.id, 1)}
                                 aria-label={`${src.name}: ${t('savedWeightBoost')}`}
                                 title={t('savedWeightBoost')}
-                                className="grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                                className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
                               >
-                                <Plus size={12} aria-hidden="true" />
+                                <Plus size={14} aria-hidden="true" />
                               </button>
                             </>
                           )}
@@ -705,9 +706,9 @@ export const SavedView: React.FC<SavedViewProps> = ({
                               onClick={() => onRemoveSourceWeight(src.id)}
                               aria-label={`${src.name}: ${t('savedWeightRemove')}`}
                               title={t('savedWeightRemove')}
-                              className="grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] hover:bg-rose-500/10 hover:text-rose-500"
+                              className="tactile-press grid h-11 w-11 place-items-center rounded-full text-[var(--muted)] hover:bg-rose-500/10 hover:text-rose-500"
                             >
-                              <X size={12} aria-hidden="true" />
+                              <X size={14} aria-hidden="true" />
                             </button>
                           )}
                         </div>
@@ -730,8 +731,8 @@ export const SavedView: React.FC<SavedViewProps> = ({
               <CompactArticleCard
                 key={article.id}
                 article={article}
-                isBookmarked={profile.bookmarkedIds.includes(article.id)}
-                isLiked={profile.likedIds.includes(article.id)}
+                isBookmarked={bookmarkedSet.has(article.id)}
+                isLiked={likedSet.has(article.id)}
                 inQueue={queueSet.has(article.id)}
                 isRead={subTab !== 'history' && readSet.has(article.id)}
                 readingProgress={readingProgress[article.id]?.ratio}

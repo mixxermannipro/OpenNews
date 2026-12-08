@@ -5,6 +5,8 @@ export interface SettingsCopy {
   accentOptions: Record<'system' | 'blue' | 'green' | 'violet', string>;
   cardOptions: Record<'balanced' | 'compact', string>;
   motionOptions: Record<'system' | 'reduced', string>;
+  hapticsLabel: string;
+  hapticsHelp: string;
   editionLabel: string;
   editions: Record<Edition, { label: string; description: string }>;
   retentionOptions: Record<Retention, string>;
@@ -27,6 +29,8 @@ const COPY: Record<AppLanguage, SettingsCopy> = {
     accentOptions: { system: 'Neutral', blue: 'Blau', green: 'Grün', violet: 'Violett' },
     cardOptions: { balanced: 'Ausgewogen', compact: 'Kompakt' },
     motionOptions: { system: 'System', reduced: 'Reduziert' },
+    hapticsLabel: 'Haptisches Feedback',
+    hapticsHelp: 'Dezente Rückmeldung bei Umschaltern, Speichern und Tab-Wechseln.',
     editionLabel: 'Journalistische Voreinstellung',
     editions: {
       balanced: {
@@ -75,6 +79,8 @@ const COPY: Record<AppLanguage, SettingsCopy> = {
     accentOptions: { system: 'Neutral', blue: 'Blue', green: 'Green', violet: 'Violet' },
     cardOptions: { balanced: 'Balanced', compact: 'Compact' },
     motionOptions: { system: 'System', reduced: 'Reduced' },
+    hapticsLabel: 'Haptic feedback',
+    hapticsHelp: 'Subtle tactile feedback on switches, saving, and tab changes.',
     editionLabel: 'Editorial preset',
     editions: {
       balanced: {
@@ -123,6 +129,8 @@ const COPY: Record<AppLanguage, SettingsCopy> = {
     accentOptions: { system: 'Neutre', blue: 'Bleu', green: 'Vert', violet: 'Violet' },
     cardOptions: { balanced: 'Équilibré', compact: 'Compact' },
     motionOptions: { system: 'Système', reduced: 'Réduit' },
+    hapticsLabel: 'Retour haptique',
+    hapticsHelp: 'Retour tactile discret pour les interrupteurs, l’enregistrement et les onglets.',
     editionLabel: 'Sélection éditoriale',
     editions: {
       balanced: {
@@ -171,6 +179,8 @@ const COPY: Record<AppLanguage, SettingsCopy> = {
     accentOptions: { system: 'Neutro', blue: 'Azul', green: 'Verde', violet: 'Violeta' },
     cardOptions: { balanced: 'Equilibrado', compact: 'Compacto' },
     motionOptions: { system: 'Sistema', reduced: 'Reducido' },
+    hapticsLabel: 'Respuesta háptica',
+    hapticsHelp: 'Toque sutil al cambiar interruptores, guardar y cambiar de pestaña.',
     editionLabel: 'Selección editorial',
     editions: {
       balanced: {
@@ -219,6 +229,8 @@ const COPY: Record<AppLanguage, SettingsCopy> = {
     accentOptions: { system: 'Neutro', blue: 'Blu', green: 'Verde', violet: 'Viola' },
     cardOptions: { balanced: 'Bilanciato', compact: 'Compatto' },
     motionOptions: { system: 'Sistema', reduced: 'Ridotto' },
+    hapticsLabel: 'Feedback aptico',
+    hapticsHelp: 'Leggero ritorno tattile per interruttori, salvataggi e cambio scheda.',
     editionLabel: 'Selezione editoriale',
     editions: {
       balanced: {
@@ -267,6 +279,8 @@ const COPY: Record<AppLanguage, SettingsCopy> = {
     accentOptions: { system: 'Neutro', blue: 'Azul', green: 'Verde', violet: 'Violeta' },
     cardOptions: { balanced: 'Equilibrado', compact: 'Compacto' },
     motionOptions: { system: 'Sistema', reduced: 'Reduzido' },
+    hapticsLabel: 'Resposta tátil',
+    hapticsHelp: 'Retorno sutil ao alternar botões, salvar e trocar de aba.',
     editionLabel: 'Seleção editorial',
     editions: {
       balanced: {
