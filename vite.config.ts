@@ -97,15 +97,33 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
           globPatterns: ['index.html', 'assets/*.{js,css}', 'icon.svg', 'theme-init.js'],
           navigateFallbackDenylist: [/^\/api\//, /\/version\.json$/],
           runtimeCaching: [
+            {
+              urlPattern: /\/api\/(?:ai|tts|diagnostics)\b/i,
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /\/version\.json$/i,
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /\/api\/feeds\/discover\b/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'opennews-feeds-discover-v1',
+                expiration: { maxEntries: 30, maxAgeSeconds: 15 * 60 },
+              },
+            },
             {
               urlPattern: /\/assets\/.*\.(?:js|css)$/i,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'opennews-chunks-v1',
-                expiration: { maxEntries: 40, maxAgeSeconds: 30 * 24 * 60 * 60 },
+                expiration: { maxEntries: 60, maxAgeSeconds: 30 * 24 * 60 * 60 },
               },
             },
             {
@@ -113,7 +131,7 @@ export default defineConfig(() => {
               handler: 'CacheFirst',
               options: {
                 cacheName: 'opennews-media-v1',
-                expiration: { maxEntries: 60, maxAgeSeconds: 30 * 24 * 60 * 60 },
+                expiration: { maxEntries: 80, maxAgeSeconds: 30 * 24 * 60 * 60 },
               },
             },
           ],

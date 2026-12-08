@@ -74,6 +74,8 @@ public class WidgetRefreshService extends JobService {
     private static final int CONNECT_TIMEOUT_MS = 7000;
     private static final int READ_TIMEOUT_MS = 9000;
     private static final int MAX_REDIRECTS = 3;
+    static final long REFRESH_WALL_CLOCK_BUDGET_MS = 25_000L;
+    private static final long PER_FUTURE_CAP_MS = 15_000L;
 
     private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
@@ -144,27 +146,36 @@ public class WidgetRefreshService extends JobService {
         OpenNewsWidget.store(context).edit().remove(PREF_SCHEDULED_INTERVAL).apply();
     }
 
-    private static final int MANUAL_JOB_ID = 4109;
+    static final int MANUAL_JOB_ID = 4111;
+
+    static long remainingBudgetMs(long deadlineMs, long nowMs, long perFutureCapMs) {
+        long remaining = deadlineMs - nowMs;
+        if (remaining <= 0L) return 0L;
+        return Math.min(remaining, Math.max(1L, perFutureCapMs));
+    }
 
     static void triggerManualRefreshJob(Context context) {
-        Context appContext = context.getApplicationContext();
-        SharedPreferences store = OpenNewsWidget.store(appContext);
-        if (readFeeds(store).length() == 0) return;
-        store.edit().putBoolean(PREF_REFRESHING, true).apply();
-        notifyWidgetsUpdated(appContext);
+        final Context appContext = context.getApplicationContext();
+        Thread schedulerThread = new Thread(() -> {
+            SharedPreferences store = OpenNewsWidget.store(appContext);
+            if (readFeeds(store).length() == 0) return;
+            store.edit().putBoolean(PREF_REFRESHING, true).apply();
+            notifyWidgetsUpdated(appContext);
 
-        JobScheduler scheduler = appContext.getSystemService(JobScheduler.class);
-        if (scheduler != null) {
-            JobInfo job = new JobInfo.Builder(MANUAL_JOB_ID, new ComponentName(appContext, WidgetRefreshService.class))
-                .setMinimumLatency(0L)
-                .setOverrideDeadline(0L)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .build();
-            if (scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS) {
-                return;
+            JobScheduler scheduler = appContext.getSystemService(JobScheduler.class);
+            if (scheduler != null) {
+                JobInfo job = new JobInfo.Builder(MANUAL_JOB_ID, new ComponentName(appContext, WidgetRefreshService.class))
+                    .setMinimumLatency(0L)
+                    .setOverrideDeadline(0L)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .build();
+                if (scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS) {
+                    return;
+                }
             }
-        }
-        refreshNowAsync(appContext, null);
+            refreshNowAsync(appContext, null);
+        }, "OpenNewsWidgetScheduleManual");
+        schedulerThread.start();
     }
 
     static void refreshNowAsync(Context context, Runnable onComplete) {
@@ -175,24 +186,26 @@ public class WidgetRefreshService extends JobService {
                 return;
             }
         }
-        SharedPreferences store = OpenNewsWidget.store(appContext);
-        JSONArray feeds = readFeeds(store);
-        if (feeds.length() == 0) {
-            MANUAL_IN_FLIGHT.set(false);
-            dispatchCallbacks();
-            return;
-        }
-        store.edit().putBoolean(PREF_REFRESHING, true).apply();
-        notifyWidgetsUpdated(appContext);
 
         Thread worker = new Thread(() -> {
+            SharedPreferences store = OpenNewsWidget.store(appContext);
+            boolean markedRefreshing = false;
             try {
+                JSONArray feeds = readFeeds(store);
+                if (feeds.length() == 0) {
+                    return;
+                }
+                store.edit().putBoolean(PREF_REFRESHING, true).apply();
+                markedRefreshing = true;
+                notifyWidgetsUpdated(appContext);
                 refreshFeedsBlocking(appContext, store, feeds, new AtomicBoolean(false));
             } catch (Throwable error) {
                 NativeDiagnostics.record(appContext, "widget_manual_refresh", error);
             } finally {
-                store.edit().putBoolean(PREF_REFRESHING, false).apply();
-                notifyWidgetsUpdated(appContext);
+                if (markedRefreshing) {
+                    store.edit().putBoolean(PREF_REFRESHING, false).apply();
+                    notifyWidgetsUpdated(appContext);
+                }
                 MANUAL_IN_FLIGHT.set(false);
                 dispatchCallbacks();
             }
@@ -235,17 +248,18 @@ public class WidgetRefreshService extends JobService {
             cancel(appContext);
             return false;
         }
-        SharedPreferences store = OpenNewsWidget.store(appContext);
-        JSONArray feeds = readFeeds(store);
-        if (feeds.length() == 0) {
-            return false;
-        }
 
         cancelled.set(false);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         runner = executor;
         executor.execute(() -> {
+            SharedPreferences store = OpenNewsWidget.store(appContext);
+            boolean isManual = params != null && params.getJobId() == MANUAL_JOB_ID;
             try {
+                JSONArray feeds = readFeeds(store);
+                if (feeds.length() == 0) {
+                    return;
+                }
                 boolean updated = refreshFeedsBlocking(appContext, store, feeds, cancelled);
                 if (updated && !cancelled.get()) {
                     notifyWidgetsUpdated(appContext);
@@ -253,6 +267,10 @@ public class WidgetRefreshService extends JobService {
             } catch (Throwable error) {
                 NativeDiagnostics.record(appContext, "widget_bg_refresh", error);
             } finally {
+                if (isManual) {
+                    store.edit().putBoolean(PREF_REFRESHING, false).apply();
+                    notifyWidgetsUpdated(appContext);
+                }
                 jobFinished(params, false);
                 executor.shutdown();
             }
@@ -333,10 +351,13 @@ public class WidgetRefreshService extends JobService {
         List<String> muted = readMutedKeywords(store);
         List<JSONObject> fetched = new ArrayList<>();
         boolean anyReachable = false;
+        long deadlineMs = System.currentTimeMillis() + REFRESH_WALL_CLOCK_BUDGET_MS;
         for (Future<FeedFetchResult> future : futures) {
             if (cancelledFlag.get()) break;
+            long waitMs = remainingBudgetMs(deadlineMs, System.currentTimeMillis(), PER_FUTURE_CAP_MS);
+            if (waitMs <= 0L) break;
             try {
-                FeedFetchResult res = future.get(15, TimeUnit.SECONDS);
+                FeedFetchResult res = future.get(waitMs, TimeUnit.MILLISECONDS);
                 if (res == null) continue;
                 if (res.reachable) anyReachable = true;
                 for (JSONObject item : res.articles) {
@@ -404,10 +425,13 @@ public class WidgetRefreshService extends JobService {
         }
 
         List<JSONObject> fetched = new ArrayList<>();
+        long deadlineMs = System.currentTimeMillis() + REFRESH_WALL_CLOCK_BUDGET_MS;
         for (Future<FeedFetchResult> future : futures) {
             if (cancelledFlag != null && cancelledFlag.get()) break;
+            long waitMs = remainingBudgetMs(deadlineMs, System.currentTimeMillis(), PER_FUTURE_CAP_MS);
+            if (waitMs <= 0L) break;
             try {
-                FeedFetchResult res = future.get(15, TimeUnit.SECONDS);
+                FeedFetchResult res = future.get(waitMs, TimeUnit.MILLISECONDS);
                 if (res == null) continue;
                 for (JSONObject item : res.articles) {
                     if (!isMutedArticle(item.optString("title"), item.optString("summary"), muted)) {

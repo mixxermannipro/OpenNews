@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Check, Film, Pause, Play, Plus, Radar, Radio, Search, X } from 'lucide-react';
 import type { NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
 import { useLocalStorage } from '../hooks/useLocalStorage';
@@ -84,7 +84,10 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
     }
   };
 
-  const term = query.trim();
+  const deferredQuery = useDeferredValue(query);
+  const term = deferredQuery.trim();
+  const bookmarkedSet = useMemo(() => new Set(profile.bookmarkedIds), [profile.bookmarkedIds]);
+  const likedSet = useMemo(() => new Set(profile.likedIds), [profile.likedIds]);
 
   const unifiedIndex = useMemo(
     () => buildUnifiedIndex(sources, RADIO_STATIONS),
@@ -437,8 +440,8 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
                   <CompactArticleCard
                     key={article.id}
                     article={article}
-                    isBookmarked={profile.bookmarkedIds.includes(article.id)}
-                    isLiked={profile.likedIds.includes(article.id)}
+                    isBookmarked={bookmarkedSet.has(article.id)}
+                    isLiked={likedSet.has(article.id)}
                     onOpen={item => {
                       remember(query);
                       onOpenArticle(item);

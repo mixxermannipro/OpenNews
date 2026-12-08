@@ -20,6 +20,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm audit --omit=dev --audit-level=moderate
       - run: npm run lint
+      - run: npm run test:components
       - shell: bash
         run: set -o pipefail && npm run test:coverage | tee coverage-summary.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -30,7 +31,7 @@ jobs:
           path: coverage-summary.txt
           if-no-files-found: warn
           retention-days: 7
-      - run: npm run build
+      - run: NODE_ENV=production npm run build
       - run: node scripts/check-web-budget.mjs
       - run: npm run build:pages
       - name: Verify Pages _headers security rules
@@ -46,4 +47,5 @@ jobs:
           "
       - run: node scripts/check-docs-metrics.mjs
       - run: npx playwright install --with-deps chromium
+      - run: node scripts/perf-audit.mjs --enforce
       - run: npm run test:e2e

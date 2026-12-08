@@ -31,10 +31,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildVersionPayload, readAppVersion, readGitShortSha } from './scripts/lib/appVersion.mjs';
 import { promisify } from 'node:util';
-import { gzip } from 'node:zlib';
+import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib';
 import { createServer as createViteServer } from 'vite';
 
 const gzipAsync = promisify(gzip);
+const brotliAsync = promisify(brotliCompress);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 
@@ -435,7 +436,132 @@ export async function start() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    const MIME_BY_EXT: Record<string, string> = {
+      '.js': 'application/javascript; charset=utf-8',
+      '.mjs': 'application/javascript; charset=utf-8',
+      '.css': 'text/css; charset=utf-8',
+      '.html': 'text/html; charset=utf-8',
+      '.svg': 'image/svg+xml; charset=utf-8',
+      '.json': 'application/json; charset=utf-8',
+      '.webmanifest': 'application/manifest+json; charset=utf-8',
+      '.txt': 'text/plain; charset=utf-8',
+      '.xml': 'application/xml; charset=utf-8',
+    };
+    const compressedCache = new Map<string, { mtimeMs: number; data: Buffer }>();
+    const MAX_COMPRESSED_CACHE = 120;
+
+    const cacheControlForPath = (urlPath: string): string => {
+      if (urlPath.startsWith('/assets/')) {
+        return 'public, max-age=31536000, immutable';
+      }
+      if (
+        urlPath === '/'
+        || urlPath === '/index.html'
+        || urlPath === '/sw.js'
+        || urlPath === '/manifest.webmanifest'
+        || urlPath === '/version.json'
+      ) {
+        return 'no-cache';
+      }
+      return 'public, max-age=3600';
+    };
+
+    const serveCompressedFile = async (
+      req: express.Request,
+      res: express.Response,
+      resolvedFile: string,
+      urlPath: string,
+    ): Promise<boolean> => {
+      const ext = path.extname(resolvedFile).toLowerCase();
+      const contentType = MIME_BY_EXT[ext];
+      if (!contentType) return false;
+      const acceptEncoding = req.get('accept-encoding') || '';
+      const encoding = /\bbr\b/i.test(acceptEncoding)
+        ? 'br'
+        : /\bgzip\b/i.test(acceptEncoding)
+          ? 'gzip'
+          : null;
+      if (!encoding) return false;
+
+      let stat: fs.Stats;
+      try {
+        stat = await fs.promises.stat(resolvedFile);
+      } catch {
+        return false;
+      }
+      if (!stat.isFile() || stat.size < 512 || stat.size > 2 * 1024 * 1024) return false;
+
+      const cacheKey = `${resolvedFile}|${encoding}`;
+      let entry = compressedCache.get(cacheKey);
+      if (!entry || entry.mtimeMs !== stat.mtimeMs) {
+        const raw = await fs.promises.readFile(resolvedFile);
+        const compressed = encoding === 'br'
+          ? await brotliAsync(raw, {
+              params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 },
+            })
+          : await gzipAsync(raw, { level: 6 });
+        if (compressedCache.has(cacheKey)) compressedCache.delete(cacheKey);
+        entry = { mtimeMs: stat.mtimeMs, data: compressed };
+        compressedCache.set(cacheKey, entry);
+        while (compressedCache.size > MAX_COMPRESSED_CACHE) {
+          const oldest = compressedCache.keys().next().value;
+          if (oldest === undefined) break;
+          compressedCache.delete(oldest);
+        }
+      }
+
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Encoding', encoding);
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', cacheControlForPath(urlPath));
+      if (req.method === 'HEAD') {
+        res.setHeader('Content-Length', String(entry.data.length));
+        res.status(200).end();
+      } else {
+        res.status(200).send(entry.data);
+      }
+      return true;
+    };
+
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        next();
+        return;
+      }
+      if (req.path === '/api' || req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      let decodedPath: string;
+      try {
+        decodedPath = decodeURIComponent(req.path);
+      } catch {
+        next();
+        return;
+      }
+      const relative = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+      const candidate = path.resolve(distPath, relative);
+      if (candidate !== distPath && !candidate.startsWith(`${distPath}${path.sep}`)) {
+        next();
+        return;
+      }
+      void serveCompressedFile(req, res, candidate, decodedPath).then(
+        (served) => {
+          if (!served) next();
+        },
+        () => next(),
+      );
+    });
+
+    app.use(express.static(distPath, {
+      setHeaders: (res, filePath) => {
+        const rel = `/${path.relative(distPath, filePath).replaceAll(path.sep, '/')}`;
+        res.setHeader('Cache-Control', cacheControlForPath(rel));
+      },
+    }));
+
+    const indexPath = path.join(distPath, 'index.html');
     app.use((req, res, next) => {
       if (req.path === '/api' || req.path.startsWith('/api/')) {
         res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -447,7 +573,18 @@ export async function start() {
         next();
         return;
       }
-      res.sendFile(path.join(distPath, 'index.html'));
+      void serveCompressedFile(req, res, indexPath, '/index.html').then(
+        (served) => {
+          if (!served) {
+            res.setHeader('Cache-Control', 'no-cache');
+            res.sendFile(indexPath);
+          }
+        },
+        () => {
+          res.setHeader('Cache-Control', 'no-cache');
+          res.sendFile(indexPath);
+        },
+      );
     });
   }
 
