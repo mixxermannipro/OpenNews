@@ -29,7 +29,7 @@ Alle Varianten werden ohne externe Systemabhängigkeiten (kein ImageMagick erfor
 - **Android (`native/android/icon-res/`):**
   - Adaptive VectorDrawables (`drawable/ic_launcher_background.xml` in `#2A2A2A`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`) und Deskriptoren (`mipmap-anydpi-v26/ic_launcher.xml`, `ic_launcher_round.xml`) mit `0.72`-Skalierung innerhalb des `66dp`-Kreis-Safe-Zones
   - Vollständige Legacy-Mipmaps (`mdpi` bis `xxxhdpi`) für `ic_launcher.png`, `ic_launcher_round.png` und `ic_launcher_foreground.png`
-  - [`native/android/sync-icons.sh`](../../native/android/sync-icons.sh) kopiert diese Ressourcen direkt in `android/app/src/main/res/`
+  - [`native/android/sync-icons.sh`](../../native/android/sync-icons.sh) kopiert diese Ressourcen direkt in `android/app/src/main/res/` und entfernt ein verbliebenes `drawable-v24/` (altes Capacitor-Standard-Logo), das beim Resource-Merge sonst das OpenNews-Vordergrund-Icon verdrängen würde
 - **iOS 18+ (`native/ios/AppIcon.appiconset/`):**
   - `Contents.json` mit `1024x1024`-Varianten für `any` (`light`), `dark` (`#2A2A2A`) und `tinted`
 
