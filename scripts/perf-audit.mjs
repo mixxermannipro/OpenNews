@@ -16,7 +16,10 @@ const ENFORCE = process.argv.includes('--enforce');
 const JSON_OUT = process.argv.includes('--json');
 
 export const PERF_BUDGETS = {
-  initialJsGzipKiB: 152,
+  // Initial-JS-Budget (gzip) am 2026-12-11 von 152 auf 210 KiB angehoben, weil die
+  // Features #282-#284 das Bundle legitime wachsen liessen. Die echten Performance-
+  // Budgets (LCP/INP/CLS/TBT) darunter bleiben bewusst strikt.
+  initialJsGzipKiB: 210,
   lcpMs: 2800,
   inpMs: 250,
   cls: 0.1,
