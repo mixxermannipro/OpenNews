@@ -5,6 +5,7 @@ import { resolveLanguage } from '../lib/i18n';
 import { setHapticsEnabled } from '../lib/haptics';
 import {
   DEFAULT_PREFERENCES,
+  resolveFullTextSourceIds,
   resolveHomeTab,
   resolveRetention,
   type AppPreferences,
@@ -28,12 +29,21 @@ export function usePreferences() {
     const preferredFormats = Array.isArray(raw.preferredFormats)
       ? resolvePreferredFormats(raw.preferredFormats)
       : [...DEFAULT_CONTENT_FORMATS];
+    const fullTextDisabledSourceIds = Array.isArray(raw.fullTextDisabledSourceIds)
+      ? raw.fullTextDisabledSourceIds
+      : [];
+    const fullTextSourceIds = resolveFullTextSourceIds(
+      Array.isArray(raw.fullTextSourceIds) ? raw.fullTextSourceIds : undefined,
+      fullTextDisabledSourceIds,
+    );
     return {
       ...DEFAULT_PREFERENCES,
       ...raw,
       ...(region ? { region } : { region: undefined }),
       preferredFormats,
       topics: Array.isArray(raw.topics) ? raw.topics : DEFAULT_PREFERENCES.topics,
+      fullTextSourceIds,
+      fullTextDisabledSourceIds,
     };
   }, [storedPreferences]);
 
@@ -68,16 +78,29 @@ export function usePreferences() {
   const enableFullTextSource = useCallback((sourceId: string) => {
     if (!sourceId) return;
     setPreferences(prev => {
-      const current = prev.fullTextSourceIds ?? [];
-      return current.includes(sourceId) ? prev : { ...prev, fullTextSourceIds: [...current, sourceId] };
+      const current = resolveFullTextSourceIds(prev.fullTextSourceIds, prev.fullTextDisabledSourceIds);
+      const disabled = (prev.fullTextDisabledSourceIds ?? []).filter(id => id !== sourceId);
+      const nextEnabled = current.includes(sourceId) ? current : [...current, sourceId];
+      return {
+        ...prev,
+        fullTextSourceIds: nextEnabled,
+        fullTextDisabledSourceIds: disabled,
+      };
     });
   }, [setPreferences]);
 
   const disableFullTextSource = useCallback((sourceId: string) => {
-    setPreferences(prev => ({
-      ...prev,
-      fullTextSourceIds: (prev.fullTextSourceIds ?? []).filter(id => id !== sourceId),
-    }));
+    if (!sourceId) return;
+    setPreferences(prev => {
+      const disabled = prev.fullTextDisabledSourceIds ?? [];
+      const nextDisabled = disabled.includes(sourceId) ? disabled : [...disabled, sourceId];
+      const nextEnabled = resolveFullTextSourceIds(prev.fullTextSourceIds, nextDisabled).filter(id => id !== sourceId);
+      return {
+        ...prev,
+        fullTextSourceIds: nextEnabled,
+        fullTextDisabledSourceIds: nextDisabled,
+      };
+    });
   }, [setPreferences]);
 
   return {

@@ -62,8 +62,8 @@ export async function runIntelligentOfflinePreload(
         if (!response.ok) continue;
         data = (await response.json()) as typeof data;
       }
-      if (data.unavailable && !article.paragraphs.length && !article.summary) continue;
-      const paragraphs = data.paragraphs?.length ? data.paragraphs : article.paragraphs.length ? article.paragraphs : [article.summary];
+      if (data.unavailable) continue;
+      const paragraphs = data.paragraphs?.length ? data.paragraphs : article.paragraphs.length >= 2 ? article.paragraphs : [];
       if (!paragraphs.filter(Boolean).length) continue;
 
       await storeOfflineArticle(

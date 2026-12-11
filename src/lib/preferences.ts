@@ -2,6 +2,7 @@ import { clipSourceIds } from './catalog';
 import type { LanguageSetting } from './i18n';
 import type { AppLanguage, NewsCategory, NewsSource } from '../types/news';
 import { DEFAULT_CONTENT_FORMATS, type ContentFormat, type UserRegion } from './regionFormat';
+import { DEFAULT_FREE_FULL_TEXT_SOURCE_IDS } from './publisherPolicy';
 
 export const TOPICS = [
   'Politik', 'Wirtschaft', 'Technologie', 'Wissenschaft', 'Europa', 'Gesellschaft', 'Kultur', 'Sport',
@@ -62,6 +63,19 @@ export interface AppPreferences {
   images: boolean;
   topics: NewsCategory[];
   fullTextSourceIds?: string[];
+  fullTextDisabledSourceIds?: string[];
+}
+
+export function resolveFullTextSourceIds(
+  storedEnabled?: readonly string[],
+  storedDisabled?: readonly string[],
+): string[] {
+  const disabled = new Set(storedDisabled ?? []);
+  const merged = new Set<string>(storedEnabled ?? []);
+  for (const id of DEFAULT_FREE_FULL_TEXT_SOURCE_IDS) {
+    if (!disabled.has(id)) merged.add(id);
+  }
+  return [...merged];
 }
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
@@ -80,5 +94,6 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   hero: true,
   images: true,
   topics: [],
-  fullTextSourceIds: [],
+  fullTextSourceIds: [...DEFAULT_FREE_FULL_TEXT_SOURCE_IDS],
+  fullTextDisabledSourceIds: [],
 };

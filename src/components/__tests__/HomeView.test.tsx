@@ -99,4 +99,67 @@ describe('HomeView', () => {
 
     expect(screen.getByText('Wähle deine Nachrichtenquellen')).toBeInTheDocument();
   });
+
+  it('shows 01 lead numbering, visible Deutschland & Bayern filters, and clean Für dich feed without inline topic picker', () => {
+    const stories: HomeStory[] = [
+      makeStory('s1', 'Bundestag beschließt Gesetz für Deutschland', 'Politik'),
+      makeStory('s2', 'Landtag in München tagt zu Kliniken in Bayern', 'Politik'),
+      makeStory('s3', 'EU-Kommission legt neuen Wirtschaftsbericht vor', 'Wirtschaft'),
+      makeStory('s4', 'Forschungsteam meldet Fortschritt bei Solartechnik', 'Wissenschaft'),
+    ];
+
+    const { rerender } = render(
+      <I18nProvider lang="de">
+        <HomeView
+          stories={stories}
+          hasActiveSources={true}
+          showHero={true}
+          selectedCategory="Heute"
+          onSelectCategory={vi.fn()}
+          profile={createDefaultProfile()}
+          isLoading={false}
+          onRefresh={async () => {}}
+          onOpenSources={vi.fn()}
+          onApplyStarterPack={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onToggleBookmark={vi.fn()}
+          onToggleLike={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByText('01')).toBeInTheDocument();
+    expect(screen.getByText('02')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Deutschland' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bayern' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bayern' }));
+    expect(screen.getByText('Landtag in München tagt zu Kliniken in Bayern')).toBeInTheDocument();
+    expect(screen.queryByText('Bundestag beschließt Gesetz für Deutschland')).not.toBeInTheDocument();
+
+    rerender(
+      <I18nProvider lang="de">
+        <HomeView
+          stories={stories}
+          hasActiveSources={true}
+          showHero={false}
+          selectedCategory="Für dich"
+          onSelectCategory={vi.fn()}
+          profile={createDefaultProfile()}
+          isLoading={false}
+          onRefresh={async () => {}}
+          onOpenSources={vi.fn()}
+          onApplyStarterPack={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onToggleBookmark={vi.fn()}
+          onToggleLike={vi.fn()}
+          selectedTopics={[]}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.queryByTestId('for-you-onboarding-card')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('for-you-interests-bar')).not.toBeInTheDocument();
+    expect(screen.getByText('Bundestag beschließt Gesetz für Deutschland')).toBeInTheDocument();
+  });
 });

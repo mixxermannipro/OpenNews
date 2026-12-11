@@ -83,13 +83,17 @@ export function stripHtml(html: string): string {
     .replace(/<\/(p|div|h1|h2|h3|h4|li|blockquote)>/gi, '\n\n')
     .replace(/<[^>]+>/g, ' ');
   return decodeHtmlEntities(stripped)
+    .replace(/[\u00ad\u200b-\u200d\ufeff]/g, '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\[(?:AUDIO|VIDEO|BILD|FOTO|LIVE|LIVESTREAM|PODCAST)\]\s*/gi, '')
     .replace(/[ \t]+/g, ' ')
+    .replace(/\s+([,.;:!?])/g, '$1')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
 const RSS_FEED_BOILERPLATE =
-  /^(?:The post .+ appeared first on .+|Der Beitrag .+ erschien zuerst auf .+|(?:Weiterlesen|Read more|Mehr lesen)(?:\s*[.…»›→]*)?)$/i;
+  /^(?:The post .+ appeared first on .+|Der Beitrag .+ erschien zuerst auf .+|(?:Weiterlesen|Read more|Mehr lesen)(?:\s*[.…»›→]*)?|Foto\s*:|Bild\s*:|Stand\s*:|Quelle\s*:)/i;
 
 export function extractParagraphs(htmlOrText: string, fallbackSummary: string): string[] {
   const clean = stripHtml(htmlOrText);
@@ -146,7 +150,7 @@ export function extractKeywords(title: string, summary: string): string[] {
 const feedSections = new Map<string, NewsSource['category']>([
   ['politik', 'Politik'], ['inland', 'Politik'], ['ausland', 'Politik'], ['politics', 'Politik'], ['politique', 'Politik'], ['política', 'Politik'], ['politica', 'Politik'],
   ['wirtschaft', 'Wirtschaft'], ['finanzen', 'Wirtschaft'], ['business', 'Wirtschaft'], ['economy', 'Wirtschaft'], ['économie', 'Wirtschaft'], ['economie', 'Wirtschaft'], ['economía', 'Wirtschaft'], ['economia', 'Wirtschaft'],
-  ['technologie', 'Technologie'], ['digital', 'Technologie'], ['netzwelt', 'Technologie'], ['tech', 'Technologie'], ['technology', 'Technologie'], ['tecnología', 'Technologie'], ['tecnologia', 'Technologie'],
+  ['technologie', 'Technologie'], ['digital', 'Technologie'], ['netzwelt', 'Technologie'], ['tech', 'Technologie'], ['technology', 'Technologie'], ['tecnología', 'Technologie'], ['tecnologia', 'Technologie'], ['it-sicherheit', 'Technologie'], ['cybersecurity', 'Technologie'],
   ['wissenschaft', 'Wissenschaft'], ['wissen', 'Wissenschaft'], ['science', 'Wissenschaft'], ['sciences', 'Wissenschaft'], ['ciencia', 'Wissenschaft'], ['scienza', 'Wissenschaft'], ['ciência', 'Wissenschaft'],
   ['europa', 'Europa'], ['europe', 'Europa'],
   ['gesellschaft', 'Gesellschaft'], ['panorama', 'Gesellschaft'], ['gesundheit', 'Gesellschaft'], ['society', 'Gesellschaft'], ['société', 'Gesellschaft'], ['sociedad', 'Gesellschaft'], ['società', 'Gesellschaft'], ['sociedade', 'Gesellschaft'],
@@ -155,23 +159,27 @@ const feedSections = new Map<string, NewsSource['category']>([
 ]);
 
 function matchCategoryText(hay: string): Exclude<NewsCategory, 'Alle' | 'Für dich'> | undefined {
+  // Specific IT-security & data-breach stories belong to Technologie even if a ministry or company is affected.
+  if (/\b(datenleck[\p{L}]*|datenpanne[\p{L}]*|datendiebstahl|data breach|data leak|vulnerabilit[\p{L}]*|flaws in .* systems?|exposed by flaws|sicherheitslücke[\p{L}]*|it-sicherheit|cyberangriff[\p{L}]*|cyberattacke[\p{L}]*|cyberkrimin[\p{L}]*|cybersecurity|ransomware|malware|trojaner|phishing|zero-?day|hackerangriff[\p{L}]*|passwort-?leak|passwörter geleakt|dsgvo|datenschutzpanne)\b/u.test(hay)) {
+    return 'Technologie';
+  }
   if (/\b(sport|sports|deportes|desporto|esportes|bundesliga|fußball|fussball|fútbol|futebol|calcio|ligue 1|la liga|serie a|champions league|europa league|conference league|wm-star|wm-qualifikation|olympia|formel 1|tennis|handball|eishockey|biathlon|ski-weltcup|weltcup|fc bayern|bvb|borussia|dfb|bundestrainer|torwart|spieltag|transfermarkt|abstiegskampf|meisterschale|nba|nfl|nhl|tour de france|grand slam|champions)\b/u.test(hay)) {
     return 'Sport';
   }
   if (/\b(eu-kommission|eu-parlament|europaparlament|europäische union|europapolitik|eu-gipfel|eu-staaten|brüssel|bruxelles|bruselas|ezb|bce|eurozone|strasbourg|schengen|eu-|union européenne|unión europea|unione europea|união europeia)\b/u.test(hay)) {
     return 'Europa';
   }
-  if (/(?:^|[\s\-:„"‚'(/])(?:[\p{L}]*politik|politique|pol[ií]tica|bundestag|bundesrat|bundesregierung|regierung|gouvernement|gobierno|governo|kanzler(?:amt|in)?|wahl(?:kampf|en)?|[eé]lections?|elecciones|elezioni|elei[cç][oõ]es|partei(?:en)?|koalition|diplomatie|diplomacia|nato|otan|ukraine|ucrania|gaza|minister(?:ium|in|präsident[\p{L}]*)?|ministre|ministro|renten(?:streit|paket|reform|alter|kasse|politik)|rente mit 63|respekt-rente|sozialstaat|bundeswehr|sanktion(?:en)?|parlament|parlamento|parlement|senat|s[eé]nat|senado|kongress|congreso|waffenruhe|asyl[\p{L}]*|migration)\b/u.test(hay)) {
+  if (/(?:^|[\s\-:„"‚'(/])(?:[\p{L}]*politik|politique|pol[ií]tica|bundestag|bundesrat|bundesregierung|landesregierung|staatsregierung|regierung|gouvernement|gobierno|governo|kanzler(?:amt|in)?|(?:ober)?bürgermeister(?:in|wahl(?:en)?)?|kommunalwahl(?:en)?|landtag(?:swahl(?:en)?)?|bundestagswahl(?:en)?|europawahl(?:en)?|stichwahl(?:en)?|neuwahl(?:en)?|wahl(?:kampf|en|ergebnis[\p{L}]*|kreis[\p{L}]*)?|stadtrat|gemeinderat|landrat|kreistag|[eé]lections?|elecciones|elezioni|elei[cç][oõ]es|partei(?:en)?|koalition|diplomatie|diplomacia|nato|otan|ukraine|ucrania|gaza|minister(?:ium|in|präsident[\p{L}]*)?|ministre|ministro|renten(?:streit|paket|reform|alter|kasse|politik)|rente mit 63|respekt-rente|sozialstaat|bundeswehr|sanktion(?:en)?|parlament|parlamento|parlement|senat|s[eé]nat|senado|kongress|congreso|waffenruhe|asyl[\p{L}]*|migration)\b/u.test(hay)) {
     return 'Politik';
-  }
-  if (/\b(europa|europe|europäisch[\p{L}]*|europ[eé]en(?:ne)?s?|europe[oa]s?)\b/u.test(hay)) {
-    return 'Europa';
   }
   if (/(?:^|[\s\-:„"‚'(/])(?:[\p{L}]*wirtschaft|wirtschafts[\p{L}]*|[eé]conomie|econom[ií]a|börse|bourse|bolsa|borsa|dax|cac 40|ibex|inflation|inflaci[oó]n|inflazione|infla[cç][aã]o|aktien|konjunktur|unternehmen|entreprises?|empresas?|handel(?:sstreit|skrieg)?|zinsen|leitzins|bank(?:en)?|banques?|bancos?|euro-?kurs|milliarden euro|millionen euro|zölle|us-zölle|strafzölle|zollkonflikt|aranceles|dazi|tarifas|tarifvertr[\p{L}]*|arbeitsmarkt|gewerkschaft|insolvenz|stellenabbau|quartalszahlen|milliarden|autoindustrie|energiepreis|strompreis|gaspreis)\b/u.test(hay)) {
     return 'Wirtschaft';
   }
-  if (/\b(ki|künstliche intelligenz|ai|ia|intelligence artificielle|inteligencia artificial|intelligenza artificiale|inteligência artificial|software|chip|chips|halbleiter|hardware|apple|google|microsoft|openai|nvidia|linux|android|iphone|smartphone|cyber[\p{L}]*|ciber[\p{L}]*|hacker|ransomware|tech|technologie|tecnolog[ií]a|digital[\p{L}]*|num[eé]rique|robot(?:er|axi)?|quantencomputer|rechenzentrum|cloud|open source)\b/u.test(hay)) {
+  if (/\b(ki|künstliche intelligenz|ai|ia|intelligence artificielle|inteligencia artificial|intelligenza artificiale|inteligência artificial|claude|chatgpt|anthropic|software|chip|chips|halbleiter|hardware|apple|google|microsoft|openai|nvidia|linux|android|iphone|smartphone|cyber[\p{L}]*|ciber[\p{L}]*|hacker|ransomware|tech|technologie|tecnolog[ií]a|digital[\p{L}]*|num[eé]rique|robot(?:er|axi)?|quantencomputer|rechenzentrum|cloud|open source|datenschutz|verschlüsselung)\b/u.test(hay)) {
     return 'Technologie';
+  }
+  if (/\b(europa|europe|europäisch[\p{L}]*|europ[eé]en(?:ne)?s?|europe[oa]s?)\b/u.test(hay)) {
+    return 'Europa';
   }
   if (/\b(wissenschaft|science|sciences|ciencia|scienza|ci[eê]ncia|forschung|recherche|investigaci[oó]n|ricerca|pesquisa|forscher[\p{L}]*|studie|[eé]tude|estudio|studio|estudo|nasa|esa|weltraum|raumfahrt|espace|espacio|spazio|espa[cç]o|asteroid[\p{L}]*|krater|einschlagkrater|planet|mars|satellit[\p{L}]*|teleskop|klima(?:wandel|krise|schutz)?|climat|clima|energie|[eé]nergie|energ[ií]a|physik|chemie|biologie|medizin|biotech|evolution|neandertaler|homo sapiens|archäolog[\p{L}]*|fossil|genetik|impfstoff|viren|masern[\p{L}]*|gesundheitsbehörde)\b/u.test(hay)) {
     return 'Wissenschaft';

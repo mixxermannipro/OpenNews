@@ -28,7 +28,14 @@ const TOKEN_SYNONYMS: Record<string, string> = {
 };
 const COMPOUND_STEM_PREFIXES = [
   'tarif', 'klima', 'preis', 'strom', 'rente', 'streik', 'steuer', 'schul', 'markt', 'sport', 'krieg', 'fried', 'cyber', 'stadt', 'staat',
+  'wahl', 'daten', 'bahn', 'haushalt', 'flucht', 'asyl', 'zoll', 'zins', 'buerger', 'burger', 'energie', 'heiz', 'krank', 'pflege',
 ];
+const GENERIC_NEWS_TOKENS = new Set([
+  'deutschland', 'berlin', 'europa', 'prozent', 'euro', 'million', 'milliard', 'polizei', 'gericht', 'minister',
+  'regierung', 'partei', 'kritik', 'streit', 'debatte', 'reform', 'gesetz', 'planung', 'plan', 'entscheid',
+  'forderung', 'warnung', 'bericht', 'studie', 'umfrage', 'aktuell', 'sicherheit', 'wirtschaft', 'politik',
+  'unternehmen', 'kunden', 'verbraucher', 'arbeit', 'leben', 'geschichte', 'frage', 'antwort', 'folgen',
+]);
 const SAME_CAT_WINDOW = 36 * 60 * 60_000;
 const CROSS_CAT_WINDOW = 24 * 60 * 60_000;
 const MAX_BUCKET = 48;
@@ -39,6 +46,7 @@ interface InternalCluster {
   headline: string;
   words: string[];
   wordSet: Set<string>;
+  summaryWordSet: Set<string>;
   reports: NewsArticle[];
 }
 
@@ -104,9 +112,21 @@ function isCompoundMatch(a: string, b: string): boolean {
   return false;
 }
 
-function measureOverlap(aWords: string[], bWords: string[], bSet: Set<string>): { overlap: number; distinctive: number; compoundHits: number } {
+function isSpecificEntityToken(token: string): boolean {
+  if (GENERIC_NEWS_TOKENS.has(token)) return false;
+  if (SHORT_ENTITIES.has(token)) return true;
+  if (/^\d{3,}$/.test(token)) return true;
+  return token.length >= 5;
+}
+
+function measureOverlap(
+  aWords: string[],
+  bWords: string[],
+  bSet: Set<string>,
+): { overlap: number; distinctive: number; specific: number; compoundHits: number } {
   let overlap = 0;
   let distinctive = 0;
+  let specific = 0;
   let compoundHits = 0;
   const usedB = new Set<string>();
   for (const a of aWords) {
@@ -114,6 +134,7 @@ function measureOverlap(aWords: string[], bWords: string[], bSet: Set<string>): 
       usedB.add(a);
       overlap++;
       if (a.length >= 5 || /^\d{3,}$/.test(a)) distinctive++;
+      if (isSpecificEntityToken(a)) specific++;
       continue;
     }
     if (a.length < 5) continue;
@@ -123,12 +144,33 @@ function measureOverlap(aWords: string[], bWords: string[], bSet: Set<string>): 
         usedB.add(b);
         overlap++;
         distinctive++;
+        if (isSpecificEntityToken(a) && isSpecificEntityToken(b)) specific++;
         compoundHits++;
         break;
       }
     }
   }
-  return { overlap, distinctive, compoundHits };
+  return { overlap, distinctive, specific, compoundHits };
+}
+
+function countSummarySupport(aSummary: Set<string>, bTitle: Set<string>, bSummary: Set<string>, aTitle: Set<string>): number {
+  let hits = 0;
+  const seen = new Set<string>();
+  for (const token of aSummary) {
+    if (!isSpecificEntityToken(token) || seen.has(token)) continue;
+    if (bTitle.has(token) || bSummary.has(token)) {
+      seen.add(token);
+      hits++;
+    }
+  }
+  for (const token of bSummary) {
+    if (!isSpecificEntityToken(token) || seen.has(token)) continue;
+    if (aTitle.has(token)) {
+      seen.add(token);
+      hits++;
+    }
+  }
+  return hits;
 }
 
 function indexKeysFor(words: string[]): string[] {
@@ -154,6 +196,7 @@ export function clusterStories(articles: NewsArticle[]) {
 
   for (const article of articles) {
     const { headline, words, wordSet } = extractTokens(article.title);
+    const summaryWordSet = article.summary ? extractTokens(article.summary.slice(0, 240)).wordSet : new Set<string>();
     const timestamp = Date.parse(article.publishedAt);
 
     let matchIndex = -1;
@@ -187,12 +230,12 @@ export function clusterStories(articles: NewsArticle[]) {
         const sameCategory = cluster.lead.category === article.category;
         if (!Number.isFinite(delta) || delta > (sameCategory ? SAME_CAT_WINDOW : CROSS_CAT_WINDOW)) continue;
 
-        const { overlap, distinctive, compoundHits } = measureOverlap(words, cluster.words, cluster.wordSet);
+        const { overlap, distinctive, specific, compoundHits } = measureOverlap(words, cluster.words, cluster.wordSet);
         if (overlap < 2) continue;
         const minSize = Math.min(words.length, cluster.words.length);
         const maxSize = Math.max(words.length, cluster.words.length);
 
-        const matched = sameCategory
+        let matched = sameCategory
           ? (overlap >= 4 && (overlap / maxSize >= 0.5 || (distinctive >= 2 && overlap / minSize >= 0.55)))
             || (overlap >= 3 && distinctive >= 1 && overlap / minSize >= 0.6 && overlap / maxSize >= 0.35)
             || (overlap === 2 && compoundHits >= 2 && delta <= 12 * 3_600_000)
@@ -200,8 +243,19 @@ export function clusterStories(articles: NewsArticle[]) {
             || (overlap >= 3 && distinctive >= 2 && overlap / minSize >= 0.65 && overlap / maxSize >= 0.4)
             || (overlap >= 2 && compoundHits >= 2 && delta <= 12 * 3_600_000);
 
+        // Deduplicate same-day multi-source stories with 2 specific entities + corroborating overlap
+        if (!matched && specific >= 2 && delta <= 18 * 3_600_000) {
+          const summarySupport = countSummarySupport(summaryWordSet, cluster.wordSet, cluster.summaryWordSet, wordSet);
+          if (
+            (sameCategory && (overlap / minSize >= 0.5 || summarySupport >= 1))
+            || (!sameCategory && overlap >= 2 && (summarySupport >= 2 || (overlap >= 3 && overlap / minSize >= 0.5)))
+          ) {
+            matched = true;
+          }
+        }
+
         if (matched) {
-          const candidateScore = overlap * 2 + distinctive + (sameCategory ? 1 : 0) - delta / (12 * 3_600_000);
+          const candidateScore = overlap * 2 + distinctive + specific * 0.5 + (sameCategory ? 1 : 0) - delta / (12 * 3_600_000);
           if (candidateScore > bestScore) {
             bestScore = candidateScore;
             matchIndex = idx;
@@ -214,7 +268,7 @@ export function clusterStories(articles: NewsArticle[]) {
       clusters[matchIndex].reports.push(article);
     } else {
       const idx = clusters.length;
-      clusters.push({ lead: article, headline, words, wordSet, timestamp, reports: [article] });
+      clusters.push({ lead: article, headline, words, wordSet, summaryWordSet, timestamp, reports: [article] });
       if (headline) {
         const list = byHeadline.get(headline);
         if (list) list.push(idx);

@@ -121,6 +121,24 @@ test('selectFreeAlternatives excludes current publisher and ranks richest distin
   assert.deepEqual(picks.map(item => item.id), ['rich', 'short']);
 });
 
+test('selectFreeAlternatives skips likely paywalled items and prioritizes free open sources', () => {
+  const current = { ...makeArticle('cur', 'https://spiegel.de/plus/1'), sourceId: 'spiegel', title: '(S+) Haushaltsstreit' };
+  const otherPaywall = { ...makeArticle('faz-plus', 'https://faz.net/abo/haushalt'), sourceId: 'faz', title: 'FAZ+ Analyse zum Haushaltsstreit' };
+  const freePublic = {
+    ...makeArticle('ts-free', 'https://tagesschau.de/inland/haushalt'),
+    sourceId: 'tagesschau',
+    summary: 'Freie Einordnung zum Haushaltsstreit.',
+  };
+  const otherNonPaywall = {
+    ...makeArticle('other-free', 'https://example.org/haushalt'),
+    sourceId: 'other',
+    summary: 'Kurzer Bericht zum Haushaltsstreit.',
+  };
+
+  const picks = selectFreeAlternatives(current, [otherPaywall, otherNonPaywall, freePublic], 3);
+  assert.deepEqual(picks.map(item => item.id), ['ts-free', 'other-free']);
+});
+
 test('filterUnreadStories hides read leads and clusters where any report was read', () => {
   const stories = [
     { lead: makeArticle('a1', 'https://a.de/1'), reports: [makeArticle('a1', 'https://a.de/1')] },

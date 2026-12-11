@@ -1,6 +1,7 @@
 import { contentUrlKey } from './contentIdentity';
 import type { NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
 import { diversifyArticles, rankArticlesForYou, type ScoredArticle } from './personalization';
+import { isFreeOpenSource, isLikelyPaywalledArticle } from './publisherPolicy';
 import { clusterStories } from './storyClusters';
 import type { HomeTab, Retention } from './preferences';
 
@@ -11,10 +12,61 @@ const PUBLIC_NEWS = new Set<NewsArticle['category']>(['Politik', 'Europa', 'Wirt
 const TEASER = /^(?:das (?:glaubst|glauben) (?:du|sie) nie|(?:du wirst|sie werden) nicht glauben|was dann geschah|unglaublich(?:er|e|es)?|schock(?:-|\s)|you won['’]?t believe|what happened next|shocking:|vous n['’]allez pas croire|ce qui s['’]est passé ensuite|no vas a creer|lo que pasó después|non crederai|você não vai acreditar)\b/iu;
 const ADVERTORIAL = /^(?:anzeige|werbung|sponsored|promotion|partnerbeitrag|advertorial|publi-?r[eé]dactionnel|publicit[eé]|contenu sponsoris[eé]|contenido patrocinado|publicidad|contenuto sponsorizzato|pubblicit[aà]|conte[uú]do patrocinado|publicidade)\s*[:|\-–—]/iu;
 const PROMO_NOISE = /\b(?:black[- ]friday[- ]deals?|cyber[- ]monday|top[- ]deals?|schnäppchen|rabatt[- ]check|gutschein(?:e|code)?|besten deals|bei amazon|kreuzworträtsel|sudoku|horoskop|gewinnspiel|bons? plans?|code promo|chollos?|c[oó]digos? de descuento|mejores ofertas|offerte amazon|codici sconto|cupons? de desconto|horoscope|hor[oó]scopo|oroscopo|mots crois[eé]s|crucigrama|parole crociate|palavras cruzadas)\b|^(?:ein\s+)?quiz\b|^hier\s+(?:die\s+neue\s+folge|live|im\s+stream|sehen)\b/iu;
+const BROADCASTER_SELF_PROMO = /\b(?:in eigener sache|programmhinweis|sendung verpasst|jetzt im livestream|im livestream ab|ard[- ]mediathek|zdf[- ]mediathek|zdf[- ]nachrichtenstudio|entdecken sie (?:das|die|unser|unsere) .*(?:studio|nachrichtenstudio|mediathek|angebot|redaktion|programm|app)|(?:dlf|tagesschau|zdfheute|heute|br24|wdr|ndr|swr|mdr|rbb|hr|sr|orf|srf)[- ]app|unsere neue app|unser newsletter|jetzt abonnieren|podcast-?tipp|tv-?tipp|stream-?tipp|neue folge(?:n)? (?:von|des|der)|alle sendungen|zum nachhören|zum nachsehen)\b|^(?:tagesschau|tagesthemen|heute journal|heute-show|nachtmagazin|mittagsmagazin|morgenmagazin)\s+(?:vom|um|in\s+100\s+sek)\b/iu;
+const SOFT_CURIOSITY_TOPIC = /\b(?:kurios(?:es|e|er)?|skurril(?:es|e|er)?|glosse|rezept(?:e|idee)?|kochtipp|backtipp|ausflugstipp|reisetipp|kino-?tipp|serien-?tipp|dschungelcamp|promi(?:s|news)?|royals?|klatsch|sternzeichen|lebenshilfe|partnerschaftstipps|abnehmen|fitness-?tipp|bestenliste|im test:|was tun gegen|so gelingt|warum wir .* sollten|rätsel der woche|lonely monkey|viral fame|astronomy picture of the day)\b|^apod:/iu;
+const PREVIEW_CUES = /\b(?:vorschau|ausblick|vorfreude|countdown|terminplan|spielplan|kalender|was .* (?:erwartet|bringt)|darauf freuen|schon jetzt planen)\b/iu;
 const LIVEBLOG = /\b(?:liveblog|liveticker|business-ticker|newsblog)\b/i;
+
+export type HomeRegionFilter = 'Deutschland' | 'Bayern';
+
+const BAYERN_MATCH_RE = /\b(?:bayern|bayerisch[\p{L}]*|freistaat|münchen|münchner|muenchen|nürnberg|augsburg|regensburg|würzburg|ingolstadt|erlangen|fürth|bamberg|passau|rosenheim|landshut|kempten|allgäu|franken|oberfranken|mittelfranken|unterfranken|oberbayern|niederbayern|oberpfalz|schwaben|söder|aiwanger|csu|bayerischer landtag|staatsregierung|br24|oktoberfest|wiesn)\b|\/(?:bayern|muenchen|nuernberg|franken)\//iu;
+const DEUTSCHLAND_MATCH_RE = /\b(?:deutschland|deutsch(?:e|er|en|es)|bundestag|bundesrat|bundesregierung|bundeskanzler(?:in|amt)?|bundespräsident|bundeswehr|bundesverfassungsgericht|bundesbank|bundesagentur|bundesländer|berlin|ampel|cdu|csu|spd|grüne|fdp|afd|bsw|linke|merz|scholz|pistorius|klingbeil|habeck|weidel|lindner|baerbock|steinmeier|söder|bürgergeld|deutschlandticket|mindestlohn|rentenpaket|deutsche bahn|nordrhein-westfalen|nrw|baden-württemberg|bayern|hessen|sachsen|niedersachsen|hamburg|bremen|brandenburg|thüringen|rheinland-pfalz|schleswig-holstein|saarland|mecklenburg-vorpommern|sachsen-anhalt|frankfurt|köln|stuttgart|düsseldorf|leipzig|dresden|hannover|münchen)\b|\/(?:inland|deutschland|politik\/deutschland)\//iu;
+
+export function matchesHomeRegionFilter(
+  article: Pick<NewsArticle, 'title' | 'summary' | 'link' | 'keywords' | 'sourceId' | 'sourceName'>,
+  region: HomeRegionFilter,
+): boolean {
+  const hay = `${article.title} ${article.summary} ${(article.keywords ?? []).join(' ')} ${article.link}`;
+  if (region === 'Bayern') {
+    if (article.sourceId.startsWith('br24')) return true;
+    return BAYERN_MATCH_RE.test(hay);
+  }
+  return DEUTSCHLAND_MATCH_RE.test(hay);
+}
 
 export function isAdvertorial(article: Pick<NewsArticle, 'title' | 'link'>): boolean {
   return ADVERTORIAL.test(article.title.trimStart()) || /\/anzeige(?:n)?\//i.test(article.link);
+}
+
+export function isBroadcasterSelfPromo(article: Pick<NewsArticle, 'title' | 'summary' | 'link'>): boolean {
+  const title = article.title.trimStart();
+  if (BROADCASTER_SELF_PROMO.test(title)) return true;
+  if (/\/(?:in-eigener-sache|programmhinweis|newsletter|abo-angebot|nachrichten-studio-design)\//i.test(article.link)) return true;
+  if (/^https?:\/\/3d\.zdf\.de\//i.test(article.link)) return true;
+  return false;
+}
+
+export function isSoftOrCuriosityStory(article: Pick<NewsArticle, 'title' | 'summary' | 'category'>): boolean {
+  if (PUBLIC_NEWS.has(article.category)) {
+    return SOFT_CURIOSITY_TOPIC.test(article.title);
+  }
+  return SOFT_CURIOSITY_TOPIC.test(article.title) || SOFT_CURIOSITY_TOPIC.test((article.summary ?? '').slice(0, 160));
+}
+
+export function isFarFuturePreview(
+  article: Pick<NewsArticle, 'title' | 'summary'>,
+  nowMs: number = Date.now(),
+): boolean {
+  const currentYear = new Date(nowMs).getFullYear();
+  const title = article.title;
+  const years = [...title.matchAll(/\b(20[2-9]\d)\b/g)].map(m => Number(m[1]));
+  if (years.some(year => year >= currentYear + 2)) {
+    return true;
+  }
+  if (years.some(year => year === currentYear + 1) && PREVIEW_CUES.test(`${title} ${article.summary ?? ''}`)) {
+    return true;
+  }
+  return false;
 }
 
 export function isPromotionalNoise(article: Pick<NewsArticle, 'title' | 'link'>): boolean {
@@ -29,14 +81,20 @@ function hasSubstantiveSummary(article: NewsArticle): boolean {
 export type HomeStory = ReturnType<typeof clusterStories>[number] & { reason?: string };
 
 function rankStories(
-  ranked: ScoredArticle[], now: number, fourthSlot?: (entry: ScoredArticle) => boolean,
+  ranked: ScoredArticle[],
+  now: number,
+  fourthSlot?: (entry: ScoredArticle) => boolean,
+  options: { avoidPaywalledLead?: boolean } = {},
 ): HomeStory[] {
   const candidates = ranked
-    .filter(entry => !isAdvertorial(entry.article))
+    .filter(entry => !isAdvertorial(entry.article) && !isBroadcasterSelfPromo(entry.article))
     .map(entry => {
       let penalty = 0;
       if (TEASER.test(entry.article.title.trimStart())) penalty += 6;
       if (PROMO_NOISE.test(entry.article.title.trimStart())) penalty += 8;
+      if (isSoftOrCuriosityStory(entry.article)) penalty += 4.5;
+      if (isFarFuturePreview(entry.article, now)) penalty += 4.5;
+      if (isLikelyPaywalledArticle(entry.article)) penalty += 3.2;
       return penalty > 0 ? { ...entry, score: entry.score - penalty } : entry;
     })
     .sort(byScore);
@@ -59,11 +117,17 @@ function rankStories(
     }
     const deduped = [...bySource.values()];
 
-    // Choose the best editorial lead in the cluster (favoring real photos, rich summaries & dedicated articles over liveblogs)
+    // Choose the best readable editorial lead in the cluster:
+    // strongly prefer full-text-extractable free open-access reports, real photos, rich summaries, over paywalled/liveblogs.
+    const NOARCHIVE_FREE_SOURCES = new Set(['deutschlandfunk', 'dlf-kultur']);
     const leadQuality = (art: NewsArticle) =>
       (scores.get(art.id)?.score ?? 0)
       + (art.imageUrl ? 1.5 : 0)
       + (hasSubstantiveSummary(art) ? 0.45 : 0)
+      + (isFreeOpenSource(art.sourceId) && !isLikelyPaywalledArticle(art)
+        ? (NOARCHIVE_FREE_SOURCES.has(art.sourceId) ? 0.65 : 1.75)
+        : 0)
+      - (isLikelyPaywalledArticle(art) ? 5.5 : 0)
       - (LIVEBLOG.test(art.title) ? 0.65 : 0);
     deduped.sort((a, b) => leadQuality(b) - leadQuality(a) || newestFirst(a, b));
 
@@ -80,8 +144,33 @@ function rankStories(
     };
   }).sort(byScore);
 
-  return diversifyArticles(leads, true, fourthSlot)
+  const ordered = diversifyArticles(leads, true, fourthSlot)
     .map(({ article, reason }) => ({ ...groupsByLead.get(article.id)!, reason }));
+
+  // Ensure the Aufmacher (slot 01) on Heute is readable in full text in-app whenever a strong readable story exists nearby.
+  const isUnreadableLead = (art: NewsArticle) =>
+    isLikelyPaywalledArticle(art) || art.sourceId === 'deutschlandfunk' || art.sourceId === 'dlf-kultur';
+  if (options.avoidPaywalledLead && ordered.length > 1 && isUnreadableLead(ordered[0].lead)) {
+    const readableIdx = ordered.findIndex(
+      (story, idx) =>
+        idx > 0
+        && idx <= 5
+        && !isUnreadableLead(story.lead)
+        && isFreeOpenSource(story.lead.sourceId)
+        && !isSoftOrCuriosityStory(story.lead),
+    );
+    const fallbackIdx = readableIdx > 0
+      ? readableIdx
+      : ordered.findIndex(
+        (story, idx) => idx > 0 && idx <= 5 && !isUnreadableLead(story.lead) && !isSoftOrCuriosityStory(story.lead),
+      );
+    if (fallbackIdx > 0) {
+      const [promoted] = ordered.splice(fallbackIdx, 1);
+      ordered.unshift(promoted);
+    }
+  }
+
+  return ordered;
 }
 
 function newestFirst(a: NewsArticle, b: NewsArticle): number {
@@ -202,7 +291,7 @@ export function buildHomeSections(
   const todayStartMs = todayStart.getTime();
 
   let todayPool = latest.filter(article => {
-    if (dislikedSet.has(article.id) || isAdvertorial(article)) return false;
+    if (dislikedSet.has(article.id) || isAdvertorial(article) || isBroadcasterSelfPromo(article)) return false;
     const published = getPublishedMs(article);
     return published >= todayStartMs && published <= maxPublishedMs;
   });
@@ -211,7 +300,7 @@ export function buildHomeSections(
   if (todayPool.length < 8 && now - todayStartMs < 6 * 3_600_000) {
     const overnightCutoff = now - 18 * 3_600_000;
     todayPool = latest.filter(article => {
-      if (dislikedSet.has(article.id) || isAdvertorial(article)) return false;
+      if (dislikedSet.has(article.id) || isAdvertorial(article) || isBroadcasterSelfPromo(article)) return false;
       const published = getPublishedMs(article);
       return published >= overnightCutoff && published <= maxPublishedMs;
     });
@@ -219,7 +308,7 @@ export function buildHomeSections(
 
   const headlines = todayPool.map((article): ScoredArticle => {
     const ageHours = Math.max(0, (now - getPublishedMs(article)) / (60 * 60 * 1000));
-    const publicNewsBonus = PUBLIC_NEWS.has(article.category) ? 2 * Math.exp(-ageHours / 12) : 0;
+    const publicNewsBonus = PUBLIC_NEWS.has(article.category) ? 2.6 * Math.exp(-ageHours / 14) : 0;
     const editorialBonus = (article.imageUrl ? 0.85 : 0) * Math.exp(-ageHours / 24)
       + (hasSubstantiveSummary(article) ? 0.4 : 0);
     const negTopic = Math.min(0, Math.max(-2.5, (profile.topicWeights[article.category] ?? 0) * 0.6));
@@ -234,7 +323,7 @@ export function buildHomeSections(
 
   const recentCutoff = now - 2 * DAY_MS;
   const recent = latest.filter(article => {
-    if (isAdvertorial(article)) return false;
+    if (isAdvertorial(article) || isBroadcasterSelfPromo(article)) return false;
     const published = getPublishedMs(article);
     return published > recentCutoff && published <= maxPublishedMs;
   });
@@ -250,7 +339,7 @@ export function buildHomeSections(
     && !article.keywords.some(keyword => (profile.keywordWeights[keyword] ?? 0) > 0);
 
   return {
-    Heute: rankStories(headlines, now),
+    Heute: rankStories(headlines, now, undefined, { avoidPaywalledLead: true }),
     'Für dich': rankStories(personal, now, hasInterests ? publicOutsideInterests : undefined),
     Neueste: clusterStories(latest),
   };

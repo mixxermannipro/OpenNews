@@ -258,3 +258,94 @@ test('backfills Heute with recent overnight stories right after midnight when fe
   assert.equal(sections.Heute.length, 1);
   assert.equal(sections.Heute[0].lead.id, 'evening');
 });
+
+test('excludes broadcaster self-promo, ranks hard news ahead of curiosities/far-future previews, and avoids paywalled lead on Heute', async () => {
+  const { isBroadcasterSelfPromo, matchesHomeRegionFilter } = await import('./newsFeed');
+  const now = new Date(2026, 10, 25, 15, 0).getTime();
+
+  const selfPromo: NewsArticle = {
+    ...article,
+    id: 'promo',
+    sourceId: 'br24',
+    title: 'Die BR24-App jetzt im neuen Design: Alle Funktionen im Überblick',
+    link: 'https://www.br.de/nachrichten/promo',
+    publishedAt: new Date(now - 5 * 60_000).toISOString(),
+  };
+  const curiosity: NewsArticle = {
+    ...article,
+    id: 'curiosity',
+    sourceId: 'dpa',
+    category: 'Kultur',
+    title: 'Kurioses Fundstück: Warum dieses Eichhörnchen in München viral geht',
+    link: 'https://example.org/curiosity',
+    publishedAt: new Date(now - 10 * 60_000).toISOString(),
+  };
+  const farFuture: NewsArticle = {
+    ...article,
+    id: 'future-preview',
+    sourceId: 'dw',
+    category: 'Kultur',
+    title: 'Vorschau auf die WM 2030: Welche Stadien geplant sind',
+    link: 'https://example.org/wm2030',
+    publishedAt: new Date(now - 15 * 60_000).toISOString(),
+  };
+  const paywalledLead: NewsArticle = {
+    ...article,
+    id: 'paywall-breaking',
+    sourceId: 'spiegel',
+    category: 'Politik',
+    title: '(S+) Haushaltskrise in Berlin: Geheimpapier der Koalition',
+    link: 'https://www.spiegel.de/politik/plus-haushalt.html',
+    imageUrl: 'https://example.org/img1.jpg',
+    isBreaking: true,
+    publishedAt: new Date(now - 20 * 60_000).toISOString(),
+  };
+  const freeHardNews: NewsArticle = {
+    ...article,
+    id: 'free-hard',
+    sourceId: 'tagesschau',
+    category: 'Politik',
+    title: 'Bundestag beschließt milliardenschweres Infrastrukturpaket für Deutschland',
+    summary: 'Die Abgeordneten stimmten am Nachmittag mit klarer Mehrheit für die Investitionen.',
+    link: 'https://www.tagesschau.de/inland/infrastruktur-100.html',
+    imageUrl: 'https://example.org/img2.jpg',
+    publishedAt: new Date(now - 25 * 60_000).toISOString(),
+  };
+
+  assert.equal(isBroadcasterSelfPromo(selfPromo), true);
+  assert.equal(
+    isBroadcasterSelfPromo({
+      title: 'Entdecken Sie das ZDF-Nachrichtenstudio',
+      summary: 'Erleben Sie das virtuelle Studio in 3D.',
+      link: 'https://3d.zdf.de/nachrichten-studio-design/',
+    }),
+    true,
+  );
+  const sections = buildHomeSections(
+    [selfPromo, curiosity, farFuture, paywalledLead, freeHardNews],
+    createDefaultProfile(),
+    [],
+    now,
+  );
+
+  // Broadcaster self-promo is excluded from Heute
+  assert.equal(sections.Heute.some(s => s.lead.id === 'promo'), false);
+  // Readable free hard news wins lead slot ahead of paywalled item, curiosity, and far-future preview
+  assert.equal(sections.Heute[0].lead.id, 'free-hard');
+  const curiosityIdx = sections.Heute.findIndex(s => s.lead.id === 'curiosity');
+  const futureIdx = sections.Heute.findIndex(s => s.lead.id === 'future-preview');
+  assert.ok(curiosityIdx > 0 && futureIdx > 0);
+
+  // Regional filters match Germany and Bavaria stories reliably
+  const bavariaArticle: NewsArticle = {
+    ...article,
+    id: 'by-1',
+    sourceId: 'br24',
+    title: 'Landtag in München beschließt neue Förderung für Kliniken in Bayern',
+    link: 'https://www.br.de/nachrichten/bayern/kliniken',
+  };
+  assert.equal(matchesHomeRegionFilter(bavariaArticle, 'Bayern'), true);
+  assert.equal(matchesHomeRegionFilter(bavariaArticle, 'Deutschland'), true);
+  assert.equal(matchesHomeRegionFilter(freeHardNews, 'Deutschland'), true);
+  assert.equal(matchesHomeRegionFilter(freeHardNews, 'Bayern'), false);
+});

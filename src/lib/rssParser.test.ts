@@ -359,3 +359,22 @@ test('extractKeywords filters FR/ES/IT/PT stopwords and inferCategory handles mu
   assert.equal(inferCategory('Deportes', 'Partido decisivo', '', 'Politik'), 'Sport');
   assert.equal(inferCategory('', 'Euro 2028 Qualifikation startet im Herbst', 'Fußball-Teams bereiten sich vor', 'Politik'), 'Sport');
 });
+
+test('classifies Datenleck as Technologie, Bürgermeisterwahl as Politik, and strips invisible text artifacts', () => {
+  assert.equal(
+    inferCategory('', 'Massives Datenleck bei Cloud-Anbieter betrifft Millionen Konten', 'Sicherheitsforscher warnen vor Phishing', 'Wirtschaft'),
+    'Technologie',
+  );
+  assert.equal(
+    inferCategory('', 'Stichwahl bei der Bürgermeisterwahl in München entschieden', 'Hohe Wahlbeteiligung am Sonntag', 'Kultur'),
+    'Politik',
+  );
+  assert.equal(
+    inferCategory('', 'Claude Duet startet in 153 Ländern, Europa muss noch warten', 'Neues KI-Angebot startet weltweit', 'Technologie'),
+    'Technologie',
+  );
+  assert.equal(
+    stripHtml('<p>[AUDIO] Ge\u00adsetz\u200b zur Reform , jetzt aktiv .</p>'),
+    'Gesetz zur Reform, jetzt aktiv.',
+  );
+});

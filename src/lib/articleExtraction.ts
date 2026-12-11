@@ -122,8 +122,9 @@ function extractCleanNodeText(node: Element): string {
   return parts
     .join('')
     .replace(/\u00a0/g, ' ')
-    .replace(/\u00ad/g, '')
+    .replace(/[\u00ad\u200b-\u200d\ufeff]/g, '')
     .replace(/\s+/g, ' ')
+    .replace(/\s+([,.;:!?])/g, '$1')
     .trim();
 }
 
@@ -180,13 +181,19 @@ const CONSENT_WALL_PATTERNS: RegExp[] = [
 ];
 
 const SINGLE_LINE_NOISE_PATTERNS: RegExp[] = [
-  // Audio/video scrubber timestamps
+  // Audio/video scrubber timestamps & media duration stubs
   /^\d{1,2}:\d{2}(?::\d{2})?(?:\s*\/\s*\d{1,2}:\d{2}(?::\d{2})?)?$/,
+  /^(?:Audio|Video|Livestream|Clip|Sendung)\s*(?:[:|·•–-]\s*)?(?:\d{1,2}:\d{2}|\d+\s*Min\.?)(?:\s*.*)?$/i,
+  /^(?:Audio|Video)\s+(?:herunterladen|abspielen|anhören|ansehen|starten)\b.{0,80}$/i,
   /^[/|·•–—]+$/,
   // Standalone dates, update timestamps, "Online seit ..."
   /^(?:Stand|Aktualisiert|Update|Updated|Veröffentlicht|Published|Online seit|Erstellt)(?:\s*:|\s+am)?\s+(?=.*(?:\d|heute|gestern|Uhr))(?:(?![.!?]\s+\p{Lu}).){1,75}$/iu,
   /^\d{1,2}\.\d{1,2}\.\d{2,4}(?:[\s,|–-]+\d{1,2}[:.]\d{2}(?:\s*Uhr)?)?$/i,
   /^(?:vor\s+\d+\s+(?:Sekunden?|Minuten?|Stunden?|Tagen?)|\d+\s+(?:seconds?|minutes?|hours?|days?)\s+ago)$/i,
+  // Broadcaster / editorial meta stubs (Tagesschau, ZDFheute, DLF)
+  /^(?:Über dieses Thema berichtete|Dieses Thema im Programm|Sendung\s*:|Quelle\s*:|Bildrechte\s*:|Bearbeitung\s*:|Redaktion\s*:).{0,180}$/i,
+  /^(?:Mit Informationen von|Mit Material von|Unter Mitarbeit von|Quelle(?:n)?:\s*(?:dpa|afp|reuters|rtr|epd|kna|sid|ard|zdf|dlf)).{0,120}$/i,
+  /^(?:Hören Sie hier|Sehen Sie hier|Hier finden Sie|Zurück zur Übersicht|Alle Meldungen im Überblick|Mehr im Ticker)\b.{0,90}$/i,
   // Photo & media credits
   /^(?:Foto|Fotos|Bild|Bilder|Quelle|Quellen|Grafik|Illustration|Video|Archivbild|Symbolbild|Beitragsbild|Image source|Image caption|Photo|Photo credit|Credit|Credits|Picture|Bildnachweis)\s*[:,-]\s*.{0,160}$/i,
   /^[^.!?]{2,95}\/(?:Getty Images|AFP|AP|Reuters|dpa|imago(?:\s+images)?|epa|KEYSTONE|Picture Alliance|Shutterstock|Alamy|iStock|ullstein bild)(?:[^.!?]{0,65})$/i,
@@ -205,11 +212,12 @@ const SINGLE_LINE_NOISE_PATTERNS: RegExp[] = [
   // Partner / affiliate boxes (Handelsblatt etc.)
   /^(?:IT BOLTWISE\b|Presseportal\s+Direkt hier lesen!?|STELLENMARKT\b|Expertentesten\.de\b|Anzeige\b|Werbung\b|Sponsored\b|Verlagsangebot\b|Partnerangebot\b)/i,
   // Short agency/author codes
-  /^(?:dpa|afp|rtr|reuters|sid|kna|epd|apa|sda|red|taz|faz|sz|welt|zeit|ntv|orf|srf)$/i,
+  /^(?:dpa|afp|rtr|reuters|sid|kna|epd|apa|sda|red|taz|faz|sz|welt|zeit|ntv|orf|srf|lby|lsw|lnw)$/i,
+  /^(?:dpa|afp|rtr|reuters|epd|kna)(?:\/[a-zäöü]{2,8})+$/i,
 ];
 
 const TRAILING_SECTION_CUTOFF =
-  /^(?:Weitere empfehlenswerte Artikel|Weitere Deals\b|Weitere Artikel\b|Mehr zum Thema\b|Das könnte Sie auch interessieren\b|Lesen Sie auch\b|Empfehlungen der Redaktion\b|Beliebte Artikel\b|Meistgelesen\b|Verwandte Artikel\b|Related (?:Stories|Articles|Topics)\b|More from \b|Recommended for you\b|Partnerangebote\b|Verlagsangebote\b|Anzeigen\b)/i;
+  /^(?:Weitere empfehlenswerte Artikel|Weitere Deals\b|Weitere Artikel\b|Mehr zum Thema\b|Dieses Thema im Programm\b|Über dieses Thema berichtete\b|Das könnte Sie auch interessieren\b|Lesen Sie auch\b|Empfehlungen der Redaktion\b|Beliebte Artikel\b|Meistgelesen\b|Verwandte Artikel\b|Related (?:Stories|Articles|Topics)\b|More from \b|Recommended for you\b|Partnerangebote\b|Verlagsangebote\b|Anzeigen\b)/i;
 
 const BREADCRUMB_ROOTS = new Set([
   'startseite',
@@ -286,7 +294,14 @@ export function cleanExtractedBlocks(
   let proseSeen = 0;
 
   for (const raw of rawBlocks) {
-    const text = fixSplitDropCap(raw.text.replace(/\s+/g, ' ').trim());
+    const text = fixSplitDropCap(
+      raw.text
+        .replace(/[\u00ad\u200b-\u200d\ufeff]/g, '')
+        .replace(/\u00a0/g, ' ')
+        .replace(/\s+/g, ' ')
+        .replace(/\s+([,.;:!?])/g, '$1')
+        .trim(),
+    );
     if (!text) continue;
 
     if (proseSeen >= 2 && text.length <= 120 && TRAILING_SECTION_CUTOFF.test(text)) {
