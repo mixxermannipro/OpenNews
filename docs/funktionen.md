@@ -1,4 +1,4 @@
-# OpenNews – Funktionen, Architektur und Konfiguration (`0.3.0`)
+# OpenNews – Funktionen, Architektur und Konfiguration (`0.3.1`)
 
 Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel, Umgebungsvariablen und API-Endpunkte von OpenNews.
 

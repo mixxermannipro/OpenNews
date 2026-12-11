@@ -1,6 +1,6 @@
 # Google Play Release-Pipeline – Einrichtung
 
-Mit dem Workflow `.github/workflows/play-store-release.yml` lässt sich ein neues signiertes Android App Bundle (`.aab`) direkt über GitHub Actions bauen und vollautomatisch im Google Play Store veröffentlichen.
+Mit dem Workflow `.github/workflows/play-store-release.yml` lässt sich ein neues signiertes Android App Bundle (`.aab`) direkt über GitHub Actions bauen und vollautomatisch im Google Play Store veröffentlichen. Nach erfolgreichem Play-Upload legt der Workflow zusätzlich einen GitHub-Release mit dem Tag `v<versionName>` und dem `.aab` als Anhang an.
 
 ## 1. Benötigte GitHub Repository Secrets
 

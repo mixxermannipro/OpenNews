@@ -233,6 +233,29 @@ jobs:
           chmod +x gradlew
           ./gradlew publishReleaseBundle --no-daemon
 
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: v${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          INPUT_RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          if [ -f capacitor.config.ts ]; then
+            bundle="android/app/build/outputs/bundle/release/app-release.aab"
+          else
+            bundle="app/build/outputs/bundle/release/app-release.aab"
+          fi
+          test -s "$bundle"
+          if [ -n "${INPUT_RELEASE_NOTES// }" ]; then
+            printf '%s\n' "$INPUT_RELEASE_NOTES" > "$RUNNER_TEMP/release-notes.md"
+          else
+            printf 'Automatischer Release %s (versionCode %s), veröffentlicht über den Play Store Release-Workflow.\n' "$TAG_NAME" "$VERSION_CODE" > "$RUNNER_TEMP/release-notes.md"
+          fi
+          gh release create "$TAG_NAME" "$bundle" \
+            --title "$TAG_NAME" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+
       - name: Clean up temporary secrets
         if: always()
         run: |
