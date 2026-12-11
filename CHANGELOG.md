@@ -5,6 +5,12 @@ Alle wesentlichen Änderungen an **OpenNews** werden in dieser Datei dokumentier
 ## [Unreleased]
 
 ### Geändert
+- **Capacitor auf 8.6.3 zurückgesetzt:** Capacitor 9 verlangt Node ≥ 24; der Play-Store-Release-Workflow läuft auf Node 22 und scheiterte bei `npm ci` mit `EBADENGINE`. Die Pakete `@capacitor/android`, `@capacitor/core`, `@capacitor/ios` und `@capacitor/cli` stehen wieder auf 8.6.3 (Stand des Releases 0.3.0).
+- **GitHub-Release im Play-Store-Workflow:** Nach erfolgreichem Play-Upload legt der Workflow jetzt zusätzlich einen GitHub-Release mit Tag `v<versionName>` und dem signierten `.aab` als Anhang an.
+
+## [0.3.1] - 2026-12-11
+
+### Geändert
 - **Neue Produktwebsite-Landing Page (`apps/website/`):** Die Startseite erstrahlt in einem redaktionellen Design mit Live-Showcase der App-Ansichten (Heute, Entdecken, Medien), Desktop-/Mobil-Umschalter, 3D-Bühne, Vergleichs-Slider (klassische Webseite vs. Lesemodus), Quellen-Mix-Playground, PWA-Installations-Anleitung und FAQ-Akkordeon. Der Darstellungsumschalter speichert die Wahl lokal (`data-theme`, Schlüssel `opennews-theme`) und wird beim ersten paint aus gespeichertem Wert oder Systempräferenz gesetzt. Die Startseite erhält strukturierte Daten (`WebSite`, `SoftwareApplication`, `FAQPage` als `@graph`), `theme-color`-Metas und Keywords; Inhalte bleiben auch ohne JavaScript statisch lesbar. Die alte Startseite mit Feed-Demo entfällt, die Rechtsseiten bleiben eigene Seiten. Passende E2E-Spezifikation und Tests aktualisiert; `docs/legal/quellen-rechte.md` auf 72 Live-Radiostreams korrigiert.
 
 ## [0.3.0] - 2026-12-08

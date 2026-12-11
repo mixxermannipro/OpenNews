@@ -1,6 +1,6 @@
 # Deine nächsten Schritte in Google Play Console
 
-Stand: abgeglichen auf App-Stand `0.3.0` (`version.properties`: `0.3.0` / Code `11`, Produktwebsite & Web-App live unter `https://opennews-app.pages.dev/`). Die englischen Menüpfade entsprechen der Google-Play-Console-Oberfläche.
+Stand: abgeglichen auf App-Stand `0.3.1` (`version.properties`: `0.3.1` / Code `12`, Produktwebsite & Web-App live unter `https://opennews-app.pages.dev/`). Die englischen Menüpfade entsprechen der Google-Play-Console-Oberfläche.
 
 > **Automatisierter Play-Release:** Für signierte `.aab`-Uploads steht der Workflow [`.github/workflows/play-store-release.yml`](../../.github/workflows/play-store-release.yml) samt [Einrichtungsanleitung](release-setup.md) bereit. Historische Prüfnotizen zu früheren Beta-Kandidaten (`0.1.0-alpha.1` / `4.aab`) bleiben im [Freigabeprotokoll](../platform/android-release.md#signierter-kandidat-vom-16-november-2026) dokumentiert.
 

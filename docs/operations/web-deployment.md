@@ -7,8 +7,8 @@ Dieses Dokument beschreibt, wie Produktwebsite (`apps/website`) und Web-App (`sr
 `version.properties` im Repository-Wurzelverzeichnis ist die alleinige Wahrheitsquelle für Version und Build-Nummer:
 
 ```properties
-versionCode=11
-versionName=0.3.0
+versionCode=12
+versionName=0.3.1
 ```
 
 Daraus beziehen alle Zielsysteme ihren Stand:
