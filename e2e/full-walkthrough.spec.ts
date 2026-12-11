@@ -1,8 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { NewsArticle, NewsSource } from '../src/types/news';
 
-function createFixtureArticles(feeds: NewsSource[]): NewsArticle[] {
-  const source = feeds[0] ?? {
+function createFixtureArticles(_feeds: NewsSource[]): NewsArticle[] {
+  // Fixe, freie Quelle: Die Onboarding-Empfehlung abonniert mehrere Quellen, die
+  // über mehrere Fetch-Batches geholt werden (FIRST_BATCH_SIZE=4). Würde die
+  // Fixture feeds[0] verwenden, entstünden pro Batch Duplikate mit wechselnden
+  // Quellen – und träfe womöglich eine Nicht-Frei-Quelle (z. B. ZEIT ONLINE), bei
+  // der der Volltext nicht automatisch geladen wird. Tagesschau ist immer frei,
+  // dadurch lädt der Reader den Volltext deterministisch automatisch (#282).
+  const source = {
     id: 'tagesschau',
     name: 'Tagesschau',
     shortCode: 'TS',
@@ -116,9 +122,8 @@ test('full end-to-end walkthrough across all views, dialogs, filters, settings, 
   await setupRoutes(page);
   await page.goto('/');
 
-  // 1. Onboarding: skip & pick starter pack
+  // 1. Onboarding: skip (auto-subscribes recommended sources, no starter-pack step)
   await page.getByRole('button', { name: 'Einrichtung überspringen' }).click();
-  await page.getByRole('button', { name: /^DACH Kompakt/ }).click();
   await expect(page.getByText('Klimagipfel beschließt neue Energieziele für Europa').filter({ visible: true }).first()).toBeVisible();
 
   // 2. Home tabs, reactions, manual refresh
@@ -126,7 +131,10 @@ test('full end-to-end walkthrough across all views, dialogs, filters, settings, 
   await homeTabs.getByRole('button', { name: 'Für dich', exact: true }).click();
   await homeTabs.getByRole('button', { name: 'Neueste', exact: true }).click();
   await homeTabs.getByRole('button', { name: 'Heute', exact: true }).click();
-  await page.getByRole('button', { name: 'Feeds aktualisieren', exact: true }).click();
+  // "Feeds aktualisieren" liegt seit der Home-Überarbeitung als Menüpunkt im
+  // "Mehr"-Menü; erst das Menü öffnen, dann den Menüpunkt klicken.
+  await page.getByTestId('home-more-menu-btn').click();
+  await page.getByRole('menuitem', { name: 'Feeds aktualisieren', exact: true }).click();
 
   // Like & Bookmark from Home card
   await page.getByRole('button', { name: /Gefällt mir: Klimagipfel/ }).first().click();
@@ -141,7 +149,7 @@ test('full end-to-end walkthrough across all views, dialogs, filters, settings, 
   await briefingDialog.getByRole('button', { name: /Klimagipfel beschließt/ }).first().click();
   const reader = page.getByRole('dialog', { name: /Artikel lesen/ });
   await expect(reader).toBeVisible();
-  await reader.getByRole('button', { name: 'Volltext für diese Quelle laden' }).click();
+  // Freie Quellen laden den Volltext seit #282 standardmäßig; kein Opt-in-Klick mehr nötig.
   await expect(reader.getByText(/vollständige erste Absatz/).first()).toBeVisible();
   // Ensure it stays open after any async popstate tick via deterministic assertion
   await expect(reader).toBeVisible();
@@ -149,9 +157,11 @@ test('full end-to-end walkthrough across all views, dialogs, filters, settings, 
   // 4. Reader controls: Queue, Typography (Theme & Newspaper mode), Summary dialog
   await reader.getByRole('button', { name: 'Als Nächstes lesen' }).click();
   await reader.getByRole('button', { name: /Textbild|Typografie|Schrift/ }).click();
-  await reader.getByRole('button', { name: 'Sepia' }).click();
-  await reader.getByRole('button', { name: 'Nacht' }).click();
-  await reader.getByRole('button', { name: 'Papier' }).click();
+  // Das Theme-Picker-Panel bietet seit der Reader-Überarbeitung System/Hell/Dunkel
+  // (statt Sepia/Nacht/Papier). Wir durchklicken alle drei Optionen.
+  await reader.getByRole('button', { name: 'Hell' }).click();
+  await reader.getByRole('button', { name: 'Dunkel' }).click();
+  await reader.getByRole('button', { name: 'System' }).click();
   await reader.getByRole('button', { name: /Zeitungsmodus/ }).click();
   await reader.getByRole('button', { name: /Zeitungsmodus/ }).click();
   await reader.getByRole('button', { name: 'Zusammenfassung' }).click();
@@ -235,7 +245,6 @@ test('switches UI language from German to English and preserves BYOK keys in ses
   await page.goto('/');
 
   await page.getByRole('button', { name: 'Einrichtung überspringen' }).click();
-  await page.getByRole('button', { name: /^DACH Kompakt/ }).click();
   await expect(page.getByText('Klimagipfel beschließt neue Energieziele für Europa').filter({ visible: true }).first()).toBeVisible();
 
   // Switch language to English in Settings -> Inhalte & Sprache
@@ -270,7 +279,6 @@ test('handles feed fetch failures gracefully without uncaught errors', async ({ 
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Einrichtung überspringen' }).click();
-  await page.getByRole('button', { name: /^DACH Kompakt/ }).click();
 
   await expect(page.getByRole('navigation', { name: 'Hauptnavigation' })).toBeVisible();
   expect(errors).toEqual([]);

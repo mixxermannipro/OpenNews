@@ -29,7 +29,6 @@ async function enterMobileApp(page: Page) {
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Einrichtung überspringen' }).click();
-  await page.getByRole('button', { name: /^DACH Kompakt/ }).click();
   await expect(page.getByRole('navigation', { name: 'Mobile Navigation' })).toBeVisible();
 }
 

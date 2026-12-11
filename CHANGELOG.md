@@ -4,6 +4,17 @@ Alle wesentlichen Änderungen an **OpenNews** werden in dieser Datei dokumentier
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Volltextsuche, Smart-Feeds, Offline-Paket & Explore (#284):** Volltextsuche über alle Artikel (Titel, Vorschau, Absätze, Offline-Volltexte) mit Treffer-Hervorhebung; Smart-Feeds (eigene benannte Ansichten); Offline-Paket zum Mitnehmen (bis zu 25 Artikel, automatisches Nachladen); Lesezeichen mit Ordnern & Tags; erklärende Feed-Hinweise mit Quellen-Stummschaltung; visuelle Explore-Ansicht; Standard-Aufbewahrung auf 14 Tage (Schema v5).
+- **Web-Eilmeldungen (#284):** Echte Breaking-News-Alerts per Service-Worker (`sw-breaking.js`) mit Periodic Background Sync, auch bei geschlossener App.
+
+### Geändert
+- **Heute & Reader (#282):** Überarbeiteter Einstieg, lesbarer Aufmacher, neues Ranking und mehr Reader-Transparenz. Für freie Quellen wird der Volltext jetzt standardmäßig geladen (statt bislang reines Opt-in).
+- **Einstellungen vereinfacht & vereinheitlicht (#283):** Sprache, Schrift/Aussehen und Themen jeweils nur noch an einer Stelle; Redaktionsprofil und Feed-Format-Schalter entfernt; sieben Feature-Flags durch einen einzelnen „Medien ausblenden"-Schalter ersetzt; Entwickler-Optionen gebündelt; Android-Auto-Einstellungen nur bei tatsächlicher Nutzung; Migration v4.
+- **AppVersion-Konstanten auf 0.3.2/13 angleichen (#285).**
+
+## [0.3.2] - 2026-12-11
+
 ### Geändert
 - **Capacitor auf 8.6.3 zurückgesetzt:** Capacitor 9 verlangt Node ≥ 24; der Play-Store-Release-Workflow läuft auf Node 22 und scheiterte bei `npm ci` mit `EBADENGINE`. Die Pakete `@capacitor/android`, `@capacitor/core`, `@capacitor/ios` und `@capacitor/cli` stehen wieder auf 8.6.3 (Stand des Releases 0.3.0).
 - **GitHub-Release im Play-Store-Workflow:** Nach erfolgreichem Play-Upload legt der Workflow jetzt zusätzlich einen GitHub-Release mit Tag `v<versionName>` und dem signierten `.aab` als Anhang an.

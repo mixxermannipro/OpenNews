@@ -66,8 +66,7 @@ test('completes core flow: onboarding, feed, reader summary + opt-in full text, 
   await summaryDialog.getByRole('button', { name: 'Schließen', exact: true }).click();
   await expect(summaryDialog).toBeHidden();
 
-  // 4. Enable opt-in full text per source
-  await reader.getByRole('button', { name: 'Volltext für diese Quelle laden' }).click();
+  // 4. Full text loads automatically for free sources (default since #282), no opt-in click needed
   await expect(reader.locator('article').getByText(FULL_TEXT_PARAGRAPH)).toBeVisible();
 
   // 5. Bookmark article & close reader

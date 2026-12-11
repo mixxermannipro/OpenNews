@@ -32,8 +32,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function enterApp(page: Page) {
+  // "Einrichtung überspringen" schließt das Onboarding ab und abonniert automatisch
+  // die empfohlenen Quellen der erkannten Region (de-DE => DACH). Es gibt keinen
+  // separaten Starter-Pack-Schritt mehr, daher wird hier kein Pack mehr angeklickt.
   await page.getByRole('button', { name: 'Einrichtung überspringen' }).click();
-  await page.getByRole('button', { name: /^DACH Kompakt/ }).click();
 }
 async function openSources(page: Page) {
   await page.getByRole('button', { name: 'Profil', exact: true }).click();
@@ -205,8 +207,10 @@ test('reads a saved article offline', async ({ page, context }) => {
   await enterApp(page);
   await page.getByText(title, { exact: true }).filter({ visible: true }).first().click();
   const reader = page.getByRole('dialog', { name: /Artikel lesen/ });
-  await expect(reader.getByText('Dieser Beitrag stammt aus einem simulierten Feed.').first()).toBeVisible();
-  await reader.getByRole('button', { name: 'Volltext für diese Quelle laden' }).click();
+  // Freie Quellen laden den Volltext seit #282 standardmäßig; die Zusammenfassung
+  // wird dadurch direkt durch den Volltext ersetzt. Der Artikel wird über die
+  // Überschrift verifiziert, der Inhalt über den automatisch geladenen Volltext.
+  await expect(reader.getByRole('heading', { level: 1, name: title })).toBeVisible();
   await expect(reader.getByText(/Volltext stammt/).first()).toBeVisible();
   await reader.getByRole('button', { name: 'Offline speichern' }).click();
   await expect(reader.getByText('Text offline verfügbar.')).toBeVisible();
@@ -427,8 +431,12 @@ test('opens Live Radio, toggles favorites, and plays in MiniAudioPlayer without 
   const dlfCard = page.locator('[data-radio-id="dlf"]');
   await expect(dlfCard).toBeVisible();
 
-  const favBtn = dlfCard.getByRole('button', { name: 'Sender als Favorit merken' });
-  await favBtn.click();
+  // Die Onboarding-Empfehlung markiert für die erkannte Region (de-DE) bereits
+  // bis zu drei Sender als Favoriten, DLF ist also schon favorisiert. Wir prüfen
+  // beide Richtungen: erst entfernen, dann wieder hinzufügen.
+  await dlfCard.getByRole('button', { name: 'Sender aus Favoriten entfernen' }).click();
+  await expect(dlfCard.getByRole('button', { name: 'Sender als Favorit merken' })).toBeVisible();
+  await dlfCard.getByRole('button', { name: 'Sender als Favorit merken' }).click();
   await expect(dlfCard.getByRole('button', { name: 'Sender aus Favoriten entfernen' })).toBeVisible();
 
   await dlfCard.getByRole('button', { name: /^LIVE/ }).click();
