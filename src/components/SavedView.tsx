@@ -16,15 +16,24 @@ import {
   ArrowUp,
   Copy,
   ExternalLink,
+  Folder,
+  FolderPlus,
   MessageSquarePlus,
   Minus,
   Plus,
   Search,
   Sparkles,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
 import type { AIProviderConfig, NewsArticle, NewsCategory, NewsSource, PersonalizationProfile } from '../types/news';
+import {
+  filterBookmarksByCollection,
+  getAllBookmarkTagsWithCounts,
+  getFolderArticleCounts,
+  type BookmarkCollectionsState,
+} from '../lib/bookmarkCollections';
 import { useI18n } from '../lib/i18n';
 import { safeHref } from '../lib/contentIdentity';
 import { normalizeSearchText } from '../lib/sourceSearch';
@@ -55,7 +64,13 @@ interface SavedViewProps {
   onRemoveSourceWeight?: (sourceId: string) => void;
   onClearHistory: () => Promise<void>;
   onBack?: () => void;
-  weeklyReviewEnabled?: boolean;
+  offlineLinks?: ReadonlySet<string>;
+  bookmarkCollections?: BookmarkCollectionsState;
+  onCreateBookmarkFolder?: (name: string) => void;
+  onDeleteBookmarkFolder?: (folderId: string) => void;
+  onSetBookmarkFolder?: (articleId: string, folderId: string | undefined) => void;
+  onAddBookmarkTag?: (articleId: string, tag: string) => void;
+  onRemoveBookmarkTag?: (articleId: string, tag: string) => void;
 }
 
 const SAVED_TAB_IDS = ['bookmarks', 'queue', 'quotes', 'likes', 'history', 'algorithm'] as const;
@@ -97,7 +112,13 @@ export const SavedView: React.FC<SavedViewProps> = ({
   onRemoveSourceWeight,
   onClearHistory,
   onBack,
-  weeklyReviewEnabled = true,
+  offlineLinks,
+  bookmarkCollections,
+  onCreateBookmarkFolder,
+  onDeleteBookmarkFolder,
+  onSetBookmarkFolder,
+  onAddBookmarkTag,
+  onRemoveBookmarkTag,
 }) => {
   const { t, categoryLabel } = useI18n();
   const bookmarkedSet = useMemo(() => new Set(profile.bookmarkedIds), [profile.bookmarkedIds]);
@@ -113,6 +134,12 @@ export const SavedView: React.FC<SavedViewProps> = ({
   const [sourceFilter, setSourceFilter] = useState('all');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
+  const [activeFolderId, setActiveFolderId] = useState<'all' | 'unfiled' | string>('all');
+  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [showFolderForm, setShowFolderForm] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [organizingArticleId, setOrganizingArticleId] = useState<string | null>(null);
+  const [tagDraft, setTagDraft] = useState('');
   const copyTimerRef = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(copyTimerRef.current), []);
 
@@ -195,10 +222,34 @@ export const SavedView: React.FC<SavedViewProps> = ({
     [highlights, sourceFilter, availableSources, normalizedQuery],
   );
 
+  const folderCounts = useMemo(
+    () => (bookmarkCollections ? getFolderArticleCounts(bookmarkedArticles, bookmarkCollections) : null),
+    [bookmarkedArticles, bookmarkCollections],
+  );
+
+  const allBookmarkTags = useMemo(
+    () => (bookmarkCollections ? getAllBookmarkTagsWithCounts(bookmarkedArticles, bookmarkCollections) : []),
+    [bookmarkedArticles, bookmarkCollections],
+  );
+
+  const collectionFilteredBookmarks = useMemo(
+    () => (bookmarkCollections
+      ? filterBookmarksByCollection(bookmarkedArticles, bookmarkCollections, {
+        folderId: activeFolderId,
+        tag: activeTag ?? undefined,
+      })
+      : bookmarkedArticles),
+    [bookmarkedArticles, bookmarkCollections, activeFolderId, activeTag],
+  );
+
   const activeList = useMemo(() => {
-    const base = subTab === 'history' ? history : subTab === 'bookmarks' ? bookmarkedArticles : likedArticles;
+    const base = subTab === 'history'
+      ? history
+      : subTab === 'bookmarks'
+        ? collectionFilteredBookmarks
+        : likedArticles;
     return filterArticlesList(base);
-  }, [subTab, history, bookmarkedArticles, likedArticles, categoryFilter, sourceFilter, normalizedQuery]);
+  }, [subTab, history, collectionFilteredBookmarks, likedArticles, categoryFilter, sourceFilter, normalizedQuery]);
 
   const handleCopyMarkdown = async () => {
     if (!filteredQuotes.length) return;
@@ -357,7 +408,7 @@ export const SavedView: React.FC<SavedViewProps> = ({
       )}
 
       <div className="feed-content space-y-5" key={subTab}>
-        {weeklyReviewEnabled && (subTab === 'bookmarks' || subTab === 'likes' || subTab === 'history') &&
+        {(subTab === 'bookmarks' || subTab === 'likes' || subTab === 'history') &&
           weeklyArticles.length >= 1 && (
             <WeeklyReview
               key={JSON.stringify([week, weeklyArticles.map(article => article.id), aiConfig.provider, aiConfig.model])}
@@ -369,6 +420,136 @@ export const SavedView: React.FC<SavedViewProps> = ({
               onOpenArticle={onOpenArticle}
             />
           )}
+
+        {subTab === 'bookmarks' && bookmarkCollections && (
+          <div className="space-y-2.5" data-testid="bookmark-collections-bar">
+            <div
+              role="group"
+              aria-label={t('bookmarkFolderLabel')}
+              className="no-scrollbar flex flex-wrap items-center gap-1.5"
+            >
+              <button
+                type="button"
+                data-testid="bookmark-folder-all"
+                aria-pressed={activeFolderId === 'all'}
+                onClick={() => setActiveFolderId('all')}
+                className="choice-pill min-h-9 px-3 text-xs tabular-nums"
+              >
+                {t('bookmarkFoldersAll')} · {bookmarkedArticles.length}
+              </button>
+              {bookmarkCollections.folders.map(folder => {
+                const count = folderCounts?.byFolder[folder.id] ?? 0;
+                const active = activeFolderId === folder.id;
+                const isCustom = !['folder-arbeit', 'folder-urlaub', 'folder-spaeter'].includes(folder.id);
+                return (
+                  <span key={folder.id} className="inline-flex items-center">
+                    <button
+                      type="button"
+                      data-testid={`bookmark-folder-${folder.id}`}
+                      aria-pressed={active}
+                      onClick={() => setActiveFolderId(active ? 'all' : folder.id)}
+                      className="choice-pill inline-flex min-h-9 items-center gap-1.5 px-3 text-xs tabular-nums"
+                    >
+                      <Folder size={12} aria-hidden="true" />
+                      <span>{folder.name}</span>
+                      <span className="opacity-70">{count}</span>
+                    </button>
+                    {isCustom && onDeleteBookmarkFolder && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (activeFolderId === folder.id) setActiveFolderId('all');
+                          onDeleteBookmarkFolder(folder.id);
+                        }}
+                        aria-label={`${folder.name}: ${t('sourcesDelete')}`}
+                        className="ml-0.5 grid h-8 w-8 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-rose-500"
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    )}
+                  </span>
+                );
+              })}
+              <button
+                type="button"
+                data-testid="bookmark-folder-unfiled"
+                aria-pressed={activeFolderId === 'unfiled'}
+                onClick={() => setActiveFolderId(activeFolderId === 'unfiled' ? 'all' : 'unfiled')}
+                className="choice-pill min-h-9 px-3 text-xs tabular-nums"
+              >
+                {t('bookmarkFoldersUnfiled')} · {folderCounts?.unfiled ?? 0}
+              </button>
+              {onCreateBookmarkFolder && (
+                <button
+                  type="button"
+                  data-testid="bookmark-new-folder-toggle"
+                  onClick={() => setShowFolderForm(open => !open)}
+                  className="choice-pill inline-flex min-h-9 items-center gap-1 px-3 text-xs"
+                >
+                  <FolderPlus size={13} aria-hidden="true" />
+                  <span>{t('bookmarkFolderAdd')}</span>
+                </button>
+              )}
+            </div>
+
+            {showFolderForm && onCreateBookmarkFolder && (
+              <form
+                onSubmit={event => {
+                  event.preventDefault();
+                  const trimmed = newFolderName.trim();
+                  if (!trimmed) return;
+                  onCreateBookmarkFolder(trimmed);
+                  setNewFolderName('');
+                  setShowFolderForm(false);
+                }}
+                className="flex max-w-md items-center gap-2"
+              >
+                <input
+                  type="text"
+                  data-testid="new-folder-input"
+                  value={newFolderName}
+                  onChange={event => setNewFolderName(event.target.value)}
+                  placeholder={t('bookmarkFolderNewPlaceholder')}
+                  className="preference-input min-w-0 flex-1 text-sm"
+                />
+                <button
+                  type="submit"
+                  data-testid="create-folder-btn"
+                  disabled={!newFolderName.trim()}
+                  className="primary-action min-h-10 px-3.5 text-xs disabled:opacity-50"
+                >
+                  {t('bookmarkFolderAdd')}
+                </button>
+              </form>
+            )}
+
+            {allBookmarkTags.length > 0 && (
+              <div
+                role="group"
+                aria-label={t('bookmarkFilterByTag')}
+                data-testid="bookmark-tag-filter"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                <Tag size={12} className="text-[var(--muted)]" aria-hidden="true" />
+                {allBookmarkTags.map(({ tag, count }) => {
+                  const active = activeTag === tag;
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      data-testid={`bookmark-tag-chip-${tag}`}
+                      aria-pressed={active}
+                      onClick={() => setActiveTag(active ? null : tag)}
+                      className="choice-pill min-h-8 px-2.5 text-xs tabular-nums"
+                    >
+                      #{tag} · {count}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {subTab === 'history' && (
           <div className="space-y-2">
@@ -727,21 +908,122 @@ export const SavedView: React.FC<SavedViewProps> = ({
           </ViewStatus>
         ) : (
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-            {activeList.map((article) => (
-              <CompactArticleCard
-                key={article.id}
-                article={article}
-                isBookmarked={bookmarkedSet.has(article.id)}
-                isLiked={likedSet.has(article.id)}
-                inQueue={queueSet.has(article.id)}
-                isRead={subTab !== 'history' && readSet.has(article.id)}
-                readingProgress={readingProgress[article.id]?.ratio}
-                onOpen={a => onOpenArticle(a, activeList)}
-                onToggleBookmark={onToggleBookmark}
-                onToggleLike={onToggleLike}
-                onToggleQueue={onToggleQueue}
-              />
-            ))}
+            {activeList.map((article) => {
+              const itemMeta = subTab === 'bookmarks' ? bookmarkCollections?.items[article.id] : undefined;
+              const currentFolder = itemMeta?.folderId
+                ? bookmarkCollections?.folders.find(f => f.id === itemMeta.folderId)
+                : undefined;
+              const isOrganizing = subTab === 'bookmarks' && organizingArticleId === article.id;
+              return (
+                <div key={article.id} className="space-y-1.5">
+                  <CompactArticleCard
+                    article={article}
+                    isBookmarked={bookmarkedSet.has(article.id)}
+                    isLiked={likedSet.has(article.id)}
+                    inQueue={queueSet.has(article.id)}
+                    isRead={subTab !== 'history' && readSet.has(article.id)}
+                    isOfflineReady={offlineLinks?.has(article.link)}
+                    readingProgress={readingProgress[article.id]?.ratio}
+                    onOpen={a => onOpenArticle(a, activeList)}
+                    onToggleBookmark={onToggleBookmark}
+                    onToggleLike={onToggleLike}
+                    onToggleQueue={onToggleQueue}
+                  />
+                  {subTab === 'bookmarks' && bookmarkCollections && (onSetBookmarkFolder || onAddBookmarkTag) && (
+                    <div className="space-y-2 px-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[var(--muted)]">
+                          {currentFolder && (
+                            <span className="inline-flex items-center gap-1 font-semibold text-[var(--ink)]">
+                              <Folder size={12} className="text-[var(--accent)]" aria-hidden="true" />
+                              {currentFolder.name}
+                            </span>
+                          )}
+                          {(itemMeta?.tags ?? []).map(tag => (
+                            <span key={tag} className="inline-flex items-center gap-0.5 font-medium text-[var(--accent)]">
+                              #{tag}
+                              {onRemoveBookmarkTag && (
+                                <button
+                                  type="button"
+                                  onClick={() => onRemoveBookmarkTag(article.id, tag)}
+                                  aria-label={`#${tag} ${t('sourcesDelete')}`}
+                                  className="ml-0.5 rounded-full p-0.5 text-[var(--muted)] hover:text-rose-500"
+                                >
+                                  <X size={11} aria-hidden="true" />
+                                </button>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          data-testid="bookmark-organize-btn"
+                          aria-expanded={isOrganizing}
+                          onClick={() => {
+                            setOrganizingArticleId(isOrganizing ? null : article.id);
+                            setTagDraft('');
+                          }}
+                          className="inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)]"
+                        >
+                          <Tag size={12} aria-hidden="true" />
+                          <span>{t('bookmarkOrganizeBtn')}</span>
+                        </button>
+                      </div>
+
+                      {isOrganizing && (
+                        <div
+                          data-testid="bookmark-organize-panel"
+                          className="settings-group flex flex-wrap items-center gap-2 p-2.5"
+                        >
+                          {onSetBookmarkFolder && (
+                            <select
+                              data-testid="bookmark-folder-select"
+                              aria-label={t('bookmarkFolderLabel')}
+                              value={itemMeta?.folderId ?? ''}
+                              onChange={event => onSetBookmarkFolder(article.id, event.target.value || undefined)}
+                              className="preference-input min-h-9 rounded-full px-3 text-xs font-semibold"
+                            >
+                              <option value="">{t('bookmarkNoFolder')}</option>
+                              {bookmarkCollections.folders.map(folder => (
+                                <option key={folder.id} value={folder.id}>{folder.name}</option>
+                              ))}
+                            </select>
+                          )}
+                          {onAddBookmarkTag && (
+                            <form
+                              onSubmit={event => {
+                                event.preventDefault();
+                                if (!tagDraft.trim()) return;
+                                onAddBookmarkTag(article.id, tagDraft);
+                                setTagDraft('');
+                              }}
+                              className="flex min-w-[160px] flex-1 items-center gap-1.5"
+                            >
+                              <input
+                                type="text"
+                                data-testid="bookmark-tag-input"
+                                value={tagDraft}
+                                onChange={event => setTagDraft(event.target.value)}
+                                placeholder={t('bookmarkTagPlaceholder')}
+                                className="preference-input min-h-9 min-w-0 flex-1 rounded-full px-3 text-xs"
+                              />
+                              <button
+                                type="submit"
+                                data-testid="bookmark-tag-add-btn"
+                                disabled={!tagDraft.trim()}
+                                className="choice-pill min-h-9 px-3 text-xs disabled:opacity-50"
+                              >
+                                {t('bookmarkTagAdd')}
+                              </button>
+                            </form>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

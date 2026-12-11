@@ -49,8 +49,8 @@ const STORE_NAME = 'articles';
 const LEGACY_CACHE = 'opennews-offline-reader-v1';
 const IMAGE_CACHE = 'opennews-offline-images-v1';
 
-export const MAX_MANUAL_OFFLINE_ARTICLES = 60;
-export const MAX_PRELOAD_OFFLINE_ARTICLES = 25;
+export const MAX_MANUAL_OFFLINE_ARTICLES = 120;
+export const MAX_PRELOAD_OFFLINE_ARTICLES = 60;
 export const MAX_OFFLINE_IMAGE_BYTES = 2 * 1024 * 1024;
 
 const IMAGE_MIME_RE = /^image\/(jpeg|jpg|png|webp|gif|avif)(;|$)/i;
@@ -284,5 +284,38 @@ export async function removeOfflineArticle(link: string): Promise<void> {
     } catch {
       // Ignore legacy cache cleanup errors
     }
+  }
+}
+
+/**
+ * Returns all article links currently stored offline in IndexedDB.
+ */
+export async function listOfflineArticleLinks(): Promise<string[]> {
+  if (!isOfflineStorageSupported()) return [];
+  try {
+    const all = await activeAdapter.getAll();
+    return all.map(item => item.link);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Returns a link -> plain body text map for all offline-stored articles so full-text search
+ * can search inside downloaded articles as well.
+ */
+export async function readAllOfflineArticleTexts(): Promise<Record<string, string>> {
+  if (!isOfflineStorageSupported()) return {};
+  try {
+    const all = await activeAdapter.getAll();
+    const out: Record<string, string> = {};
+    for (const record of all) {
+      if (record.paragraphs.length > 0) {
+        out[record.link] = record.paragraphs.join(' ');
+      }
+    }
+    return out;
+  } catch {
+    return {};
   }
 }

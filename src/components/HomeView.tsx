@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCheck, CheckCircle2, ChevronDown, Headphones, Layers, LoaderCircle, Plus, RefreshCw, Sparkles } from 'lucide-react';
-import type { NewsArticle, NewsCategory, PersonalizationProfile } from '../types/news';
+import { AlertTriangle, ArrowDown, ArrowUp, Check, CheckCheck, CheckCircle2, ChevronDown, Download, Filter, Headphones, Layers, LoaderCircle, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
+import type { NewsArticle, NewsCategory, NewsSource, PersonalizationProfile } from '../types/news';
 import { matchesHomeRegionFilter, type HomeRegionFilter, type HomeStory } from '../lib/newsFeed';
 import { HOME_TABS, type HomeTab } from '../lib/preferences';
 import { featuredStoryIds } from '../lib/featuredStories';
@@ -10,12 +10,16 @@ import { selectHomeStarterPacks } from '../lib/feedRefresh';
 import { filterUnreadStories, type ReadingProgressEntry } from '../lib/readerExtras';
 import { STARTER_PACKS } from '../lib/catalog';
 import { useI18n } from '../lib/i18n';
-import { localizeRankingReason } from '../lib/personalization';
+import { explainFeedStory } from '../lib/feedExplain';
+import { evaluateSmartFeed, type SmartFeed } from '../lib/smartFeeds';
+import type { OfflinePackProgress } from '../lib/offlinePack';
+import { isLikelyPaywalledArticle } from '../lib/publisherPolicy';
 import { triggerHaptic } from '../lib/haptics';
 import { ViewStatus } from './ViewStatus';
 import { ArticleImage } from './ArticleImage';
 import { SourceIcon } from './SourceIcon';
 import { CATEGORY_TEXT_STYLES, CompactArticleCard, HeadlineArticleCard, SwipeableArticleCard } from './ArticleCards';
+import { SmartFeedModal } from './SmartFeedModal';
 
 const EDITORIAL_TOPICS: readonly NewsArticle['category'][] = [
   'Politik', 'Europa', 'Wirtschaft', 'Technologie', 'Wissenschaft', 'Gesellschaft', 'Kultur', 'Sport',
@@ -55,6 +59,20 @@ interface HomeViewProps {
   onOpenDiscover?: () => void;
   shortcutsSuspended?: boolean;
   selectedTopics?: readonly NewsCategory[];
+  allArticles?: NewsArticle[];
+  sources?: NewsSource[];
+  smartFeeds?: SmartFeed[];
+  activeSmartFeedId?: string | null;
+  onSelectSmartFeed?: (id: string | null) => void;
+  onSaveSmartFeed?: (feed: SmartFeed) => void;
+  onDeleteSmartFeed?: (id: string) => void;
+  offlineLinks?: ReadonlySet<string>;
+  offlinePackProgress?: OfflinePackProgress | null;
+  offlinePackStatus?: string;
+  onDownloadOfflinePack?: () => void;
+  onCancelOfflinePack?: () => void;
+  mutedSourceIds?: ReadonlySet<string>;
+  onMuteSource?: (sourceId: string, sourceName: string) => void;
 }
 
 function HomeSkeleton({ showHero }: { showHero: boolean }) {
@@ -148,6 +166,20 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   onOpenDiscover,
   shortcutsSuspended = false,
   selectedTopics = [],
+  allArticles = [],
+  sources = [],
+  smartFeeds = [],
+  activeSmartFeedId = null,
+  onSelectSmartFeed,
+  onSaveSmartFeed,
+  onDeleteSmartFeed,
+  offlineLinks,
+  offlinePackProgress = null,
+  offlinePackStatus = '',
+  onDownloadOfflinePack,
+  onCancelOfflinePack,
+  mutedSourceIds,
+  onMuteSource,
 }: HomeViewProps) {
   const { lang, t, homeTabLabel, categoryLabel, formatHeaderDate, formatRelative, formatTimelineDate, formatTime } = useI18n();
   const gesture = useRef<{ x: number; y: number; distance: number } | null>(null);
@@ -156,6 +188,28 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   const [gestureRefresh, setGestureRefresh] = useState(false);
   const [topicFilter, setTopicFilter] = useState<HomeTopicFilter>('Alle');
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [smartModalOpen, setSmartModalOpen] = useState(false);
+  const [editingSmartFeed, setEditingSmartFeed] = useState<SmartFeed | null>(null);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!moreMenuRef.current?.contains(event.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMoreMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [moreMenuOpen]);
 
   const resetPull = () => {
     gesture.current = null;
@@ -179,21 +233,39 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
     [lang],
   );
 
-  const isToday = selectedCategory === 'Heute';
-  const isLatest = selectedCategory === 'Neueste';
+  const activeSmartFeed = useMemo(
+    () => (activeSmartFeedId ? smartFeeds.find(feed => feed.id === activeSmartFeedId) ?? null : null),
+    [activeSmartFeedId, smartFeeds],
+  );
+
+  const isToday = !activeSmartFeed && selectedCategory === 'Heute';
+  const isForYou = !activeSmartFeed && selectedCategory === 'Für dich';
+  const isLatest = !activeSmartFeed && selectedCategory === 'Neueste';
 
   const readSet = useMemo(() => new Set(profile.readIds), [profile.readIds]);
   const queueSet = useMemo(() => new Set(readingQueueIds), [readingQueueIds]);
+
+  const smartFeedStories = useMemo<HomeStory[]>(() => {
+    if (!activeSmartFeed) return [];
+    const pool = allArticles.length > 0 ? allArticles : stories.map(story => story.lead);
+    return evaluateSmartFeed(activeSmartFeed, pool, {
+      readIds: readSet,
+      offlineLinks,
+      mutedSourceIds,
+    }).map(article => ({ lead: article, reports: [article] }));
+  }, [activeSmartFeed, allArticles, stories, readSet, offlineLinks, mutedSourceIds]);
+
+  const activeStories = activeSmartFeed ? smartFeedStories : stories;
 
   const [topicsExpanded, setTopicsExpanded] = useState(false);
 
   const availableTopics = useMemo(() => {
     if (!isToday) return [];
-    const present = new Set(stories.map(story => story.lead.category));
+    const present = new Set(activeStories.map(story => story.lead.category));
     return EDITORIAL_TOPICS
       .filter(topic => present.has(topic))
       .sort((a, b) => (profile.topicWeights[b] ?? 0) - (profile.topicWeights[a] ?? 0));
-  }, [isToday, stories, profile.topicWeights]);
+  }, [isToday, activeStories, profile.topicWeights]);
 
   const isRegionFilter = (value: HomeTopicFilter): value is HomeRegionFilter =>
     value === 'Deutschland' || value === 'Bayern';
@@ -216,12 +288,12 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   const hiddenTopicCount = Math.max(0, availableTopics.length - visibleTopics.length);
 
   const topicStories = useMemo(() => {
-    if (!isToday || activeTopic === 'Alle') return stories;
+    if (!isToday || activeTopic === 'Alle') return activeStories;
     if (isRegionFilter(activeTopic)) {
-      return stories.filter(story => story.reports.some(report => matchesHomeRegionFilter(report, activeTopic)));
+      return activeStories.filter(story => story.reports.some(report => matchesHomeRegionFilter(report, activeTopic)));
     }
-    return stories.filter(story => story.lead.category === activeTopic);
-  }, [isToday, activeTopic, stories]);
+    return activeStories.filter(story => story.lead.category === activeTopic);
+  }, [isToday, activeTopic, activeStories]);
 
   const filterChipLabel = (filter: HomeTopicFilter) => {
     if (filter === 'Alle') return t('all');
@@ -246,7 +318,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
     [topicStories, readSet, unreadOnly],
   );
 
-  const batchKey = `${selectedCategory}:${activeTopic}:${unreadOnly ? 'unread' : 'all'}`;
+  const batchKey = `${activeSmartFeed ? `smart:${activeSmartFeed.id}` : selectedCategory}:${activeTopic}:${unreadOnly ? 'unread' : 'all'}`;
   const [batch, setBatch] = useState({ key: batchKey, limit: 14 });
   const visibleLimit = batch.key === batchKey ? batch.limit : 14;
   const visibleArticles = filteredStories.slice(0, visibleLimit);
@@ -323,6 +395,19 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   const bookmarkedSet = useMemo(() => new Set(profile.bookmarkedIds), [profile.bookmarkedIds]);
   const likedSet = useMemo(() => new Set(profile.likedIds), [profile.likedIds]);
 
+  const explainStory = useCallback(
+    (story: HomeStory) =>
+      explainFeedStory(story, {
+        tab: activeSmartFeed ? 'smart' : selectedCategory,
+        smartFeedName: activeSmartFeed?.name,
+        profile,
+        selectedTopics,
+        lang,
+        categoryLabel,
+      }),
+    [activeSmartFeed, selectedCategory, profile, selectedTopics, lang, categoryLabel],
+  );
+
   const cardProps = (story: HomeStory) => {
     const article = story.lead;
     return {
@@ -331,12 +416,15 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
       isLiked: likedSet.has(article.id),
       inQueue: queueSet.has(article.id),
       isRead: isStoryRead(story),
+      isOfflineReady: offlineLinks?.has(article.link),
+      rankingReason: explainStory(story),
       readingProgress: readingProgress[article.id]?.ratio,
       onOpen: openFromFeed,
       onToggleBookmark,
       onToggleLike,
       onToggleQueue,
       onToggleRead,
+      onMuteSource,
       onDismissLessLikeThis: canSwipeDismiss ? onDismissLessLikeThis : undefined,
     };
   };
@@ -362,8 +450,8 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
       ? t('homeSourcesReport', { count: totalSources })
       : t('homeMoreReports');
     return (
-      <details className="cluster-disclosure mt-1.5 min-w-0 overflow-hidden rounded-[calc(var(--card-radius)*0.72)] border border-[var(--line)] bg-[var(--panel)] px-3.5 py-1 text-sm">
-        <summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center justify-between gap-2.5 text-xs font-semibold text-[var(--ink)] [&::-webkit-details-marker]:hidden">
+      <details className="cluster-disclosure mt-1 min-w-0 overflow-hidden rounded-[calc(var(--card-radius)*0.68)] border border-[var(--line)] bg-[var(--panel-2)]/70 px-3.5 py-0.5 text-sm">
+        <summary className="flex min-h-10 min-w-0 cursor-pointer list-none items-center justify-between gap-2.5 text-xs font-semibold text-[var(--ink)] [&::-webkit-details-marker]:hidden">
           <span className="flex min-w-0 items-center gap-2">
             {totalSources > 1 && (
               <span className="flex shrink-0 -space-x-1.5" aria-hidden="true">
@@ -413,13 +501,9 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   };
 
   const storyDetails = (story: HomeStory) => {
-    const hasCluster = story.reports.length >= 2;
-    const showReason = Boolean(story.reason) && !(hasCluster && story.reason === 'Von mehreren Quellen berichtet');
-    const localizedReason = showReason ? localizeRankingReason(story.reason, lang, categoryLabel) : undefined;
-    if (!localizedReason && !hasCluster) return null;
+    if (story.reports.length < 2) return null;
     return (
       <div className="space-y-1">
-        {localizedReason && <p className="px-2 pt-1.5 text-xs font-medium text-[var(--muted)]">{localizedReason}</p>}
         {related(story)}
       </div>
     );
@@ -541,9 +625,10 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                     <button
                       key={cat}
                       type="button"
-                      aria-pressed={selectedCategory === cat}
+                      aria-pressed={!activeSmartFeed && selectedCategory === cat}
                       onClick={() => {
-                        if (selectedCategory !== cat) triggerHaptic('selection');
+                        if (activeSmartFeed || selectedCategory !== cat) triggerHaptic('selection');
+                        onSelectSmartFeed?.(null);
                         onSelectCategory(cat);
                         if (cat !== 'Heute') setTopicFilter('Alle');
                       }}
@@ -565,20 +650,158 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                       <span>{t('briefingTrigger')}</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="briefing-trigger rounded-full px-2.5"
-                    disabled={isLoading}
-                    onClick={() => void onRefresh(true)}
-                    aria-label={t('refresh')}
-                    title={t('refresh')}
-                  >
-                    <RefreshCw
-                      size={16}
-                      className={isLoading ? 'animate-spin text-[var(--accent)]' : undefined}
-                      aria-hidden="true"
-                    />
-                  </button>
+                  <div ref={moreMenuRef} className="relative">
+                    <button
+                      type="button"
+                      data-testid="home-more-menu-btn"
+                      className="briefing-trigger relative rounded-full px-2.5"
+                      aria-haspopup="menu"
+                      aria-expanded={moreMenuOpen}
+                      aria-label={t('moreLabel')}
+                      title={t('moreLabel')}
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        setMoreMenuOpen(prev => !prev);
+                      }}
+                    >
+                      {offlinePackProgress && offlinePackProgress.total > 0 ? (
+                        <LoaderCircle size={17} className="animate-spin text-[var(--accent)]" aria-hidden="true" />
+                      ) : (
+                        <MoreHorizontal size={18} aria-hidden="true" />
+                      )}
+                    </button>
+
+                    {moreMenuOpen && (
+                      <div
+                        role="menu"
+                        data-testid="home-more-menu"
+                        className="absolute right-0 top-full z-40 mt-2 w-64 origin-top-right rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-1.5 shadow-xl"
+                      >
+                        {smartFeeds.length > 0 && (
+                          <div className="space-y-0.5 pb-1">
+                            {smartFeeds.map(feed => {
+                              const active = activeSmartFeed?.id === feed.id;
+                              return (
+                                <button
+                                  key={feed.id}
+                                  type="button"
+                                  role="menuitemradio"
+                                  aria-checked={active}
+                                  data-testid={`smart-feed-tab-${feed.id}`}
+                                  onClick={() => {
+                                    triggerHaptic('selection');
+                                    onSelectSmartFeed?.(active ? null : feed.id);
+                                    setMoreMenuOpen(false);
+                                  }}
+                                  className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors ${
+                                    active
+                                      ? 'bg-[var(--control)] font-semibold text-[var(--ink)]'
+                                      : 'text-[var(--ink)] hover:bg-[var(--control)]/70'
+                                  }`}
+                                >
+                                  <span className="flex min-w-0 items-center gap-2.5">
+                                    <Filter size={15} className={active ? 'shrink-0 text-[var(--accent)]' : 'shrink-0 text-[var(--muted)]'} aria-hidden="true" />
+                                    <span className="truncate">{feed.name}</span>
+                                  </span>
+                                  {active && <Check size={15} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {onSaveSmartFeed && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            data-testid="create-smart-feed-btn"
+                            onClick={() => {
+                              setMoreMenuOpen(false);
+                              setEditingSmartFeed(null);
+                              setSmartModalOpen(true);
+                            }}
+                            className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium text-[var(--ink)] transition-colors hover:bg-[var(--control)]/70"
+                          >
+                            <Plus size={15} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                            <span>{t('smartFeedCreate')}</span>
+                          </button>
+                        )}
+
+                        {onDownloadOfflinePack && (
+                          <>
+                            <div className="my-1 border-t border-[var(--line)]" role="separator" />
+                            {offlinePackProgress && offlinePackProgress.total > 0 ? (
+                              <div className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm text-[var(--ink)]">
+                                <span className="flex min-w-0 items-center gap-2.5 tabular-nums">
+                                  <LoaderCircle size={15} className="shrink-0 animate-spin text-[var(--accent)]" aria-hidden="true" />
+                                  <span className="truncate">
+                                    {t('offlinePackDownloading', {
+                                      done: offlinePackProgress.completed,
+                                      total: offlinePackProgress.total,
+                                    })}
+                                  </span>
+                                </span>
+                                {onCancelOfflinePack && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onCancelOfflinePack();
+                                      setMoreMenuOpen(false);
+                                    }}
+                                    aria-label={t('cancel')}
+                                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                                  >
+                                    <X size={14} aria-hidden="true" />
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                data-testid="offline-pack-btn"
+                                onClick={() => {
+                                  setMoreMenuOpen(false);
+                                  onDownloadOfflinePack();
+                                }}
+                                className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium text-[var(--ink)] transition-colors hover:bg-[var(--control)]/70"
+                              >
+                                <span className="flex min-w-0 items-center gap-2.5">
+                                  <Download size={15} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                                  <span className="truncate">{t('offlinePackBtnShort')}</span>
+                                </span>
+                                {offlineLinks && offlineLinks.size > 0 && (
+                                  <span className="shrink-0 text-xs font-medium text-[var(--muted)] tabular-nums">
+                                    {offlineLinks.size}
+                                  </span>
+                                )}
+                              </button>
+                            )}
+                          </>
+                        )}
+
+                        <div className="my-1 border-t border-[var(--line)]" role="separator" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="home-menu-refresh-btn"
+                          disabled={isLoading}
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            void onRefresh(true);
+                          }}
+                          className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium text-[var(--ink)] transition-colors hover:bg-[var(--control)]/70 disabled:opacity-50"
+                        >
+                          <RefreshCw
+                            size={15}
+                            className={`shrink-0 text-[var(--muted)] ${isLoading ? 'animate-spin text-[var(--accent)]' : ''}`}
+                            aria-hidden="true"
+                          />
+                          <span>{t('refresh')}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -632,9 +855,84 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
             </div>
           ) : (
             <>
+              {(offlinePackProgress && offlinePackProgress.total > 0) && (
+                <div
+                  role="status"
+                  data-testid="offline-pack-progress"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel-2)] px-3 py-2 text-xs font-medium text-[var(--ink)] tabular-nums"
+                >
+                  <span className="flex items-center gap-2">
+                    <LoaderCircle size={14} className="animate-spin text-[var(--accent)]" aria-hidden="true" />
+                    <span>
+                      {t('offlinePackDownloading', {
+                        done: offlinePackProgress.completed,
+                        total: offlinePackProgress.total,
+                      })}
+                    </span>
+                  </span>
+                  {onCancelOfflinePack && (
+                    <button
+                      type="button"
+                      onClick={onCancelOfflinePack}
+                      aria-label={t('cancel')}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                    >
+                      <X size={13} aria-hidden="true" />
+                      <span>{t('cancel')}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {offlinePackStatus && (
+                <p
+                  role="status"
+                  data-testid="offline-pack-status"
+                  className="text-xs font-medium text-[var(--accent)]"
+                >
+                  {offlinePackStatus}
+                </p>
+              )}
+
               <div className="space-y-2.5">
-                {isToday && availableTopics.length >= 2 ? (
-                  <div className="flex items-center justify-between gap-2 border-b border-[var(--line)]">
+                {activeSmartFeed ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-2.5">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-sm font-bold text-[var(--ink)]">
+                        <Filter size={14} className="text-[var(--accent)]" aria-hidden="true" />
+                        <span className="truncate">{activeSmartFeed.name}</span>
+                        <span className="text-xs font-semibold text-[var(--muted)] tabular-nums">
+                          · {filteredStories.length}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {onSaveSmartFeed && (
+                        <button
+                          type="button"
+                          data-testid="edit-smart-feed-btn"
+                          onClick={() => {
+                            setEditingSmartFeed(activeSmartFeed);
+                            setSmartModalOpen(true);
+                          }}
+                          className="choice-pill inline-flex min-h-9 items-center gap-1.5 px-3 text-xs"
+                        >
+                          <Pencil size={12} aria-hidden="true" />
+                          <span>{t('smartFeedEditBtn')}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onSelectSmartFeed?.(null)}
+                        className="choice-pill inline-flex min-h-9 items-center gap-1 px-3 text-xs"
+                      >
+                        <X size={13} aria-hidden="true" />
+                        <span>{t('close')}</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : isToday ? (
+                  <div className="flex flex-col gap-1 border-b border-[var(--line)] sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                     <div
                       role="group"
                       aria-label={t('sourcesCatAll')}
@@ -646,6 +944,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                           <button
                             key={topic}
                             type="button"
+                            data-topic-filter={topic}
                             aria-pressed={active}
                             onClick={() => {
                               if (activeTopic !== topic) triggerHaptic('selection');
@@ -678,60 +977,70 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                         </button>
                       )}
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {onMarkAllRead && unreadCountInScope > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => onMarkAllRead(filteredStories.flatMap(story => story.reports.map(r => r.id)))}
-                          title={t('homeMarkAllRead')}
-                          aria-label={t('homeMarkAllRead')}
-                          className="inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-xs font-semibold text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
-                        >
-                          <CheckCheck size={14} aria-hidden="true" />
-                          <span className="hidden sm:inline">{t('homeMarkAllRead')}</span>
-                        </button>
-                      )}
-                      {(readCountInScope > 0 || unreadOnly) && (
-                        <button
-                          type="button"
-                          aria-pressed={unreadOnly}
-                          onClick={() => setUnreadOnly(prev => !prev)}
-                          className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-2 text-xs font-semibold tabular-nums transition-colors ${
-                            unreadOnly
-                              ? 'text-[var(--accent)]'
-                              : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                          }`}
-                        >
-                          <span>{t('homeUnreadOnly')}</span>
-                          <span className="opacity-75">{unreadCountInScope}</span>
-                        </button>
-                      )}
-                    </div>
+                    {((onMarkAllRead && unreadCountInScope > 0) || readCountInScope > 0 || unreadOnly) && (
+                      <div className="flex shrink-0 items-center justify-end gap-1 pb-1 sm:pb-0">
+                        {onMarkAllRead && unreadCountInScope > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => onMarkAllRead(filteredStories.flatMap(story => story.reports.map(r => r.id)))}
+                            title={t('homeMarkAllRead')}
+                            aria-label={t('homeMarkAllRead')}
+                            className="inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-xs font-semibold text-[var(--muted)] transition-colors hover:text-[var(--ink)] sm:min-h-11"
+                          >
+                            <CheckCheck size={14} aria-hidden="true" />
+                            <span>{t('homeMarkAllRead')}</span>
+                          </button>
+                        )}
+                        {(readCountInScope > 0 || unreadOnly) && (
+                          <button
+                            type="button"
+                            aria-pressed={unreadOnly}
+                            onClick={() => setUnreadOnly(prev => !prev)}
+                            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap px-2 text-xs font-semibold tabular-nums transition-colors sm:min-h-11 ${
+                              unreadOnly
+                                ? 'text-[var(--accent)]'
+                                : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                            }`}
+                          >
+                            <span>{t('homeUnreadOnly')}</span>
+                            <span className="opacity-75">{unreadCountInScope}</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm text-[var(--muted)]">{viewDescription}</p>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {onMarkAllRead && unreadCountInScope > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => onMarkAllRead(filteredStories.flatMap(story => story.reports.map(r => r.id)))}
-                          className="choice-pill inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs"
-                        >
-                          <CheckCheck size={14} aria-hidden="true" />
-                          {t('homeMarkAllRead')}
-                        </button>
-                      )}
-                      {(readCountInScope > 0 || unreadOnly) && (
-                        <button
-                          type="button"
-                          aria-pressed={unreadOnly}
-                          onClick={() => setUnreadOnly(prev => !prev)}
-                          className="choice-pill shrink-0 whitespace-nowrap text-xs tabular-nums"
-                        >
-                          {t('homeUnreadOnly')} · {unreadCountInScope}
-                        </button>
-                      )}
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm text-[var(--muted)]">
+                        {isForYou && selectedTopics.length > 0
+                          ? t('forYouPersonalizedHint', {
+                            topics: selectedTopics.map(topic => categoryLabel(topic)).join(', '),
+                          })
+                          : viewDescription}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {onMarkAllRead && unreadCountInScope > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => onMarkAllRead(filteredStories.flatMap(story => story.reports.map(r => r.id)))}
+                            className="choice-pill inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs"
+                          >
+                            <CheckCheck size={14} aria-hidden="true" />
+                            {t('homeMarkAllRead')}
+                          </button>
+                        )}
+                        {(readCountInScope > 0 || unreadOnly) && (
+                          <button
+                            type="button"
+                            aria-pressed={unreadOnly}
+                            onClick={() => setUnreadOnly(prev => !prev)}
+                            className="choice-pill shrink-0 whitespace-nowrap text-xs tabular-nums"
+                          >
+                            {t('homeUnreadOnly')} · {unreadCountInScope}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -782,6 +1091,29 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                       </button>
                     )}
                   />
+                ) : activeSmartFeed ? (
+                  <ViewStatus
+                    title={t('smartFeedEmpty')}
+                    action={(
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {onSaveSmartFeed && (
+                          <button
+                            type="button"
+                            className="choice-pill"
+                            onClick={() => {
+                              setEditingSmartFeed(activeSmartFeed);
+                              setSmartModalOpen(true);
+                            }}
+                          >
+                            {t('smartFeedEditBtn')}
+                          </button>
+                        )}
+                        <button type="button" className="choice-pill" onClick={() => onSelectSmartFeed?.(null)}>
+                          {t('homeShowAll')}
+                        </button>
+                      </div>
+                    )}
+                  />
                 ) : (
                   <ViewStatus
                     title={selectedCategory === 'Heute'
@@ -800,7 +1132,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                     <>
                       {lead && (
                         <div className={hasFocusColumn ? 'grid gap-5 lg:grid-cols-12 lg:items-start' : undefined}>
-                          <div className={hasFocusColumn ? 'min-w-0 lg:col-span-7' : 'min-w-0'}>
+                          <div className={hasFocusColumn ? 'min-w-0 lg:col-span-7 xl:col-span-7' : 'min-w-0'}>
                             <SwipeableArticleCard article={lead.lead} enabled={canSwipeDismiss} onDismiss={onDismissLessLikeThis}>
                               <HeadlineArticleCard {...cardProps(lead)} lead leadIndex={hasFocusColumn ? '01' : undefined} />
                             </SwipeableArticleCard>
@@ -810,7 +1142,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                           {hasFocusColumn && (
                             <section
                               aria-labelledby="today-headlines"
-                              className="settings-group article-card min-w-0 overflow-hidden lg:col-span-5"
+                              className="settings-group article-card min-w-0 overflow-hidden lg:col-span-5 xl:col-span-5"
                             >
                               <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
                                 <h2
@@ -828,6 +1160,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                                   const article = story.lead;
                                   const distinctSources = uniqueSourcesOf(story.reports);
                                   const isRowRead = readSet.has(article.id);
+                                  const paywalled = isLikelyPaywalledArticle(article);
                                   const rowRatio = readingProgress[article.id]?.ratio;
                                   const rowPct = rowRatio && rowRatio >= 0.12 && rowRatio < 0.92 ? Math.round(rowRatio * 100) : 0;
                                   const categoryColor = article.isBreaking
@@ -850,6 +1183,12 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                                                 ? `${t('breaking')} · ${categoryLabel(article.category)}`
                                                 : categoryLabel(article.category)}
                                             </span>
+                                            {paywalled && (
+                                              <span className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-[var(--muted)]">
+                                                <Lock size={9} aria-hidden="true" />
+                                                {t('paywallSourceOnlyBadge')}
+                                              </span>
+                                            )}
                                             {distinctSources.length > 1 && (
                                               <span className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums text-[var(--muted)]">
                                                 <span className="flex -space-x-1" aria-hidden="true">
@@ -866,23 +1205,23 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                                               </span>
                                             )}
                                           </div>
-                                          <h3 className={`mt-1 line-clamp-2 [overflow-wrap:anywhere] text-[14.5px] font-bold leading-[1.3] tracking-[-0.015em] [text-wrap:balance] transition-opacity [@media(hover:hover)]:group-hover:opacity-80 ${
+                                          <h3 className={`mt-1 line-clamp-2 [overflow-wrap:break-word] hyphens-auto text-[14.5px] font-bold leading-[1.32] tracking-[-0.015em] [text-wrap:balance] transition-opacity [@media(hover:hover)]:group-hover:opacity-80 ${
                                             isRowRead && !rowPct ? 'text-[var(--ink)]/70' : 'text-[var(--ink)]'
                                           }`}>
                                             {article.title}
                                           </h3>
-                                          <div className="mt-1.5 flex items-center gap-1.5 text-[11.5px] text-[var(--muted)] tabular-nums">
+                                          <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-[var(--muted)] tabular-nums">
                                             <SourceIcon
                                               source={{ id: article.sourceId, shortCode: article.sourceShortCode, accentColor: article.sourceColor }}
                                               size="h-3.5 w-3.5 rounded-[3px] text-[6px]"
                                             />
-                                            <span className="truncate font-medium text-[var(--ink)]/85">{article.sourceName}</span>
+                                            <span className="font-medium text-[var(--ink)]/85">{article.sourceName}</span>
                                             <span aria-hidden="true">·</span>
                                             <span className="whitespace-nowrap">{formatRelative(article.publishedAt)}</span>
                                             {rowPct > 0 ? (
                                               <span className="whitespace-nowrap font-semibold text-[var(--accent)]">
                                                 <span aria-hidden="true">· </span>
-                                                {rowPct}%
+                                                {t('readingProgressLabel', { percent: rowPct })}
                                               </span>
                                             ) : isRowRead ? (
                                               <span className="hidden sm:inline whitespace-nowrap">
@@ -895,7 +1234,19 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                                                 {t('briefingReadMin', { min: article.readingTimeMin })}
                                               </span>
                                             ) : null}
+                                            {offlineLinks?.has(article.link) && (
+                                              <span data-testid="offline-ready-badge" className="whitespace-nowrap font-semibold text-[var(--accent)]">
+                                                <span aria-hidden="true">· </span>
+                                                {t('offlineReadyBadge')}
+                                              </span>
+                                            )}
                                           </div>
+                                          <p
+                                            data-testid="feed-reason"
+                                            className="mt-1 truncate text-[11px] font-medium text-[var(--muted)]/85"
+                                          >
+                                            {explainStory(story)}
+                                          </p>
                                         </div>
                                         {article.imageUrl && (
                                           <div className="article-thumbnail h-[66px] w-[84px] shrink-0 overflow-hidden rounded-[10px] bg-[var(--control)]">
@@ -923,7 +1274,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                           <h2 id="today-more" className="mb-3 text-xl font-bold tracking-tight">
                             {hasFocusColumn ? t('homeMore') : t('homeHeadlines')}
                           </h2>
-                          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                             {renderStories(streamStories)}
                           </div>
                         </section>
@@ -933,11 +1284,11 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                     [...days].map(([day, items]) => (
                       <section key={day} aria-label={day}>
                         <h2 className="mb-3 text-sm font-semibold tracking-wide text-[var(--muted)]">{day}</h2>
-                        <div className="grid gap-3.5 md:grid-cols-2">{renderStories(items)}</div>
+                        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{renderStories(items)}</div>
                       </section>
                     ))
                   ) : (
-                    <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                       {renderStories(visibleArticles)}
                     </div>
                   )}
@@ -969,6 +1320,36 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
           )}
         </div>
       </div>
+      {smartModalOpen && onSaveSmartFeed && (
+        <SmartFeedModal
+          initial={editingSmartFeed}
+          sources={sources}
+          articles={allArticles.length > 0 ? allArticles : stories.map(story => story.lead)}
+          readIds={readSet}
+          offlineLinks={offlineLinks}
+          mutedSourceIds={mutedSourceIds}
+          onSave={feed => {
+            onSaveSmartFeed(feed);
+            onSelectSmartFeed?.(feed.id);
+            setSmartModalOpen(false);
+            setEditingSmartFeed(null);
+          }}
+          onDelete={
+            editingSmartFeed && onDeleteSmartFeed
+              ? id => {
+                onDeleteSmartFeed(id);
+                if (activeSmartFeedId === id) onSelectSmartFeed?.(null);
+                setSmartModalOpen(false);
+                setEditingSmartFeed(null);
+              }
+              : undefined
+          }
+          onClose={() => {
+            setSmartModalOpen(false);
+            setEditingSmartFeed(null);
+          }}
+        />
+      )}
     </section>
   );
 });

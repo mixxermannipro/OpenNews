@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { Bookmark, Check, CheckCircle2, Heart, ListPlus, Play, Share2, ThumbsDown } from 'lucide-react';
+import { Bookmark, Check, CheckCircle2, Heart, ListPlus, Lock, Play, Share2, ThumbsDown, VolumeX } from 'lucide-react';
 import type { NewsArticle } from '../types/news';
 import { useI18n, type TranslationKey } from '../lib/i18n';
 import { classifyArticleType, detectAndClarifyClickbait, type EditorialArticleType } from '../lib/localEditorialAI';
+import { isLikelyPaywalledArticle } from '../lib/publisherPolicy';
 import { evaluateSwipeMove, shouldCommitSwipe, type SwipeAxis } from '../lib/swipePhysics';
 import { shareArticle } from '../lib/shareArticle';
 import { triggerHaptic } from '../lib/haptics';
@@ -23,6 +24,8 @@ export interface CardActionsProps {
   isLiked: boolean;
   inQueue?: boolean;
   isRead?: boolean;
+  isOfflineReady?: boolean;
+  rankingReason?: string;
   readingProgress?: number;
   onOpen: (article: NewsArticle) => void;
   onToggleBookmark: (article: NewsArticle) => void;
@@ -30,6 +33,7 @@ export interface CardActionsProps {
   onToggleQueue?: (article: NewsArticle) => void;
   onToggleRead?: (article: NewsArticle) => void;
   onDismissLessLikeThis?: (article: NewsArticle) => void;
+  onMuteSource?: (sourceId: string, sourceName: string) => void;
 }
 
 export const CATEGORY_TEXT_STYLES: Record<string, string> = {
@@ -43,8 +47,8 @@ export const CATEGORY_TEXT_STYLES: Record<string, string> = {
   Sport: 'text-orange-700 dark:text-orange-400',
 };
 
-export function ArticleActions({ article, isBookmarked, isLiked, inQueue = false, isRead = false, onToggleBookmark, onToggleLike, onToggleQueue, onToggleRead, onDismissLessLikeThis, layout = 'row' }:
-  Omit<CardActionsProps, 'onOpen' | 'readingProgress'> & { layout?: 'column' | 'row' | 'overlay' }) {
+export function ArticleActions({ article, isBookmarked, isLiked, inQueue = false, isRead = false, onToggleBookmark, onToggleLike, onToggleQueue, onToggleRead, onDismissLessLikeThis, onMuteSource, layout = 'row' }:
+  Omit<CardActionsProps, 'onOpen' | 'readingProgress' | 'isOfflineReady' | 'rankingReason'> & { layout?: 'column' | 'row' | 'overlay' }) {
   const { t } = useI18n();
   const [sharedRecently, setSharedRecently] = useState(false);
   const overlay = layout === 'overlay';
@@ -56,13 +60,25 @@ export function ArticleActions({ article, isBookmarked, isLiked, inQueue = false
   const buttonStyle = `reaction-btn flex ${sizeClass} items-center justify-center rounded-full ${style}`;
   return (
     <div className={`${position[layout]} -mr-1.5 shrink-0 items-center`}>
+      {onMuteSource && !overlay && (
+        <button
+          type="button"
+          data-testid="mute-source-btn"
+          className={buttonStyle}
+          onClick={() => onMuteSource(article.sourceId, article.sourceName)}
+          aria-label={`${t('muteSourceBtn')}: ${article.sourceName}`}
+          title={`${t('muteSourceBtn')}: ${article.sourceName}`}
+        >
+          <VolumeX size={15} aria-hidden="true" />
+        </button>
+      )}
       {onDismissLessLikeThis && !overlay && (
         <button
           type="button"
           className={`${buttonStyle} hidden md:flex md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 transition-opacity`}
           onClick={() => onDismissLessLikeThis(article)}
           aria-label={`${t('swipeLessLikeThis')}: ${article.title}`}
-          title={t('swipeLessLikeThis')}
+          title={`${t('swipeLessLikeThis')} — ${t('swipeLessLikeThisHint')}`}
         >
           <ThumbsDown size={14} aria-hidden="true" />
         </button>
@@ -70,7 +86,7 @@ export function ArticleActions({ article, isBookmarked, isLiked, inQueue = false
       {onToggleRead && !overlay && (
         <button
           type="button"
-          className={buttonStyle}
+          className={`${buttonStyle} hidden sm:flex`}
           data-active={isRead || undefined}
           onClick={() => onToggleRead(article)}
           aria-pressed={isRead}
@@ -109,7 +125,7 @@ export function ArticleActions({ article, isBookmarked, isLiked, inQueue = false
       {onToggleQueue && !overlay && (
         <button
           type="button"
-          className={buttonStyle}
+          className={`${buttonStyle} hidden sm:flex`}
           data-active={inQueue || undefined}
           onClick={() => onToggleQueue(article)}
           aria-pressed={inQueue}
@@ -302,10 +318,11 @@ export function SwipeableArticleCard({
   );
 }
 
-export const HeadlineArticleCard: React.FC<CardActionsProps & { lead?: boolean; leadIndex?: string }> = React.memo(function HeadlineArticleCard({ article, lead = false, leadIndex, isRead = false, readingProgress, onOpen, ...actions }) {
+export const HeadlineArticleCard: React.FC<CardActionsProps & { lead?: boolean; leadIndex?: string }> = React.memo(function HeadlineArticleCard({ article, lead = false, leadIndex, isRead = false, isOfflineReady = false, rankingReason, readingProgress, onOpen, ...actions }) {
   const { t, categoryLabel, formatRelative } = useI18n();
   const Heading = lead ? 'h2' : 'h3';
   const hasVideo = Boolean(article.videoUrl || article.youtubeId);
+  const paywalled = React.useMemo(() => isLikelyPaywalledArticle(article), [article]);
   const categoryColor = article.isBreaking
     ? 'text-rose-700 dark:text-rose-400'
     : (CATEGORY_TEXT_STYLES[article.category] || 'text-[var(--accent)]');
@@ -326,7 +343,7 @@ export const HeadlineArticleCard: React.FC<CardActionsProps & { lead?: boolean; 
         className="group block w-full text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]"
       >
         {article.imageUrl && (
-          <div className={`article-thumbnail relative w-full overflow-hidden bg-[var(--control)] ${lead ? 'aspect-[16/9] max-h-[21.5rem]' : 'aspect-[16/9] sm:aspect-[2.15] max-h-[19rem]'}`}>
+          <div className={`article-thumbnail relative w-full overflow-hidden bg-[var(--control)] ${lead ? 'aspect-[16/9] max-h-[24rem]' : 'aspect-[16/9] sm:aspect-[2.15] max-h-[19rem]'}`}>
             <ArticleImage
               key={article.imageUrl}
               src={article.imageUrl}
@@ -357,14 +374,23 @@ export const HeadlineArticleCard: React.FC<CardActionsProps & { lead?: boolean; 
             <p className={`text-[11.5px] font-bold tracking-[0.02em] ${categoryColor}`}>
               {kicker}
             </p>
+            {paywalled && (
+              <span
+                data-testid="paywall-badge"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--control)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--muted)]"
+              >
+                <Lock size={10} aria-hidden="true" />
+                {t('paywallSourceOnlyBadge')}
+              </span>
+            )}
           </div>
           <Heading
-            className={`mt-1.5 font-extrabold tracking-[-0.026em] [overflow-wrap:anywhere] [text-wrap:balance] transition-opacity duration-150 [@media(hover:hover)]:group-hover:opacity-80 ${
+            className={`mt-1.5 font-extrabold tracking-[-0.026em] [overflow-wrap:break-word] hyphens-auto [text-wrap:balance] transition-opacity duration-150 [@media(hover:hover)]:group-hover:opacity-80 ${
               isRead && !progressPct ? 'text-[var(--ink)]/70' : 'text-[var(--ink)]'
             } ${
               lead
-                ? 'text-[clamp(1.38rem,4.4vw,1.95rem)] leading-[1.14]'
-                : 'text-[clamp(1.16rem,3.8vw,1.48rem)] leading-[1.18]'
+                ? 'text-[clamp(1.38rem,4.4vw,1.95rem)] leading-[1.16]'
+                : 'text-[clamp(1.16rem,3.8vw,1.48rem)] leading-[1.2]'
             }`}
           >
             {article.title}
@@ -382,12 +408,12 @@ export const HeadlineArticleCard: React.FC<CardActionsProps & { lead?: boolean; 
         </div>
       </button>
       <div className={`mt-2 flex items-center justify-between gap-x-2 border-t border-[var(--line)]/65 pt-1.5 pb-1.5 ${lead ? 'mx-4 sm:mx-6' : 'mx-4 sm:mx-5'}`}>
-        <div className="flex min-w-0 items-center gap-1.5 py-1 text-xs leading-snug text-[var(--muted)] tabular-nums">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 py-1 text-xs leading-snug text-[var(--muted)] tabular-nums">
           <SourceIcon
             source={{ id: article.sourceId, shortCode: article.sourceShortCode, accentColor: article.sourceColor }}
             size="h-4 w-4 shrink-0 rounded-[4px] text-[7px]"
           />
-          <span className="truncate font-semibold text-[var(--ink)]">{article.sourceName}</span>
+          <span className="font-semibold text-[var(--ink)]">{article.sourceName}</span>
           <span aria-hidden="true">·</span>
           <span className="shrink-0 whitespace-nowrap">{formatRelative(article.publishedAt)}</span>
           {article.readingTimeMin > 0 && (
@@ -396,10 +422,16 @@ export const HeadlineArticleCard: React.FC<CardActionsProps & { lead?: boolean; 
               {t('briefingReadMin', { min: article.readingTimeMin })}
             </span>
           )}
+          {isOfflineReady && (
+            <span data-testid="offline-ready-badge" className="shrink-0 whitespace-nowrap font-semibold text-emerald-700 dark:text-emerald-400">
+              <span aria-hidden="true">· </span>
+              {t('offlineReadyBadge')}
+            </span>
+          )}
           {progressPct > 0 ? (
             <span className="shrink-0 whitespace-nowrap font-semibold text-[var(--accent)]">
               <span aria-hidden="true">· </span>
-              {progressPct}%
+              {t('readingProgressLabel', { percent: progressPct })}
             </span>
           ) : isRead ? (
             <span className="hidden sm:inline shrink-0 whitespace-nowrap">
@@ -410,6 +442,14 @@ export const HeadlineArticleCard: React.FC<CardActionsProps & { lead?: boolean; 
         </div>
         <ArticleActions article={article} isRead={isRead} {...actions} layout="row" />
       </div>
+      {rankingReason && (
+        <p
+          data-testid="feed-reason"
+          className={`pb-2.5 text-[11.5px] font-medium text-[var(--muted)] ${lead ? 'mx-4 sm:mx-6' : 'mx-4 sm:mx-5'}`}
+        >
+          {rankingReason}
+        </p>
+      )}
       {progressPct > 0 && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] bg-[var(--control)]" aria-hidden="true">
           <div className="h-full bg-[var(--accent)]" style={{ width: `${progressPct}%` }} />
@@ -422,11 +462,14 @@ export const HeadlineArticleCard: React.FC<CardActionsProps & { lead?: boolean; 
 export const CompactArticleCard: React.FC<CardActionsProps> = React.memo(({
   article,
   isRead = false,
+  isOfflineReady = false,
+  rankingReason,
   readingProgress,
   onOpen,
   ...actions
 }) => {
   const { t, categoryLabel, formatRelative } = useI18n();
+  const paywalled = React.useMemo(() => isLikelyPaywalledArticle(article), [article]);
   const categoryColor = article.isBreaking
     ? 'text-rose-700 dark:text-rose-400'
     : (CATEGORY_TEXT_STYLES[article.category] || 'text-[var(--accent)]');
@@ -462,10 +505,21 @@ export const CompactArticleCard: React.FC<CardActionsProps> = React.memo(({
         </div>
 
         <div className="min-w-0 flex-1 pt-0.5">
-          <p className={`text-[11px] font-bold tracking-[0.02em] ${categoryColor}`}>
-            {kicker}
-          </p>
-          <h3 className={`mt-0.5 line-clamp-3 [overflow-wrap:anywhere] text-[14.5px] sm:text-[15px] font-bold leading-[1.3] tracking-[-0.015em] [text-wrap:balance] transition-opacity duration-150 [@media(hover:hover)]:group-hover:opacity-80 ${
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <p className={`text-[11px] font-bold tracking-[0.02em] ${categoryColor}`}>
+              {kicker}
+            </p>
+            {paywalled && (
+              <span
+                data-testid="paywall-badge"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--control)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--muted)]"
+              >
+                <Lock size={9} aria-hidden="true" />
+                {t('paywallSourceOnlyBadge')}
+              </span>
+            )}
+          </div>
+          <h3 className={`mt-0.5 line-clamp-3 [overflow-wrap:break-word] hyphens-auto text-[14.5px] sm:text-[15px] font-bold leading-[1.32] tracking-[-0.015em] [text-wrap:balance] transition-opacity duration-150 [@media(hover:hover)]:group-hover:opacity-80 ${
             isRead && !progressPct ? 'text-[var(--ink)]/70' : 'text-[var(--ink)]'
           }`}>
             {article.title}
@@ -473,13 +527,13 @@ export const CompactArticleCard: React.FC<CardActionsProps> = React.memo(({
         </div>
       </button>
 
-      <div className="mt-2 flex items-center justify-between gap-2 pt-0.5">
-        <div className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--muted)] tabular-nums">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-0.5">
+        <div className="flex min-w-[165px] flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[var(--muted)] tabular-nums">
           <SourceIcon
             source={{ id: article.sourceId, shortCode: article.sourceShortCode, accentColor: article.sourceColor }}
             size="h-4 w-4 shrink-0 rounded-[4px] text-[7px]"
           />
-          <span className="truncate font-medium text-[var(--ink)]/85">
+          <span className="truncate max-w-[140px] font-medium text-[var(--ink)]/90">
             {article.sourceName}
           </span>
           <span aria-hidden="true">·</span>
@@ -490,10 +544,16 @@ export const CompactArticleCard: React.FC<CardActionsProps> = React.memo(({
               {t('briefingReadMin', { min: article.readingTimeMin })}
             </span>
           )}
+          {isOfflineReady && (
+            <span data-testid="offline-ready-badge" className="shrink-0 whitespace-nowrap font-semibold text-emerald-700 dark:text-emerald-400">
+              <span aria-hidden="true">· </span>
+              {t('offlineReadyBadge')}
+            </span>
+          )}
           {progressPct > 0 ? (
             <span className="shrink-0 whitespace-nowrap font-semibold text-[var(--accent)]">
               <span aria-hidden="true">· </span>
-              {progressPct}%
+              {t('readingProgressLabel', { percent: progressPct })}
             </span>
           ) : isRead ? (
             <span className="hidden sm:inline shrink-0 whitespace-nowrap">
@@ -504,6 +564,11 @@ export const CompactArticleCard: React.FC<CardActionsProps> = React.memo(({
         </div>
         <ArticleActions article={article} isRead={isRead} {...actions} layout="row" />
       </div>
+      {rankingReason && (
+        <p data-testid="feed-reason" className="pt-0.5 text-[11.5px] font-medium text-[var(--muted)]">
+          {rankingReason}
+        </p>
+      )}
       {progressPct > 0 && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] bg-[var(--control)]" aria-hidden="true">
           <div className="h-full bg-[var(--accent)]" style={{ width: `${progressPct}%` }} />

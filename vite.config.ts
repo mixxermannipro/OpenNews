@@ -99,6 +99,7 @@ export default defineConfig(() => {
         workbox: {
           cleanupOutdatedCaches: true,
           clientsClaim: true,
+          importScripts: ['sw-breaking.js'],
           globPatterns: ['index.html', 'assets/*.{js,css}', 'icon.svg', 'theme-init.js'],
           navigateFallbackDenylist: [/^\/api\//, /\/version\.json$/],
           runtimeCaching: [

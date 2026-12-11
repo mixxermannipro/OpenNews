@@ -27,9 +27,10 @@ test('typing "arabella" surfaces Radio Arabella München first, starts live play
   await page.getByRole('button', { name: /^DACH Kompakt/ }).click();
 
   await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Entdecken', exact: true }).click();
+  const searchInput = page.locator('#discover-search-input');
+  await searchInput.focus();
   await expect(page.getByTestId('unified-empty-suggestions')).toBeVisible();
 
-  const searchInput = page.locator('#discover-search-input');
   await searchInput.fill('arabella');
 
   const resultsBox = page.getByTestId('unified-search-results');
