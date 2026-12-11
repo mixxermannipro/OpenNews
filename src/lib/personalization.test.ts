@@ -410,3 +410,29 @@ test('recommendSourcesForYou suggests unsubscribed sources matching region, lang
   assert.ok(recs.every(rec => !rec.source.subscribed));
   assert.ok(recs.some(rec => rec.source.region === 'AT' || rec.source.category === 'Technologie'));
 });
+
+test('generateLocalExtractiveSummary extracts distinct full-body sentences and marks teaser-only articles as preview', () => {
+  const withFullBody: NewsArticle = {
+    ...sampleArticles[1],
+    summary: 'Lokale Sprachmodelle laufen jetzt direkt auf Android-Geräten.',
+    paragraphs: [
+      'Lokale Sprachmodelle laufen jetzt direkt auf Android-Geräten.',
+      'Hersteller integrieren spezialisierte Beschleuniger mit über 45 TOPS Rechenleistung für schnelle Offline-Antworten.',
+      'Entwickler können dadurch Zusammenfassungen und Übersetzungen ohne Cloud-Übertragung direkt im Speicher ausführen.',
+      'Datenschützer begrüßen den Schritt, weil sensible Nutzertexte das Endgerät nicht mehr verlassen müssen.',
+    ],
+  };
+  const realSummary = generateLocalExtractiveSummary(withFullBody);
+  assert.equal(realSummary.isPreviewOnly, false);
+  assert.ok(realSummary.bullets.length >= 2);
+  assert.ok(realSummary.bullets.every(b => b !== withFullBody.summary));
+
+  const teaserOnly: NewsArticle = {
+    ...sampleArticles[0],
+    summary: 'Debatte über Investitionen im Bundestag dauert bis in den späten Abend an.',
+    paragraphs: ['Debatte über Investitionen im Bundestag dauert bis in den späten Abend an.'],
+  };
+  const preview = generateLocalExtractiveSummary(teaserOnly);
+  assert.equal(preview.isPreviewOnly, true);
+  assert.equal(preview.providerLabel, 'Lokale Vorschau');
+});

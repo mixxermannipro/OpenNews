@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCheck, CheckCircle2, ChevronDown, Headphones, Layers, LoaderCircle, Plus, RefreshCw, Sparkles } from 'lucide-react';
-import type { NewsArticle, PersonalizationProfile } from '../types/news';
-import type { HomeStory } from '../lib/newsFeed';
+import type { NewsArticle, NewsCategory, PersonalizationProfile } from '../types/news';
+import { matchesHomeRegionFilter, type HomeRegionFilter, type HomeStory } from '../lib/newsFeed';
 import { HOME_TABS, type HomeTab } from '../lib/preferences';
 import { featuredStoryIds } from '../lib/featuredStories';
 import { computeNextFocusedIndex, shouldHandleGlobalShortcut } from '../lib/keyboardShortcuts';
@@ -20,6 +20,10 @@ import { CATEGORY_TEXT_STYLES, CompactArticleCard, HeadlineArticleCard, Swipeabl
 const EDITORIAL_TOPICS: readonly NewsArticle['category'][] = [
   'Politik', 'Europa', 'Wirtschaft', 'Technologie', 'Wissenschaft', 'Gesellschaft', 'Kultur', 'Sport',
 ];
+
+const REGION_FILTERS: readonly HomeRegionFilter[] = ['Deutschland', 'Bayern'];
+
+type HomeTopicFilter = NewsArticle['category'] | HomeRegionFilter | 'Alle';
 
 interface HomeViewProps {
   stories: HomeStory[];
@@ -50,6 +54,7 @@ interface HomeViewProps {
   onDismissLessLikeThis?: (article: NewsArticle) => void;
   onOpenDiscover?: () => void;
   shortcutsSuspended?: boolean;
+  selectedTopics?: readonly NewsCategory[];
 }
 
 function HomeSkeleton({ showHero }: { showHero: boolean }) {
@@ -142,13 +147,14 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   onDismissLessLikeThis,
   onOpenDiscover,
   shortcutsSuspended = false,
+  selectedTopics = [],
 }: HomeViewProps) {
   const { lang, t, homeTabLabel, categoryLabel, formatHeaderDate, formatRelative, formatTimelineDate, formatTime } = useI18n();
   const gesture = useRef<{ x: number; y: number; distance: number } | null>(null);
   const pullIndicator = useRef<HTMLDivElement>(null);
   const feedBody = useRef<HTMLDivElement>(null);
   const [gestureRefresh, setGestureRefresh] = useState(false);
-  const [topicFilter, setTopicFilter] = useState<NewsArticle['category'] | 'Alle'>('Alle');
+  const [topicFilter, setTopicFilter] = useState<HomeTopicFilter>('Alle');
   const [unreadOnly, setUnreadOnly] = useState(false);
 
   const resetPull = () => {
@@ -189,15 +195,20 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
       .sort((a, b) => (profile.topicWeights[b] ?? 0) - (profile.topicWeights[a] ?? 0));
   }, [isToday, stories, profile.topicWeights]);
 
-  const activeTopic = isToday && topicFilter !== 'Alle' && availableTopics.includes(topicFilter)
+  const isRegionFilter = (value: HomeTopicFilter): value is HomeRegionFilter =>
+    value === 'Deutschland' || value === 'Bayern';
+
+  const activeTopic: HomeTopicFilter = isToday && topicFilter !== 'Alle' && (
+    isRegionFilter(topicFilter) || availableTopics.includes(topicFilter)
+  )
     ? topicFilter
     : 'Alle';
 
   const visibleTopics = useMemo(() => {
-    if (topicsExpanded || availableTopics.length <= 4) return availableTopics;
-    const top = availableTopics.slice(0, 4);
-    if (activeTopic !== 'Alle' && !top.includes(activeTopic)) {
-      return [...top.slice(0, 3), activeTopic];
+    if (topicsExpanded || availableTopics.length <= 5) return availableTopics;
+    const top = availableTopics.slice(0, 5);
+    if (activeTopic !== 'Alle' && !isRegionFilter(activeTopic) && !top.includes(activeTopic)) {
+      return [...top.slice(0, 4), activeTopic];
     }
     return top;
   }, [availableTopics, topicsExpanded, activeTopic]);
@@ -206,8 +217,18 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
 
   const topicStories = useMemo(() => {
     if (!isToday || activeTopic === 'Alle') return stories;
+    if (isRegionFilter(activeTopic)) {
+      return stories.filter(story => story.reports.some(report => matchesHomeRegionFilter(report, activeTopic)));
+    }
     return stories.filter(story => story.lead.category === activeTopic);
   }, [isToday, activeTopic, stories]);
+
+  const filterChipLabel = (filter: HomeTopicFilter) => {
+    if (filter === 'Alle') return t('all');
+    if (filter === 'Deutschland') return t('regionFilterGermany');
+    if (filter === 'Bayern') return t('regionFilterBavaria');
+    return categoryLabel(filter);
+  };
 
   const isStoryRead = useCallback(
     (story: HomeStory) => story.reports.some(report => readSet.has(report.id)),
@@ -619,7 +640,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                       aria-label={t('sourcesCatAll')}
                       className="no-scrollbar topic-rail-fade -mx-1 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1 pr-6"
                     >
-                      {(['Alle', ...visibleTopics] as const).map(topic => {
+                      {(['Alle', ...REGION_FILTERS, ...visibleTopics] as const).map(topic => {
                         const active = activeTopic === topic;
                         return (
                           <button
@@ -636,7 +657,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                                 : 'font-medium text-[var(--muted)] hover:text-[var(--ink)]'
                             }`}
                           >
-                            {topic === 'Alle' ? t('all') : categoryLabel(topic)}
+                            {filterChipLabel(topic)}
                             {active && (
                               <span
                                 aria-hidden="true"
@@ -646,7 +667,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                           </button>
                         );
                       })}
-                      {(hiddenTopicCount > 0 || topicsExpanded) && availableTopics.length > 4 && (
+                      {(hiddenTopicCount > 0 || topicsExpanded) && availableTopics.length > 5 && (
                         <button
                           type="button"
                           aria-expanded={topicsExpanded}
@@ -781,7 +802,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                         <div className={hasFocusColumn ? 'grid gap-5 lg:grid-cols-12 lg:items-start' : undefined}>
                           <div className={hasFocusColumn ? 'min-w-0 lg:col-span-7' : 'min-w-0'}>
                             <SwipeableArticleCard article={lead.lead} enabled={canSwipeDismiss} onDismiss={onDismissLessLikeThis}>
-                              <HeadlineArticleCard {...cardProps(lead)} lead />
+                              <HeadlineArticleCard {...cardProps(lead)} lead leadIndex={hasFocusColumn ? '01' : undefined} />
                             </SwipeableArticleCard>
                             {storyDetails(lead)}
                           </div>

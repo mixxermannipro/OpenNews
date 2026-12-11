@@ -42,12 +42,14 @@ export const ArticleImage: React.FC<ArticleImageProps> = ({
 }) => {
   const imgRef = useRef<HTMLImageElement>(null);
   const [fallbackForSrc, setFallbackForSrc] = useState<string | null>(null);
+  const [relaxedReferrerForSrc, setRelaxedReferrerForSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
 
   const { primary, fallback } = resolveThumbnailCandidates(src);
   const usingFallback = Boolean(fallback && fallbackForSrc === primary);
   const activeSrc = usingFallback ? fallback : primary;
+  const usingRelaxedReferrer = Boolean(activeSrc && relaxedReferrerForSrc === activeSrc);
   const failed = !activeSrc || failedSrc === activeSrc;
   const loaded = Boolean(activeSrc) && loadedSrc === activeSrc;
 
@@ -55,9 +57,14 @@ export const ArticleImage: React.FC<ArticleImageProps> = ({
     if (!primary) return;
     if (failedSrc && failedSrc !== activeSrc) setFailedSrc(null);
     if (fallbackForSrc && fallbackForSrc !== primary) setFallbackForSrc(null);
-  }, [primary, activeSrc, failedSrc, fallbackForSrc]);
+    if (relaxedReferrerForSrc && relaxedReferrerForSrc !== activeSrc) setRelaxedReferrerForSrc(null);
+  }, [primary, activeSrc, failedSrc, fallbackForSrc, relaxedReferrerForSrc]);
 
-  const handleImageIssue = () => {
+  const handleImageIssue = (isNetworkError = false) => {
+    if (isNetworkError && activeSrc && !usingRelaxedReferrer) {
+      setRelaxedReferrerForSrc(activeSrc);
+      return;
+    }
     if (fallback && !usingFallback && primary) {
       setFallbackForSrc(primary);
     } else if (activeSrc) {
@@ -69,9 +76,9 @@ export const ArticleImage: React.FC<ArticleImageProps> = ({
     const { naturalWidth: w, naturalHeight: h } = img;
     if (w <= 24 || h <= 24) return true;
     // Reject tiny horizontal publisher masthead logos (e.g. 150x40 NYT RSS channel banner)
-    if (h < 90 && w / h >= 2.6) return true;
-    // Never stretch postage-stamp thumbnails across priority hero cards
-    if (priority && (w < 260 || h < 140)) return true;
+    if (h < 80 && w / h >= 2.8) return true;
+    // Reject postage-stamp icons on hero cards without discarding valid RSS lead previews
+    if (priority && (w < 120 || h < 68)) return true;
     return false;
   };
 
@@ -82,12 +89,14 @@ export const ArticleImage: React.FC<ArticleImageProps> = ({
     const isYtMissingPlaceholder = Boolean(fallback && !usingFallback && img.naturalWidth === 120 && img.naturalHeight === 90);
     if (isYtMissingPlaceholder) {
       if (primary) setFallbackForSrc(primary);
-    } else if (img.naturalWidth === 0 || isUnusableImage(img)) {
-      handleImageIssue();
+    } else if (img.naturalWidth === 0) {
+      handleImageIssue(true);
+    } else if (isUnusableImage(img)) {
+      handleImageIssue(false);
     } else {
       setLoadedSrc(activeSrc);
     }
-  }, [activeSrc, fallback, usingFallback, primary, priority]);
+  }, [activeSrc, fallback, usingFallback, primary, priority, usingRelaxedReferrer]);
 
   const positionClass = /\b(?:absolute|fixed)\b/.test(className) ? '' : 'relative';
 
@@ -118,6 +127,7 @@ export const ArticleImage: React.FC<ArticleImageProps> = ({
     <div className={`${positionClass} overflow-hidden bg-[var(--control)] ${className}`}>
       {!loaded && <div aria-hidden="true" className="image-shimmer absolute inset-0" />}
       <img
+        key={`${activeSrc}:${usingRelaxedReferrer ? 'relaxed' : 'strict'}`}
         ref={imgRef}
         src={activeSrc}
         alt={alt}
@@ -125,14 +135,14 @@ export const ArticleImage: React.FC<ArticleImageProps> = ({
         height={height ?? (priority ? 360 : 200)}
         loading={priority ? 'eager' : 'lazy'}
         decoding="async"
-        fetchPriority={priority ? 'high' : 'low'}
-        referrerPolicy="no-referrer"
-        onError={handleImageIssue}
+        fetchPriority={priority ? 'high' : 'auto'}
+        referrerPolicy={usingRelaxedReferrer ? 'strict-origin-when-cross-origin' : 'no-referrer'}
+        onError={() => handleImageIssue(true)}
         onLoad={(e) => {
           const img = e.currentTarget;
           const isYtMissingPlaceholder = Boolean(fallback && !usingFallback && img.naturalWidth === 120 && img.naturalHeight === 90);
           if (isYtMissingPlaceholder || isUnusableImage(img)) {
-            handleImageIssue();
+            handleImageIssue(false);
           } else {
             setLoadedSrc(activeSrc);
           }

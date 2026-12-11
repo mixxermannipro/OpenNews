@@ -1,4 +1,5 @@
 import type { NewsArticle } from '../types/news';
+import { isFreeOpenSource, isLikelyPaywalledArticle } from './publisherPolicy';
 
 export type ReaderSurfaceTheme = 'default' | 'sepia' | 'paper' | 'night';
 
@@ -190,7 +191,8 @@ export function resolveNeighborArticles(
 }
 
 /**
- * Selects distinct-source alternative reports covering the same story when full text is paywalled or truncated.
+ * Selects distinct-source alternative reports covering the same story when full text is paywalled or truncated,
+ * preferring genuinely free / open-access sources over paywalled alternatives.
  */
 export function selectFreeAlternatives(
   article: NewsArticle,
@@ -201,13 +203,16 @@ export function selectFreeAlternatives(
   const candidates: NewsArticle[] = [];
   for (const item of perspectives) {
     if (item.id === article.id || seenSources.has(item.sourceId)) continue;
+    if (isLikelyPaywalledArticle(item)) continue;
     seenSources.add(item.sourceId);
     candidates.push(item);
   }
   return candidates
     .sort((a, b) => {
-      const lenA = a.paragraphs.join(' ').length + a.summary.length;
-      const lenB = b.paragraphs.join(' ').length + b.summary.length;
+      const freeBonusA = isFreeOpenSource(a.sourceId) ? 500 : 0;
+      const freeBonusB = isFreeOpenSource(b.sourceId) ? 500 : 0;
+      const lenA = a.paragraphs.join(' ').length + a.summary.length + freeBonusA;
+      const lenB = b.paragraphs.join(' ').length + b.summary.length + freeBonusB;
       return lenB - lenA;
     })
     .slice(0, maxCount);

@@ -79,3 +79,27 @@ test('findPriorCoverage finds earlier related reports for local background conte
   const prior = findPriorCoverage(current, [current, earlier, future]);
   assert.deepEqual(prior.map(a => a.id), ['old']);
 });
+
+test('findPriorCoverage rejects false context matches that only share generic news words', () => {
+  const current = makeArticle({
+    id: 'current-budget',
+    title: 'Bundesregierung plant neue Milliarden für Schienennetz der Deutschen Bahn in Deutschland',
+    summary: 'In Berlin diskutieren Minister heute über Investitionen.',
+    publishedAt: '2026-11-20T12:00:00Z',
+  });
+  const unrelatedGeneric = makeArticle({
+    id: 'unrelated-health',
+    title: 'Bundesregierung plant neue Regeln für Krankenhäuser in Deutschland',
+    summary: 'In Berlin beraten Minister heute über Reformen im Gesundheitswesen.',
+    publishedAt: '2026-11-19T12:00:00Z',
+  });
+  const trulyRelated = makeArticle({
+    id: 'related-bahn',
+    title: 'Deutsche Bahn fordert weitere Milliarden für Schienennetz',
+    summary: 'Der Bahnvorstand verhandelt über das Investitionsprogramm.',
+    publishedAt: '2026-11-18T12:00:00Z',
+  });
+
+  const prior = findPriorCoverage(current, [current, unrelatedGeneric, trulyRelated]);
+  assert.deepEqual(prior.map(a => a.id), ['related-bahn']);
+});

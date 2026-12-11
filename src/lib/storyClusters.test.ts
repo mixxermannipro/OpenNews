@@ -181,3 +181,38 @@ test('clusters accented FR/ES/PT headlines using NFD diacritic folding', () => {
   assert.equal(groups.length, 1);
   assert.deepEqual(groups[0].reports.map(r => r.id), ['es-1', 'es-2']);
 });
+
+test('deduplicates same-day multi-source coverage sharing two specific topic entities', () => {
+  const reports = [
+    {
+      id: 'ts-1',
+      title: 'Bundestag berät über neues Rentenpaket der Koalition',
+      category: 'Politik',
+      sourceId: 'tagesschau',
+      publishedAt: '2026-12-11T09:00:00Z',
+    },
+    {
+      id: 'dlf-1',
+      title: 'Heftige Kritik an Rentenpaket vor Abstimmung im Bundestag',
+      category: 'Politik',
+      sourceId: 'deutschlandfunk',
+      publishedAt: '2026-12-11T11:30:00Z',
+    },
+    {
+      id: 'other-1',
+      title: 'Neues Teleskop entdeckt eisigen Mond im Sonnensystem',
+      category: 'Wissenschaft',
+      sourceId: 'heise',
+      publishedAt: '2026-12-11T11:45:00Z',
+    },
+  ] as NewsArticle[];
+
+  const groups = clusterStories(reports);
+  assert.deepEqual(
+    groups.map(group => group.reports.map(r => r.id)),
+    [
+      ['ts-1', 'dlf-1'],
+      ['other-1'],
+    ],
+  );
+});

@@ -138,6 +138,7 @@ export interface TTSProviderConfig {
 export interface AISummaryResult {
   bullets: string[];
   mode: 'ai' | 'local';
+  isPreviewOnly?: boolean;
   providerLabel: string;
   generatedAt: string;
 }

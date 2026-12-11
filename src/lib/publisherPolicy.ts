@@ -129,3 +129,89 @@ export function hasPaywallMarkup(html: string): boolean {
   }
   return false;
 }
+
+/**
+ * Free, publicly accessible / non-paywall editorial sources where full-text
+ * extraction in the OpenNews reader is enabled by default (users can still
+ * opt out per source at any time).
+ */
+export const DEFAULT_FREE_FULL_TEXT_SOURCE_IDS: readonly string[] = [
+  // DACH public-service & free editorial outlets
+  'tagesschau',
+  'zdfheute',
+  'deutschlandfunk',
+  'dlf-kultur',
+  'dw',
+  'taz',
+  'netzpolitik',
+  'heise',
+  'the-decoder',
+  'spektrum',
+  'sportschau-rss',
+  'ntv',
+  'orf',
+  'srf',
+  // International free / public-service outlets
+  'bbc',
+  'guardian',
+  'npr',
+  'aljazeera',
+  'euronews-en',
+  'france24-en',
+  'dw-en',
+  'arstechnica',
+  'nasa',
+  'sciencedaily',
+  'bbc-sport',
+  'france24-fr',
+  'franceinfo',
+  'rfi-fr',
+  'rts-info',
+  'rtve',
+  'bbc-mundo',
+  'france24-es',
+  'dw-es',
+  'ansa',
+  'rainews',
+  'rtp-noticias',
+  'agenciabrasil',
+  'bbc-brasil',
+  'dw-brasil',
+];
+
+const FREE_OPEN_SOURCE_SET = new Set<string>(DEFAULT_FREE_FULL_TEXT_SOURCE_IDS);
+
+export function isFreeOpenSource(sourceId?: string): boolean {
+  return Boolean(sourceId && FREE_OPEN_SOURCE_SET.has(sourceId));
+}
+
+const PAYWALL_TITLE_OR_SUMMARY_PATTERNS: readonly RegExp[] = [
+  /\((?:S|Z|F|SZ|W|HB|BILD)\+\)/i,
+  /\b(?:SPIEGEL\+|ZEIT\+|FAZ\+|SZ\+|SZ\s*Plus|WELT\+|WELTplus|BILDplus|BILD\+|Handelsblatt\+|HB\+|WiWo\+|NZZ\+|RND\+|heise\+|Golem\s*Plus|c't\s*plus)(?=\s|$|[:|·•,.;!?)])/i,
+  /\b(?:nur für abonnent|exklusiv für abonnent|mit (?:einem )?(?:digital-)?abo|jetzt (?:abo|artikel) freischalten|plus-artikel|bezahlschranke)\b/i,
+  /\b(?:subscriber[- ]only|for subscribers|subscribe to read)\b/i,
+  /\b(?:réservé aux abonnés|article réservé aux abonnés|solo para suscriptores|riservato agli abbonati|exclusivo para assinantes)\b/i,
+];
+
+const PAYWALL_URL_PATTERNS: readonly RegExp[] = [
+  /\/(?:plus\d*|sz-plus|weltplus|bild-plus|bildplus|faz-plus|spiegel-plus|zeit-plus|abo|paywall|premium)(?:\/|$|\?)/i,
+  /[?&](?:paywall|abo|plus)=1\b/i,
+];
+
+/**
+ * Lightweight metadata heuristic to detect articles behind a publisher paywall
+ * directly from RSS/feed metadata (title, summary, URL) before fetching HTML.
+ */
+export function isLikelyPaywalledArticle(
+  article: { title?: string; summary?: string; link?: string; sourceId?: string },
+): boolean {
+  if (!article) return false;
+  const title = article.title ?? '';
+  const summary = article.summary ?? '';
+  const link = article.link ?? '';
+  if (PAYWALL_URL_PATTERNS.some(rx => rx.test(link))) return true;
+  if (PAYWALL_TITLE_OR_SUMMARY_PATTERNS.some(rx => rx.test(title) || rx.test(summary))) {
+    return true;
+  }
+  return false;
+}

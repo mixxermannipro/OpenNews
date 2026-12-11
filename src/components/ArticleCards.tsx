@@ -302,7 +302,7 @@ export function SwipeableArticleCard({
   );
 }
 
-export const HeadlineArticleCard: React.FC<CardActionsProps & { lead?: boolean }> = React.memo(function HeadlineArticleCard({ article, lead = false, isRead = false, readingProgress, onOpen, ...actions }) {
+export const HeadlineArticleCard: React.FC<CardActionsProps & { lead?: boolean; leadIndex?: string }> = React.memo(function HeadlineArticleCard({ article, lead = false, leadIndex, isRead = false, readingProgress, onOpen, ...actions }) {
   const { t, categoryLabel, formatRelative } = useI18n();
   const Heading = lead ? 'h2' : 'h3';
   const hasVideo = Boolean(article.videoUrl || article.youtubeId);
@@ -345,9 +345,19 @@ export const HeadlineArticleCard: React.FC<CardActionsProps & { lead?: boolean }
           </div>
         )}
         <div className={`${lead ? 'px-4 pt-3.5 sm:px-6 sm:pt-5' : 'px-4 pt-3.5 sm:px-5 sm:pt-4'}`}>
-          <p className={`text-[11.5px] font-bold tracking-[0.02em] ${categoryColor}`}>
-            {kicker}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {leadIndex && (
+              <span
+                data-testid="lead-story-index"
+                className="text-[11.5px] font-extrabold tracking-wide tabular-nums text-[var(--muted)]"
+              >
+                {leadIndex}
+              </span>
+            )}
+            <p className={`text-[11.5px] font-bold tracking-[0.02em] ${categoryColor}`}>
+              {kicker}
+            </p>
+          </div>
           <Heading
             className={`mt-1.5 font-extrabold tracking-[-0.026em] [overflow-wrap:anywhere] [text-wrap:balance] transition-opacity duration-150 [@media(hover:hover)]:group-hover:opacity-80 ${
               isRead && !progressPct ? 'text-[var(--ink)]/70' : 'text-[var(--ink)]'

@@ -131,3 +131,16 @@ test('preserves PT/ES/IT/DE sentences starting with single letters O, E, Y, U, X
   assert.equal(result.paragraphs[3], 'U otro escenario posible sería aplazar la reforma fiscal hasta el próximo trimestre.');
   assert.equal(result.paragraphs[4], 'X hat am Dienstag neue Richtlinien für Entwickler und Medienhäuser vorgestellt.');
 });
+
+test('strips invisible unicode artifacts and Tagesschau/ZDF/DLF boilerplate lines', () => {
+  const result = cleanExtractedBlocks([
+    { text: 'Stand: 11.12.2026 14:30 Uhr', isHeading: false },
+    { text: 'Mit Material von dpa und AFP', isHeading: false },
+    { text: 'Die Ver\u00adhand\u200blungen über das neue Energie\ufeffgesetz wurden am Nachmittag erfolgreich abgeschlossen .', isHeading: false },
+    { text: 'Dieses Thema im Programm: Tagesschau 20 Uhr', isHeading: false },
+    { text: 'Sendung: Heute Journal', isHeading: false },
+  ]);
+  assert.deepEqual(result.paragraphs, [
+    'Die Verhandlungen über das neue Energiegesetz wurden am Nachmittag erfolgreich abgeschlossen.',
+  ]);
+});

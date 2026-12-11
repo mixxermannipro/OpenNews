@@ -1,8 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_FREE_FULL_TEXT_SOURCE_IDS,
   hasPaywallMarkup,
   hasRobotsNoArchiveOrNoAi,
+  isFreeOpenSource,
+  isLikelyPaywalledArticle,
   isPublisherOptedOut,
 } from './publisherPolicy.ts';
 
@@ -54,5 +57,41 @@ describe('publisherPolicy', () => {
       hasPaywallMarkup('<script type="application/ld+json">{"@type":"NewsArticle","isAccessibleForFree":true}</script><p>Freier Artikel</p>'),
       false,
     );
+  });
+
+  it('enables free public-service sources by default and detects likely paywalled articles', () => {
+    assert.equal(DEFAULT_FREE_FULL_TEXT_SOURCE_IDS.includes('tagesschau'), true);
+    assert.equal(DEFAULT_FREE_FULL_TEXT_SOURCE_IDS.includes('deutschlandfunk'), true);
+    assert.equal(DEFAULT_FREE_FULL_TEXT_SOURCE_IDS.includes('zdfheute'), true);
+    assert.equal(isFreeOpenSource('tagesschau'), true);
+    assert.equal(isFreeOpenSource('spiegel'), false);
+
+    assert.equal(isLikelyPaywalledArticle({
+      sourceId: 'spiegel',
+      title: '(S+) Geheime Akten zur Energiekrise',
+      link: 'https://www.spiegel.de/politik/story-123.html',
+    }), true);
+    assert.equal(isLikelyPaywalledArticle({
+      sourceId: 'sz',
+      title: 'Kommentar zur Haushaltslage',
+      summary: 'Nur mit SZ+ Abo lesbar.',
+      link: 'https://www.sueddeutsche.de/politik/story-1',
+    }), true);
+    assert.equal(isLikelyPaywalledArticle({
+      sourceId: 'heise',
+      title: 'heise+ | So sichern Admins Linux-Server richtig ab',
+      link: 'https://www.heise.de/ratgeber/linux-123.html',
+    }), true);
+    assert.equal(isLikelyPaywalledArticle({
+      sourceId: 'welt',
+      title: 'Exklusiver Bericht aus Berlin',
+      link: 'https://www.welt.de/politik/plus123456/bericht.html',
+    }), true);
+    assert.equal(isLikelyPaywalledArticle({
+      sourceId: 'tagesschau',
+      title: 'Bundestag beschließt neues Haushaltsgesetz',
+      summary: 'Die Koalition hat sich nach langen Verhandlungen geeinigt.',
+      link: 'https://www.tagesschau.de/inland/haushalt-100.html',
+    }), false);
   });
 });

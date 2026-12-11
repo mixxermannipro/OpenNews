@@ -132,7 +132,7 @@ function base64ToBlob(base64: string, mimeType: string): Blob {
   return new Blob([bytes], { type: mimeType });
 }
 
-async function fetchOfflineImageBlob(imageUrl: string): Promise<Blob | undefined> {
+async function fetchOfflineImageBlob(imageUrl: string, allowDirectCrossOrigin = true): Promise<Blob | undefined> {
   try {
     const baseOrigin = typeof location !== 'undefined' && location.origin && location.origin !== 'null'
       ? location.origin
@@ -153,18 +153,21 @@ async function fetchOfflineImageBlob(imageUrl: string): Promise<Blob | undefined
       return blob.size > 0 && blob.size <= MAX_OFFLINE_IMAGE_BYTES ? blob : undefined;
     }
 
-    // Web: try direct CORS fetch first so we can persist the Blob in IndexedDB
-    try {
-      const response = await fetch(resolved.href, {
-        signal: AbortSignal.timeout(4000),
-        credentials: 'omit',
-      });
-      if (response.ok && IMAGE_MIME_RE.test(response.headers.get('content-type') ?? '')) {
-        const blob = await response.blob();
-        if (blob.size > 0 && blob.size <= MAX_OFFLINE_IMAGE_BYTES) return blob;
+    // Web: background preloads and batch offline packs skip direct cross-origin CORS fetches to avoid
+    // noisy browser console errors, falling straight through to opaque CacheStorage caching.
+    if (allowDirectCrossOrigin || resolved.origin === baseOrigin) {
+      try {
+        const response = await fetch(resolved.href, {
+          signal: AbortSignal.timeout(4000),
+          credentials: 'omit',
+        });
+        if (response.ok && IMAGE_MIME_RE.test(response.headers.get('content-type') ?? '')) {
+          const blob = await response.blob();
+          if (blob.size > 0 && blob.size <= MAX_OFFLINE_IMAGE_BYTES) return blob;
+        }
+      } catch {
+        // Fall through to best-effort CacheStorage caching
       }
-    } catch {
-      // Fall through to best-effort opaque CacheStorage caching for third-party CDNs without CORS headers
     }
 
     if (typeof caches !== 'undefined') {
@@ -248,14 +251,15 @@ export async function storeOfflineArticle(
   paragraphs: string[],
   headingIndexes: number[],
   imageUrl?: string,
-  options: { manual?: boolean; now?: number } = {},
+  options: { manual?: boolean; now?: number; skipCrossOriginImageFetch?: boolean } = {},
 ): Promise<boolean> {
   if (!isOfflineStorageSupported()) {
     throw new Error('Offline storage unavailable');
   }
   const existing = await activeAdapter.get(link).catch(() => undefined);
   const manual = options.manual ?? existing?.manual ?? true;
-  const image = imageUrl ? await fetchOfflineImageBlob(imageUrl) : existing?.image;
+  const allowDirectCrossOrigin = manual && !options.skipCrossOriginImageFetch;
+  const image = imageUrl ? await fetchOfflineImageBlob(imageUrl, allowDirectCrossOrigin) : existing?.image;
   const record: OfflineArticleRecord = {
     link,
     paragraphs,
