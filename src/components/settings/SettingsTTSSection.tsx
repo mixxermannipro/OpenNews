@@ -17,7 +17,6 @@ import { getSettingsCopy } from '../../lib/settingsCopy';
 interface SettingsTTSSectionProps {
   ttsConfig: TTSProviderConfig;
   aiConfig: AIProviderConfig;
-  cloudTtsEnabled?: boolean;
   defaultExpandAdvanced?: boolean;
   onUpdateTTSConfig: (config: TTSProviderConfig) => void;
 }
@@ -25,15 +24,12 @@ interface SettingsTTSSectionProps {
 export const SettingsTTSSection: React.FC<SettingsTTSSectionProps> = ({
   ttsConfig,
   aiConfig,
-  cloudTtsEnabled = true,
   defaultExpandAdvanced = false,
   onUpdateTTSConfig,
 }) => {
   const { lang, locale, t } = useI18n();
   const normalizedTTS = normalizeTTSConfig(ttsConfig);
-  const effectiveProvider: TTSProviderId = cloudTtsEnabled ? normalizedTTS.provider : 'system';
-  const activeTTSMeta = getTTSProviderMeta(effectiveProvider);
-  const availableProviders = cloudTtsEnabled ? TTS_PROVIDERS : TTS_PROVIDERS.filter(p => p.id === 'system');
+  const activeTTSMeta = getTTSProviderMeta(normalizedTTS.provider);
   const [ttsScenario, setTtsScenario] = useState<TTSScenarioId>('article');
   const [showTTSKey, setShowTTSKey] = useState(false);
   const [testingTTS, setTestingTTS] = useState(false);
@@ -103,7 +99,7 @@ export const SettingsTTSSection: React.FC<SettingsTTSSectionProps> = ({
     setTtsTestStatus(null);
     const sample = getTTSSampleText(lang, ttsScenario);
     try {
-      if (!cloudTtsEnabled || normalizedTTS.provider === 'system') {
+      if (normalizedTTS.provider === 'system') {
         if (!('speechSynthesis' in window)) {
           releaseAudioChannel('tts-preview', claimTokenRef.current);
           setTtsTestStatus({ ok: false, message: copy.ttsSystemUnsupported });
@@ -152,7 +148,7 @@ export const SettingsTTSSection: React.FC<SettingsTTSSectionProps> = ({
     }
   };
 
-  const expandCloudDrawer = defaultExpandAdvanced || (cloudTtsEnabled && normalizedTTS.provider !== 'system');
+  const expandCloudDrawer = defaultExpandAdvanced || normalizedTTS.provider !== 'system';
 
   return (
     <div className="liquid-glass rounded-[26px] p-5 space-y-4">
@@ -200,21 +196,20 @@ export const SettingsTTSSection: React.FC<SettingsTTSSectionProps> = ({
             </label>
             <select
               id="tts-provider"
-              value={effectiveProvider}
+              value={normalizedTTS.provider}
               onChange={e => handleTTSProviderChange(e.target.value as TTSProviderId)}
-              disabled={!cloudTtsEnabled}
-              className="w-full min-h-[44px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-3.5 text-sm font-medium text-[var(--ink)] disabled:opacity-60"
+              className="w-full min-h-[44px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-3.5 text-sm font-medium text-[var(--ink)]"
             >
-              {availableProviders.map(p => (
+              {TTS_PROVIDERS.map(p => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
             <p className="mt-1 text-xs text-[var(--muted)]">
-              {cloudTtsEnabled ? activeTTSMeta.freeTierHint : t('ttsCloudDisabledHint')}
+              {activeTTSMeta.freeTierHint}
             </p>
           </div>
 
-          {cloudTtsEnabled && normalizedTTS.provider !== 'system' && (
+          {normalizedTTS.provider !== 'system' && (
             <>
               <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-3.5">
                 <div
@@ -280,22 +275,6 @@ export const SettingsTTSSection: React.FC<SettingsTTSSectionProps> = ({
                   </div>
                 </div>
               </div>
-
-              {normalizedTTS.provider === 'custom' && (
-                <div>
-                  <label htmlFor="tts-endpoint" className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
-                    {t('ttsCustomEndpointLabel')}
-                  </label>
-                  <input
-                    id="tts-endpoint"
-                    type="url"
-                    value={normalizedTTS.customEndpoint || ''}
-                    onChange={e => onUpdateTTSConfig({ ...normalizedTTS, customEndpoint: e.target.value })}
-                    placeholder="https://api.groq.com/openai/v1/audio/speech"
-                    className="w-full min-h-[44px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-3.5 text-sm text-[var(--ink)]"
-                  />
-                </div>
-              )}
 
               <div>
                 <label htmlFor="tts-apikey" className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">

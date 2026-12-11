@@ -21,6 +21,7 @@ import {
   Download,
   Ellipsis,
   ExternalLink,
+  Folder,
   Headphones,
   Heart,
   Highlighter,
@@ -30,20 +31,23 @@ import {
   Share2,
   Sparkles,
   Square,
+  Tag,
   ThumbsDown,
   Video,
   Volume2,
   X,
 } from 'lucide-react';
+
 import type {
   AIProviderConfig,
   AISummaryResult,
   AppLanguage,
   NewsArticle,
   ReaderFontFamily,
-  ReaderFontSize,
+  ThemeMode,
   TTSProviderConfig,
 } from '../types/news';
+import type { TextScale } from '../lib/preferences';
 import { analyzeArticleWithBYOK, createArticleContext, hasCloudAI } from '../lib/aiClient';
 import { hasCloudTTS, prefetchSpeechClip, splitSpeechChunks, synthesizeSpeechBlob } from '../lib/ttsClient';
 import { generateLocalExtractiveSummary } from '../lib/personalization';
@@ -56,9 +60,9 @@ import {
   buildSpeechBlocks,
   selectFreeAlternatives,
   type ArticleHighlight,
-  type ReaderSurfaceTheme,
 } from '../lib/readerExtras';
 import { getReaderCopy } from '../lib/readerCopy';
+import { isLikelyPaywalledArticle } from '../lib/publisherPolicy';
 import { ArticleImage } from './ArticleImage';
 import { SourceIcon } from './SourceIcon';
 import { shareArticle } from '../lib/shareArticle';
@@ -94,13 +98,13 @@ interface ArticleReaderModalProps {
   highlights: ArticleHighlight[];
   aiConfig: AIProviderConfig;
   ttsConfig: TTSProviderConfig;
-  fontSize: ReaderFontSize;
+  textScale: TextScale;
   fontFamily: ReaderFontFamily;
-  readerTheme: ReaderSurfaceTheme;
+  theme: ThemeMode;
   newspaperMode: boolean;
-  onFontSize: (value: ReaderFontSize) => void;
+  onTextScale: (value: TextScale) => void;
   onFontFamily: (value: ReaderFontFamily) => void;
-  onReaderTheme: (value: ReaderSurfaceTheme) => void;
+  onTheme: (value: ThemeMode) => void;
   onNewspaperMode: (value: boolean) => void;
   onToggleBookmark: (article: NewsArticle) => void;
   onToggleLike: (article: NewsArticle) => void;
@@ -127,7 +131,7 @@ interface ArticleReaderModalProps {
   allowFullText?: boolean;
   onEnableFullText?: (sourceId: string) => void;
   onDisableFullText?: (sourceId: string) => void;
-  cloudTtsEnabled?: boolean;
+  onOfflineChange?: () => void;
 }
 
 function renderWithHighlights(text: string, quotes: string[]): React.ReactNode {
@@ -161,14 +165,13 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   highlights,
   aiConfig,
   ttsConfig,
-  cloudTtsEnabled = true,
-  fontSize,
+  textScale,
   fontFamily,
-  readerTheme,
+  theme,
   newspaperMode,
-  onFontSize,
+  onTextScale,
   onFontFamily,
-  onReaderTheme,
+  onTheme,
   onNewspaperMode,
   onToggleBookmark,
   onToggleLike,
@@ -195,6 +198,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   allowFullText = false,
   onEnableFullText,
   onDisableFullText,
+  onOfflineChange,
 }: ArticleReaderModalProps) => {
   const { lang, locale, t, categoryLabel, formatRelative } = useI18n();
   const copy = useMemo(() => getReaderCopy(lang), [lang]);
@@ -263,8 +267,10 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const lead = (leadIsHeading ? summary : paragraphs[firstTextIndex]) || summary;
   const bodyStart = firstTextIndex + (leadIsHeading ? 0 : 1);
   const [heroImage, setHeroImage] = useState<string | undefined>(article.imageUrl);
-  const [loadingFullText, setLoadingFullText] = useState(Boolean(allowFullText));
-  const [fullTextSettled, setFullTextSettled] = useState(!allowFullText);
+  const likelyPaywalled = useMemo(() => isLikelyPaywalledArticle(article), [article]);
+  const effectiveAllowFullText = Boolean(allowFullText) && !likelyPaywalled;
+  const [loadingFullText, setLoadingFullText] = useState(effectiveAllowFullText);
+  const [fullTextSettled, setFullTextSettled] = useState(!effectiveAllowFullText);
   const [fullTextUnavailable, setFullTextUnavailable] = useState(false);
   const [blockedWall, setBlockedWall] = useState(false);
   const [publisherOptOut, setPublisherOptOut] = useState(false);
@@ -335,6 +341,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         await removeOfflineArticle(article.link);
         setOfflineSaved(false);
         setOfflineStatus(copy.offlineRemoved);
+        onOfflineChange?.();
       } else {
         const hasImage = await storeOfflineArticle(
           article.link,
@@ -346,6 +353,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         if (!isBookmarked) onToggleBookmark(article);
         setOfflineSaved(true);
         setOfflineStatus(hasImage ? copy.offlineSavedFull : copy.offlineSavedText);
+        onOfflineChange?.();
       }
     } catch {
       setOfflineStatus(copy.offlineError);
@@ -392,7 +400,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const speechClaimTokenRef = useRef<number | undefined>(undefined);
   const lastStopSpeechSignalRef = useRef(stopSpeechSignal);
   const sleepMinutes = SLEEP_OPTIONS[sleepIdx];
-  const cloudTTSEnabled = cloudTtsEnabled && hasCloudTTS(ttsConfig, aiConfig);
+  const cloudTTSEnabled = hasCloudTTS(ttsConfig, aiConfig);
   const activeScenario = newspaperMode ? 'focus' : 'article';
 
   const cleanupTtsAudio = useCallback(() => {
@@ -814,7 +822,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     let cancelled = false;
     const controller = new AbortController();
     restoredScrollRef.current = false;
-    setFullTextSettled(!allowFullText);
+    setFullTextSettled(!effectiveAllowFullText);
     setFullTextUnavailable(false);
     setBlockedWall(false);
     setPublisherOptOut(false);
@@ -837,7 +845,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
             return;
           }
         }
-        if (!allowFullText) {
+        if (!effectiveAllowFullText) {
           setLoadingFullText(false);
           setFullTextSettled(true);
           return;
@@ -885,7 +893,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       controller.abort();
       if (offlineImage) URL.revokeObjectURL(offlineImage);
     };
-  }, [article, allowFullText]);
+  }, [article, effectiveAllowFullText]);
 
   // Restore saved reading scroll position once article text finishes loading
   useEffect(() => {
@@ -947,17 +955,16 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   };
 
   const textSizeClass =
-    fontSize === 'xlarge'
+    textScale === 'large'
       ? 'text-[19px] leading-[1.82]'
-      : fontSize === 'large'
-        ? 'text-[17.5px] leading-[1.78]'
-        : 'text-[16px] leading-[1.74]';
+      : textScale === 'small'
+        ? 'text-[15px] leading-[1.68]'
+        : 'text-[16.5px] leading-[1.76]';
 
   const readingMinutes = useMemo(
     () => Math.max(1, Math.ceil((paragraphs.join(' ').match(/\S+/g)?.length ?? 0) / 220)),
     [paragraphs],
   );
-  const resolvedSurfaceTheme: ReaderSurfaceTheme = newspaperMode && readerTheme === 'default' ? 'paper' : readerTheme;
   const effectiveSerif = newspaperMode || fontFamily === 'serif';
   const activeBlockId = speechIndex >= 0 ? speechBlocks[speechIndex]?.id : undefined;
 
@@ -1026,7 +1033,6 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       />
       <div
         onClick={event => event.stopPropagation()}
-        data-reader-theme={resolvedSurfaceTheme !== 'default' ? resolvedSurfaceTheme : undefined}
         className={`relative flex h-[100dvh] sm:h-[92vh] w-full flex-col overflow-hidden rounded-none sm:rounded-[30px] reader-surface shadow-2xl ring-1 ring-black/10 dark:ring-white/12 ${
           reducedMotion ? '' : isClosing ? 'reader-sheet-exit' : 'reader-sheet-enter'
         } ${
@@ -1062,17 +1068,17 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
             compactHeader={compactHeader}
             newspaperMode={newspaperMode}
             showTypography={showTypography}
-            readerTheme={readerTheme}
+            theme={theme}
             fontFamily={fontFamily}
-            fontSize={fontSize}
+            textScale={textScale}
             twoColumns={twoColumns}
             copy={copy}
             onClose={requestClose}
             onNewspaperMode={onNewspaperMode}
             onToggleTypography={() => setShowTypography(open => !open)}
-            onReaderTheme={onReaderTheme}
+            onTheme={onTheme}
             onFontFamily={onFontFamily}
-            onFontSize={onFontSize}
+            onTextScale={onTextScale}
             onToggleTwoColumns={() => setTwoColumns(v => !v)}
           />
 
@@ -1178,9 +1184,10 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
             )}
 
             <ReaderPaywallNotice
-              allowFullText={allowFullText}
+              allowFullText={effectiveAllowFullText}
               offlineSaved={offlineSaved}
               loadingFullText={loadingFullText}
+              likelyPaywalled={likelyPaywalled}
               publisherOptOut={publisherOptOut}
               blockedWall={blockedWall}
               fullTextUnavailable={fullTextUnavailable}
@@ -1534,7 +1541,6 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
 
       <ReaderSummaryDialog
         dialogRef={summaryDialog}
-        resolvedSurfaceTheme={resolvedSurfaceTheme}
         article={article}
         originalParagraphs={originalParagraphs}
         perspectiveArticles={perspectiveArticles}
@@ -1551,6 +1557,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         contextLoading={contextLoading}
         contextError={contextError}
         loadingFullText={loadingFullText}
+        copy={copy}
         onChangeStyle={nextStyle => {
           summaryAbortRef.current?.abort();
           summaryRunRef.current++;
@@ -1559,6 +1566,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
           setStyle(nextStyle);
         }}
         onRunBYOK={handleRunBYOK}
+        onOpenAISettings={onOpenAISettings}
         onLoadContext={() => void handleLoadContext()}
         onOpenArticle={onOpenArticle}
         onClose={onClose}

@@ -1,8 +1,6 @@
 import type { NewsArticle } from '../types/news';
 import { isFreeOpenSource, isLikelyPaywalledArticle } from './publisherPolicy';
 
-export type ReaderSurfaceTheme = 'default' | 'sepia' | 'paper' | 'night';
-
 export interface ArticleHighlight {
   id: string;
   articleId: string;

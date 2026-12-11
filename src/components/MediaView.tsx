@@ -33,7 +33,6 @@ import {
   type MediaEntry,
   type MediaTabFilter,
 } from '../lib/clipsEngine';
-import { DEFAULT_FEATURE_FLAGS, getVisibleMediaFilterKeys, type FeatureFlags } from '../lib/featureFlags';
 import { safeHref } from '../lib/contentIdentity';
 import { useI18n } from '../lib/i18n';
 import { getMediaCopy } from '../lib/mediaCopy';
@@ -60,7 +59,6 @@ import { MediaPlayer } from './MediaPlayer';
 import { formatAudioClock, type ActiveAudioTrack } from './MiniAudioPlayer';
 import { RadioHub } from './RadioHub';
 import { SourceIcon } from './SourceIcon';
-import { TranscriptSummary } from './TranscriptSummary';
 import { ViewStatus } from './ViewStatus';
 
 const FILTER_KEYS: MediaTabFilter[] = ['all', 'video', 'audio', 'radio', 'clips'];
@@ -102,9 +100,8 @@ export function MediaView({
   onSkipClip,
   liked,
   saved,
-  featureFlags = DEFAULT_FEATURE_FLAGS,
 }: {
-  aiConfig: AIProviderConfig;
+  aiConfig?: AIProviderConfig;
   articles: NewsArticle[];
   sources?: NewsSource[];
   profile?: PersonalizationProfile;
@@ -133,23 +130,17 @@ export function MediaView({
   onSkipClip?: (article: NewsArticle) => void;
   liked: string[];
   saved: string[];
-  featureFlags?: FeatureFlags;
 }) {
   const { lang, t, categoryLabel, formatRelative } = useI18n();
   const copy = getMediaCopy(lang);
-  const visibleFilterKeys = useMemo(
-    () => getVisibleMediaFilterKeys(FILTER_KEYS, featureFlags),
-    [featureFlags],
-  );
   const radioOnlyPreferred = Boolean(
     preferredFormats
       && preferredFormats.includes('radio')
       && !preferredFormats.includes('video')
-      && !preferredFormats.includes('audio')
-      && featureFlags.liveRadio,
+      && !preferredFormats.includes('audio'),
   );
   const [filter, setFilter] = useState<MediaTabFilter>(
-    initialClipUrl && featureFlags.clips
+    initialClipUrl
       ? 'clips'
       : radioOnlyPreferred && articles.length === 0
         ? 'radio'
@@ -178,20 +169,11 @@ export function MediaView({
 
   useEffect(() => {
     if (initialClipUrl) {
-      if (featureFlags.clips) {
-        setStartClipUrl(initialClipUrl);
-        setFilter('clips');
-      }
+      setStartClipUrl(initialClipUrl);
+      setFilter('clips');
       onClearInitialClip?.();
     }
-  }, [initialClipUrl, featureFlags.clips, onClearInitialClip]);
-
-  useEffect(() => {
-    if ((filter === 'radio' && !featureFlags.liveRadio) || (filter === 'clips' && !featureFlags.clips)) {
-      setFilter('all');
-      setPlayingUrl(undefined);
-    }
-  }, [filter, featureFlags.liveRadio, featureFlags.clips]);
+  }, [initialClipUrl, onClearInitialClip]);
 
   const sourcesById = useMemo(
     () => new Map(sources.map(source => [source.id, source])),
@@ -553,8 +535,6 @@ export function MediaView({
             </div>
           </div>
 
-          {isPlaying && <TranscriptSummary article={article} config={aiConfig} />}
-
           {/* Compact single-row editorial action bar (never wraps onto 2 rows) */}
           <div className="flex items-center justify-between gap-2 border-t border-[var(--line)]/70 pt-1.5">
             <button
@@ -764,7 +744,6 @@ export function MediaView({
               autoPlay
               onEngaged={seconds => onEngaged(article, seconds)}
             />
-            <TranscriptSummary article={article} config={aiConfig} />
           </div>
         )}
       </li>
@@ -810,10 +789,10 @@ export function MediaView({
     || (profile?.formatWeights?.audio ?? 0) > 1.5;
   const suppressVideoInAll = filter === 'all' && !prefersVideo && audioItems.length > 0;
   const suppressAudioInAll = filter === 'all' && !prefersAudio && (videoItems.length > 0 || clipsPreview.length > 0);
-  const showClipsDialog = featureFlags.clips && filter === 'clips' && clipsPlaylist.length > 0;
-  const showEmptyClipsInline = featureFlags.clips && filter === 'clips' && clipsPlaylist.length === 0;
-  const showRadioHub = featureFlags.liveRadio && filter === 'radio';
-  const showShortsShelf = featureFlags.clips && (filter === 'all' || filter === 'video') && !suppressVideoInAll && clipsPreview.length > 0;
+  const showClipsDialog = filter === 'clips' && clipsPlaylist.length > 0;
+  const showEmptyClipsInline = filter === 'clips' && clipsPlaylist.length === 0;
+  const showRadioHub = filter === 'radio';
+  const showShortsShelf = (filter === 'all' || filter === 'video') && !suppressVideoInAll && clipsPreview.length > 0;
   const showVideos = (filter === 'all' || filter === 'video') && !suppressVideoInAll && videoItems.length > 0;
   const showAudio = (filter === 'all' || filter === 'audio') && !suppressAudioInAll && audioItems.length > 0;
   const showContinueListening = (filter === 'all' || filter === 'audio') && !suppressAudioInAll && continueListening.length > 0;
@@ -864,14 +843,14 @@ export function MediaView({
           role="group"
           aria-label={t('mediaTitle')}
           style={{
-            '--tab-count': visibleFilterKeys.length,
-            '--tab-index': Math.max(0, visibleFilterKeys.indexOf(filter)),
+            '--tab-count': FILTER_KEYS.length,
+            '--tab-index': Math.max(0, FILTER_KEYS.indexOf(filter)),
           } as React.CSSProperties}
         >
           <span className="tab-track" aria-hidden="true">
             <span className="tab-selection" />
           </span>
-          {visibleFilterKeys.map(key => {
+          {FILTER_KEYS.map(key => {
             const count = filterCounts[key];
             return (
               <button

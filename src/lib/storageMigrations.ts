@@ -5,6 +5,24 @@ import { DEFAULT_CONTENT_FORMATS, resolvePreferredFormats } from './regionFormat
 import { migrateTTSConfig } from './ttsConfig';
 import { STORAGE_SCHEMA_KEY, STORAGE_SCHEMA_VERSION } from './storage';
 
+const DEAD_PREFERENCE_KEYS = [
+  'accent',
+  'glass',
+  'corners',
+  'cards',
+  'edition',
+  'sourcePresetApplied',
+  'hero',
+  'images',
+] as const;
+
+const OBSOLETE_STORAGE_KEYS = [
+  'opennews_formats',
+  'opennews_feature_flags',
+  'opennews_reader_theme',
+  'opennews_font_size',
+] as const;
+
 function getLocal(): Storage | null {
   try {
     return typeof window !== 'undefined' ? window.localStorage : null;
@@ -123,6 +141,88 @@ export function runStorageMigrations(
             next.preferredFormats = resolvePreferredFormats(next.preferredFormats);
           }
           local.setItem('opennews_preferences', JSON.stringify(next));
+        }
+      }
+    } catch {
+      // Keep user preferences untouched if malformed
+    }
+  }
+
+  // Migration v4: unify typography/theme, derive compactMode, and strip dead settings & obsolete keys
+  if (currentVersion < 4) {
+    try {
+      let legacyFontSize: string | null = null;
+      try {
+        const rawFontSize = local.getItem('opennews_font_size');
+        if (rawFontSize) {
+          const parsedFont = JSON.parse(rawFontSize);
+          if (typeof parsedFont === 'string') legacyFontSize = parsedFont;
+        }
+      } catch {
+        // Ignore malformed legacy font size
+      }
+
+      try {
+        const rawReaderTheme = local.getItem('opennews_reader_theme');
+        const parsedReaderTheme = rawReaderTheme ? JSON.parse(rawReaderTheme) : null;
+        const rawAppTheme = local.getItem('opennews_theme');
+        const parsedAppTheme = rawAppTheme ? JSON.parse(rawAppTheme) : null;
+        if (parsedReaderTheme === 'night' && (!parsedAppTheme || parsedAppTheme === 'system')) {
+          local.setItem('opennews_theme', JSON.stringify('dark'));
+        }
+      } catch {
+        // Ignore malformed legacy theme
+      }
+
+      const rawPrefs = local.getItem('opennews_preferences');
+      if (rawPrefs) {
+        const parsed = JSON.parse(rawPrefs) as Record<string, unknown>;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const next: Record<string, unknown> = { ...parsed };
+          if (typeof next.compactMode !== 'boolean') {
+            next.compactMode =
+              parsed.cards === 'compact'
+              || parsed.hero === false
+              || parsed.images === false;
+          }
+          if (typeof next.hideMedia !== 'boolean') {
+            next.hideMedia = false;
+          }
+          if (
+            (legacyFontSize === 'large' || legacyFontSize === 'xlarge')
+            && (!next.textScale || next.textScale === 'normal')
+          ) {
+            next.textScale = 'large';
+          } else if (legacyFontSize === 'small' && !next.textScale) {
+            next.textScale = 'small';
+          }
+          for (const deadKey of DEAD_PREFERENCE_KEYS) {
+            delete next[deadKey];
+          }
+          local.setItem('opennews_preferences', JSON.stringify(next));
+        }
+      }
+
+      for (const obsoleteKey of OBSOLETE_STORAGE_KEYS) {
+        try {
+          local.removeItem(obsoleteKey);
+        } catch {
+          // Ignore removal failure
+        }
+      }
+    } catch {
+      // Keep user preferences untouched if malformed
+    }
+  }
+
+  // Migration v5: upgrade old default 4-day retention to 14 days so users don't lose articles after a few days away
+  if (currentVersion < 5) {
+    try {
+      const rawPrefs = local.getItem('opennews_preferences');
+      if (rawPrefs) {
+        const parsed = JSON.parse(rawPrefs) as Record<string, unknown>;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.retention === '4') {
+          local.setItem('opennews_preferences', JSON.stringify({ ...parsed, retention: '14' }));
         }
       }
     } catch {

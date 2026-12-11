@@ -308,6 +308,7 @@ export interface StarterPack {
   label: string;
   subtitle: string;
   sourceIds: readonly string[];
+  topics: readonly Exclude<NewsCategory, 'Alle' | 'Für dich'>[];
 }
 
 export const STARTER_PACKS: readonly StarterPack[] = [
@@ -317,6 +318,7 @@ export const STARTER_PACKS: readonly StarterPack[] = [
     label: 'DACH Kompakt',
     subtitle: 'Tagesschau, ZDF, DLF, SPIEGEL, ZEIT, heise',
     sourceIds: ['tagesschau', 'zdfheute', 'deutschlandfunk', 'spiegel', 'zeit', 'handelsblatt', 'heise'],
+    topics: ['Politik', 'Wirtschaft', 'Technologie'],
   },
   {
     id: 'en-global',
@@ -324,6 +326,7 @@ export const STARTER_PACKS: readonly StarterPack[] = [
     label: 'Global English',
     subtitle: 'BBC, The Guardian, NPR, NYT, Euronews, Ars',
     sourceIds: ['bbc', 'guardian', 'npr', 'nytimes-world', 'euronews-en', 'arstechnica', 'nasa'],
+    topics: ['Politik', 'Europa', 'Wissenschaft'],
   },
   {
     id: 'fr-essentiel',
@@ -331,6 +334,7 @@ export const STARTER_PACKS: readonly StarterPack[] = [
     label: 'France & Francophonie',
     subtitle: 'Le Monde, France 24, Franceinfo, Les Échos, RTS',
     sourceIds: ['lemonde', 'france24-fr', 'franceinfo', 'lesechos', 'numerama', 'rts-info'],
+    topics: ['Politik', 'Wirtschaft', 'Europa'],
   },
   {
     id: 'es-mundo',
@@ -338,6 +342,7 @@ export const STARTER_PACKS: readonly StarterPack[] = [
     label: 'España & Mundo',
     subtitle: 'El País, BBC Mundo, elDiario.es, RTVE, Xataka',
     sourceIds: ['elpais', 'bbc-mundo', 'eldiario', 'rtve', 'xataka', 'dw-es'],
+    topics: ['Politik', 'Europa', 'Technologie'],
   },
   {
     id: 'it-oggi',
@@ -345,6 +350,7 @@ export const STARTER_PACKS: readonly StarterPack[] = [
     label: 'Italia Oggi',
     subtitle: 'ANSA, la Repubblica, Corriere, Il Post, Il Sole 24 Ore',
     sourceIds: ['ansa', 'repubblica', 'corriere', 'ilpost', 'ilsole24ore', 'wired-it'],
+    topics: ['Politik', 'Wirtschaft', 'Technologie'],
   },
   {
     id: 'pt-lusofonia',
@@ -352,6 +358,7 @@ export const STARTER_PACKS: readonly StarterPack[] = [
     label: 'Portugal & Brasil',
     subtitle: 'Público, Observador, Folha, G1, BBC Brasil',
     sourceIds: ['publico', 'observador', 'rtp-noticias', 'folha', 'g1', 'bbc-brasil', 'tecnoblog'],
+    topics: ['Politik', 'Gesellschaft', 'Technologie'],
   },
   {
     id: 'tech-ai-global',
@@ -359,6 +366,7 @@ export const STARTER_PACKS: readonly StarterPack[] = [
     label: 'Tech & AI Global',
     subtitle: 'heise, THE DECODER, Hacker News, The Verge, MIT Tech',
     sourceIds: ['heise', 'the-decoder', 'hackernews', 'arstechnica', 'theverge', 'mit-tech', 'netzpolitik'],
+    topics: ['Technologie'],
   },
   {
     id: 'science-space',
@@ -366,6 +374,7 @@ export const STARTER_PACKS: readonly StarterPack[] = [
     label: 'Science & Space',
     subtitle: 'NASA, Nature, Spektrum, ScienceDaily, Futura',
     sourceIds: ['nasa', 'nature', 'spektrum', 'sciencedaily', 'futura-sciences'],
+    topics: ['Wissenschaft'],
   },
   {
     id: 'clips-dach',
@@ -373,6 +382,7 @@ export const STARTER_PACKS: readonly StarterPack[] = [
     label: 'DACH Videos & Shorts',
     subtitle: 'tagesschau, ZDFheute, SPIEGEL, Quarks, Terra X, c’t 3003',
     sourceIds: ['tagesschau-youtube', 'zdfheute-clips', 'spiegel-yt', 'quarks-clips', 'terrax-clips', 'mrwissen2go-clips', 'ct3003-clips'],
+    topics: ['Politik', 'Wissenschaft', 'Technologie'],
   },
   {
     id: 'podcasts-dach',
@@ -389,6 +399,7 @@ export const STARTER_PACKS: readonly StarterPack[] = [
       'lage-der-nation',
       'handelsblatt-today',
     ],
+    topics: ['Politik', 'Wirtschaft'],
   },
   {
     id: 'clips-social',
@@ -396,6 +407,7 @@ export const STARTER_PACKS: readonly StarterPack[] = [
     label: 'Global Clips & Shorts',
     subtitle: 'BBC, The Guardian, Vox, Veritasium, Kurzgesagt, MKBHD',
     sourceIds: ['bbc-yt', 'guardian-yt', 'vox-yt', 'veritasium-yt', 'kurzgesagt-en', 'mkbhd-yt', 'nasa-yt'],
+    topics: ['Wissenschaft', 'Technologie', 'Gesellschaft'],
   },
   {
     id: 'video-audio',
@@ -403,6 +415,7 @@ export const STARTER_PACKS: readonly StarterPack[] = [
     label: 'Video & Doku',
     subtitle: 'Kurzgesagt, ARTE, Financial Times, Bloomberg, NASA',
     sourceIds: ['kurzgesagt-de', 'kurzgesagt-en', 'arte-fr', 'ft-yt', 'bloomberg-orig', 'nasa-yt', 'mkbhd-yt'],
+    topics: ['Wissenschaft', 'Kultur', 'Wirtschaft'],
   },
   {
     id: 'podcasts-daily',
@@ -410,6 +423,7 @@ export const STARTER_PACKS: readonly StarterPack[] = [
     label: 'International Podcasts',
     subtitle: 'NPR Up First, Guardian Today in Focus, BBC Global, Vergecast',
     sourceIds: ['npr-up-first', 'guardian-today-focus', 'bbc-global-podcast', 'npr-planet-money', 'vergecast'],
+    topics: ['Politik', 'Wirtschaft', 'Technologie'],
   },
 ];
 

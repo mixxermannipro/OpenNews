@@ -34,19 +34,20 @@ describe('settingsSearch', () => {
     const cases: Array<{ query: string; expectedId: string }> = [
       { query: 'Dunkel', expectedId: 'appearance-theme' },
       { query: 'Schriftgröße', expectedId: 'appearance-text-scale' },
+      { query: 'Kompaktmodus', expectedId: 'appearance-compact-mode' },
+      { query: 'Medien ausblenden', expectedId: 'content-hide-media' },
       { query: 'Backup', expectedId: 'privacy-backup' },
       { query: 'API-Key', expectedId: 'ai-byok' },
       { query: 'Stimme', expectedId: 'audio-tts' },
-      { query: 'Diagnose', expectedId: 'advanced-diagnostics' },
-      { query: 'RSS', expectedId: 'advanced-formats' },
-      { query: 'Land', expectedId: 'content-region-formats' },
+      { query: 'Diagnose', expectedId: 'developer-diagnostics' },
+      { query: 'Sprache', expectedId: 'content-language-region' },
+      { query: 'Land', expectedId: 'content-language-region' },
       { query: 'Algorithmus', expectedId: 'ai-local-reset' },
       { query: 'Benachrichtigungen', expectedId: 'notifications-main' },
-      { query: 'Zeitungsmodus', expectedId: 'reader-typography' },
+      { query: 'Zeitungsmodus', expectedId: 'appearance-theme' },
       { query: 'Version', expectedId: 'about-info' },
-      { query: 'Endpunkt', expectedId: 'ai-advanced-endpoints' },
-      { query: 'Aufbewahrung', expectedId: 'content-feed-advanced' },
-      { query: 'Feature Flags', expectedId: 'advanced-feature-flags' },
+      { query: 'Endpunkt', expectedId: 'developer-endpoints' },
+      { query: 'Aufbewahrung', expectedId: 'content-start-view' },
     ];
 
     for (const { query, expectedId } of cases) {
@@ -57,19 +58,24 @@ describe('settingsSearch', () => {
         `Expected "${expectedId}" in hits for "${query}", got: ${hits.map(h => h.item.id).join(', ')}`,
       );
     }
+
+    // Protocol switches & module feature flags no longer exist in user settings
+    assert.equal(SETTINGS_REGISTRY.some(item => item.id === 'advanced-formats'), false);
+    assert.equal(SETTINGS_REGISTRY.some(item => item.id === 'advanced-feature-flags'), false);
   });
 
   it('finds typical English settings terms and supports multi-token queries', () => {
     const cases: Array<{ query: string; expectedId: string }> = [
       { query: 'dark mode', expectedId: 'appearance-theme' },
       { query: 'font size', expectedId: 'appearance-text-scale' },
+      { query: 'compact mode', expectedId: 'appearance-compact-mode' },
+      { query: 'hide media', expectedId: 'content-hide-media' },
       { query: 'notifications', expectedId: 'notifications-main' },
       { query: 'privacy', expectedId: 'privacy-backup' },
       { query: 'read aloud', expectedId: 'audio-tts' },
-      { query: 'diagnostics', expectedId: 'advanced-diagnostics' },
-      { query: 'custom endpoint', expectedId: 'ai-advanced-endpoints' },
-      { query: 'feature flags', expectedId: 'advanced-feature-flags' },
-      { query: 'newspaper', expectedId: 'reader-typography' },
+      { query: 'diagnostics', expectedId: 'developer-diagnostics' },
+      { query: 'custom endpoint', expectedId: 'developer-endpoints' },
+      { query: 'newspaper', expectedId: 'appearance-theme' },
       { query: 'opml', expectedId: 'sources-manage' },
     ];
 
@@ -91,12 +97,15 @@ describe('settingsSearch', () => {
     assert.ok(searchSettings('Privacidade', ptT).some(hit => hit.item.id === 'privacy-backup'));
   });
 
-  it('filters Android-only entries on the web and exposes them on Android', () => {
-    const webHits = searchSettings('Android Auto', deT, { isAndroid: false });
+  it('exposes Android Auto entry only on Android when Android Auto has been used', () => {
+    const webHits = searchSettings('Android Auto', deT, { isAndroid: false, androidAutoUsed: false });
     assert.equal(webHits.some(hit => hit.item.id === 'audio-android-auto'), false);
 
-    const androidHits = searchSettings('Android Auto', deT, { isAndroid: true });
-    assert.equal(androidHits.some(hit => hit.item.id === 'audio-android-auto'), true);
+    const androidUnusedHits = searchSettings('Android Auto', deT, { isAndroid: true, androidAutoUsed: false });
+    assert.equal(androidUnusedHits.some(hit => hit.item.id === 'audio-android-auto'), false);
+
+    const androidUsedHits = searchSettings('Android Auto', deT, { isAndroid: true, androidAutoUsed: true });
+    assert.equal(androidUsedHits.some(hit => hit.item.id === 'audio-android-auto'), true);
   });
 
   it('ensures every SETTINGS_REGISTRY item resolves a non-empty localized title and group label in all 6 languages', () => {

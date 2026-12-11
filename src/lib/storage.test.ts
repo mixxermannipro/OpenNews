@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDeviceBackup, parseDeviceBackup } from './deviceBackup.ts';
-import { DEFAULT_FEATURE_FLAGS, FEATURE_FLAG_KEYS, getVisibleMediaFilterKeys, resolveFeatureFlags } from './featureFlags.ts';
 import { DEFAULT_SOURCES } from './catalog.ts';
 import { mergeCatalogSources } from './sourceCatalogMerge.ts';
 import {
@@ -51,7 +50,7 @@ function createQuotaStorage(failFirstN = 0): {
   return { storage, data };
 }
 
-describe('storage, migrations, backups, and featureFlags', () => {
+describe('storage, migrations, and backups', () => {
   it('recovers cleanly from QuotaExceededError without crashing', () => {
     const { storage, data } = createQuotaStorage(1);
     data.set('opennews_feed_health', JSON.stringify({ huge: 'x'.repeat(200) }));
@@ -208,17 +207,12 @@ describe('storage, migrations, backups, and featureFlags', () => {
       trackedKeywords: ['quantum'],
       preferences: {
         language: 'en',
-        accent: 'green',
-        glass: 'clear',
-        corners: 'round',
-        cards: 'compact',
+        compactMode: true,
+        hideMedia: true,
         textScale: 'large',
         motion: 'reduced',
         home: 'Für dich',
         retention: '14',
-        edition: 'technology',
-        hero: false,
-        images: true,
         topics: ['Wissenschaft'],
         fullTextSourceIds: ['custom-science'],
       },
@@ -245,6 +239,8 @@ describe('storage, migrations, backups, and featureFlags', () => {
     assert.deepEqual(parsed.readingQueueIds, ['b1']);
     assert.equal(parsed.mutedKeywords[0].keyword, 'spoiler');
     assert.deepEqual(parsed.trackedKeywords, ['quantum']);
+    assert.equal(parsed.preferences?.compactMode, true);
+    assert.equal(parsed.preferences?.hideMedia, true);
     assert.deepEqual(parsed.preferences?.fullTextSourceIds, ['custom-science']);
     assert.deepEqual(parsed.radioFavorites, ['dlf']);
     assert.equal(parsed.readingProgress.b1.ratio, 0.65);
@@ -261,27 +257,35 @@ describe('storage, migrations, backups, and featureFlags', () => {
     assert.deepEqual(v1Parsed.highlights, []);
   });
 
-  it('resolves all 7 feature flags independently with safe defaults enabled', () => {
-    assert.deepEqual(resolveFeatureFlags(null), DEFAULT_FEATURE_FLAGS);
-    assert.equal(FEATURE_FLAG_KEYS.length, 7);
-    for (const key of FEATURE_FLAG_KEYS) {
-      const toggled = resolveFeatureFlags({ [key]: false });
-      assert.equal(toggled[key], false);
-      for (const other of FEATURE_FLAG_KEYS) {
-        if (other !== key) assert.equal(toggled[other], true);
-      }
-      const malformed = resolveFeatureFlags({ [key]: 'false' });
-      assert.equal(malformed[key], true);
+  it('strips dead settings when importing legacy v2 backups and derives compactMode', () => {
+    const legacyBackup = JSON.stringify({
+      version: 2,
+      sources: '<opml><body></body></opml>',
+      reactions: { likedIds: [], dislikedIds: [], bookmarkedIds: [] },
+      profile: { likedIds: [], dislikedIds: [], bookmarkedIds: [] },
+      bookmarks: [],
+      preferences: {
+        language: 'de',
+        accent: 'green',
+        glass: 'clear',
+        corners: 'round',
+        cards: 'compact',
+        edition: 'technology',
+        sourcePresetApplied: true,
+        hero: false,
+        images: false,
+        textScale: 'large',
+        topics: ['Politik'],
+      },
+    });
+    const parsed = parseDeviceBackup(legacyBackup);
+    assert.equal(parsed.preferences?.compactMode, true);
+    assert.equal(parsed.preferences?.textScale, 'large');
+    assert.deepEqual(parsed.preferences?.topics, ['Politik']);
+    const rawPrefs = parsed.preferences as unknown as Record<string, unknown>;
+    for (const deadKey of ['accent', 'glass', 'corners', 'cards', 'edition', 'sourcePresetApplied', 'hero', 'images']) {
+      assert.equal(deadKey in rawPrefs, false, `Dead key "${deadKey}" should be stripped from imported backup`);
     }
-
-    assert.deepEqual(
-      getVisibleMediaFilterKeys(['all', 'video', 'audio', 'radio', 'clips'], resolveFeatureFlags({ liveRadio: false, clips: false })),
-      ['all', 'video', 'audio'],
-    );
-    assert.deepEqual(
-      getVisibleMediaFilterKeys(['all', 'video', 'audio', 'radio', 'clips'], resolveFeatureFlags({ liveRadio: true, clips: false })),
-      ['all', 'video', 'audio', 'radio'],
-    );
   });
 
   it('removes volatile caches during recoverStorageSpace while preserving opennews_read_articles', () => {
@@ -386,7 +390,7 @@ describe('storage, migrations, backups, and featureFlags', () => {
     assert.equal(JSON.parse(localNative.getItem('opennews_ai_config') || '{}').apiKey, 'AIza-native');
   });
 
-  it('migrates legacy v2 user preferences to v3 without losing settings or renaming storage keys', () => {
+  it('migrates legacy v2 user preferences to v5, derives compactMode, unifies theme/textScale, upgrades retention to 14d, and strips dead settings', () => {
     const { storage: local } = createQuotaStorage(0);
     local.setItem(STORAGE_SCHEMA_KEY, '2');
     local.setItem('opennews_formats', JSON.stringify({
@@ -396,9 +400,18 @@ describe('storage, migrations, backups, and featureFlags', () => {
       podcasts: false,
       openData: true,
     }));
+    local.setItem('opennews_feature_flags', JSON.stringify({ liveRadio: false }));
+    local.setItem('opennews_font_size', JSON.stringify('xlarge'));
+    local.setItem('opennews_reader_theme', JSON.stringify('night'));
+    local.setItem('opennews_theme', JSON.stringify('system'));
     local.setItem('opennews_preferences', JSON.stringify({
       language: 'de',
       accent: 'green',
+      glass: 'clear',
+      corners: 'round',
+      cards: 'standard',
+      edition: 'general',
+      sourcePresetApplied: true,
       home: 'Alle',
       retention: '999',
       region: 'AT',
@@ -409,20 +422,29 @@ describe('storage, migrations, backups, and featureFlags', () => {
     }));
 
     const version = runStorageMigrations(local, null, { isNative: false });
-    assert.equal(version, 3);
-    assert.equal(local.getItem(STORAGE_SCHEMA_KEY), '3');
+    assert.equal(version, 5);
+    assert.equal(local.getItem(STORAGE_SCHEMA_KEY), '5');
 
     const migrated = JSON.parse(local.getItem('opennews_preferences') || '{}') as Record<string, unknown>;
     assert.equal(migrated.home, 'Neueste');
-    assert.equal(migrated.retention, '4');
-    assert.equal(migrated.accent, 'green');
+    assert.equal(migrated.retention, '14');
     assert.equal(migrated.region, 'AT');
-    assert.equal(migrated.hero, false);
+    assert.equal(migrated.compactMode, true);
+    assert.equal(migrated.textScale, 'large');
     assert.deepEqual(migrated.topics, ['Politik', 'Technologie']);
     assert.deepEqual(migrated.fullTextSourceIds, ['derstandard']);
-    // Podcasts disabled in legacy opennews_formats => audio omitted from derived preferredFormats
     assert.deepEqual(migrated.preferredFormats, ['text', 'video', 'radio']);
-    // Original storage key remains intact
-    assert.ok(local.getItem('opennews_formats') !== null);
+
+    for (const deadKey of ['accent', 'glass', 'corners', 'cards', 'edition', 'sourcePresetApplied', 'hero', 'images']) {
+      assert.equal(deadKey in migrated, false, `Dead key "${deadKey}" should be removed by v4 migration`);
+    }
+
+    // Legacy reader theme 'night' migrated into unified opennews_theme
+    assert.equal(JSON.parse(local.getItem('opennews_theme') || '""'), 'dark');
+    // Obsolete keys removed
+    assert.equal(local.getItem('opennews_formats'), null);
+    assert.equal(local.getItem('opennews_feature_flags'), null);
+    assert.equal(local.getItem('opennews_reader_theme'), null);
+    assert.equal(local.getItem('opennews_font_size'), null);
   });
 });

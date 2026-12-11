@@ -21,7 +21,6 @@ import {
 import type { AIProviderConfig, NewsArticle } from '../types/news';
 import { safeStorageGetRaw, safeStorageSetRaw } from '../lib/storage';
 import { ArticleImage } from './ArticleImage';
-import { TranscriptSummary } from './TranscriptSummary';
 
 export interface ActiveAudioTrack {
   article: NewsArticle;
@@ -618,11 +617,6 @@ export function MiniAudioPlayer({
               <p className="leading-relaxed text-[var(--ink)]">
                 {track.article.summary || track.article.paragraphs[0]}
               </p>
-            )}
-            {track.article.transcript && aiConfig && (
-              <div className="pt-1">
-                <TranscriptSummary article={track.article} config={aiConfig} />
-              </div>
             )}
           </div>
 

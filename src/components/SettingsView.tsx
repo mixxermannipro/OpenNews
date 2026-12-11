@@ -2,26 +2,18 @@ import { DailyBriefingSettings } from './DailyBriefingSettings';
 import type { DailyBriefingSettings as BriefingSettings } from '../lib/dailyBriefing';
 import { Capacitor } from '@capacitor/core';
 import React, { useState } from 'react';
-import {
-  ArrowLeft,
-  Database,
-  Headphones,
-  Layers,
-  Radio,
-  Rss,
-} from 'lucide-react';
+import { ArrowLeft, Headphones } from 'lucide-react';
 import type {
   AIProviderConfig,
   AppLanguage,
   FeedHealth,
-  FormatPreferences,
   NewsSource,
   NotificationSettings,
   PersonalizationProfile,
   TTSProviderConfig,
 } from '../types/news';
 import type { AndroidAutoMode, AndroidAutoSettings, AndroidAutoStatus } from '../lib/androidAuto';
-import { DEFAULT_FEATURE_FLAGS, type FeatureFlags } from '../lib/featureFlags';
+import type { StarterPack } from '../lib/catalog';
 import type { StaleSourceSuggestion } from '../lib/personalization';
 import type { ContentFormat, UserRegion } from '../lib/regionFormat';
 import { SourcesManager } from './SourcesManager';
@@ -30,14 +22,13 @@ import { SettingsAISection } from './settings/SettingsAISection';
 import { SettingsTTSSection } from './settings/SettingsTTSSection';
 import { SettingsNotificationsSection } from './settings/SettingsNotificationsSection';
 
-export type SettingsSectionTab = 'formats' | 'sources' | 'audio' | 'ai' | 'notifications';
+export type SettingsSectionTab = 'sources' | 'audio' | 'ai' | 'notifications';
 
 export function resolveSettingsSection(value: string | undefined): SettingsSectionTab {
-  if (value === 'sources' || value === 'feeds') return 'sources';
   if (value === 'audio') return 'audio';
   if (value === 'ai') return 'ai';
   if (value === 'notifications' || value === 'app') return 'notifications';
-  return 'formats';
+  return 'sources';
 }
 
 const AUTO_COPY: Record<AppLanguage, {
@@ -146,11 +137,11 @@ interface SettingsViewProps {
   preferredFormats?: readonly ContentFormat[];
   staleSources?: readonly StaleSourceSuggestion[];
   onDismissStaleSource?: (sourceId: string) => void;
-  formatPrefs: FormatPreferences;
   aiConfig: AIProviderConfig;
   ttsConfig: TTSProviderConfig;
   backgroundPlayback: boolean;
   onBackgroundPlayback: (enabled: boolean) => void;
+  androidAutoUsed?: boolean;
   androidAutoSettings?: AndroidAutoSettings;
   onAndroidAutoSettings?: (next: AndroidAutoSettings) => void;
   onRefreshAndroidAuto?: () => Promise<AndroidAutoStatus | null>;
@@ -163,27 +154,23 @@ interface SettingsViewProps {
   onImportSources: (sources: NewsSource[]) => void;
   onToggleSource: (sourceId: string) => void;
   onSetSourceSubscriptions: (ids: string[], subscribed: boolean) => void;
+  onApplyStarterPack?: (pack: StarterPack, subscribe: boolean) => void;
   onAddCustomSource: (source: NewsSource) => void;
   onUpdateSource: (sourceId: string, updates: Partial<NewsSource>) => void;
   onRemoveCustomSource: (sourceId: string) => void;
   onToggleFullText?: (sourceId: string, enabled: boolean) => void;
   onRetrySource?: (source: NewsSource) => Promise<void> | void;
-  onUpdateFormatPrefs: (prefs: FormatPreferences) => void;
   onUpdateAIConfig: (config: AIProviderConfig) => void;
   onUpdateTTSConfig: (config: TTSProviderConfig) => void;
-  persistWebKeys?: boolean;
-  onTogglePersistWebKeys?: (persist: boolean) => void;
-  featureFlags?: FeatureFlags;
   onUpdateNotifications: (next: NotificationSettings) => void;
   onSendTestNotification: () => void;
   onResetAlgorithm: () => void;
   onBackHome: () => void;
-  onAdvancedSources: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   feedHealth,
-  initialSection = 'formats',
+  initialSection = 'sources',
   initialExpandAdvanced = false,
   initialOnlyFailed = false,
   fullTextSourceIds = [],
@@ -194,11 +181,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   preferredFormats,
   staleSources,
   onDismissStaleSource,
-  formatPrefs,
   aiConfig,
   ttsConfig,
   backgroundPlayback,
   onBackgroundPlayback,
+  androidAutoUsed = false,
   androidAutoSettings,
   onAndroidAutoSettings,
   onRefreshAndroidAuto,
@@ -211,22 +198,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onImportSources,
   onToggleSource,
   onSetSourceSubscriptions,
+  onApplyStarterPack,
   onAddCustomSource,
   onUpdateSource,
   onRemoveCustomSource,
   onToggleFullText,
   onRetrySource,
-  onUpdateFormatPrefs,
   onUpdateAIConfig,
   onUpdateTTSConfig,
-  persistWebKeys = false,
-  onTogglePersistWebKeys,
-  featureFlags = DEFAULT_FEATURE_FLAGS,
   onUpdateNotifications,
   onSendTestNotification,
   onResetAlgorithm,
   onBackHome,
-  onAdvancedSources,
 }) => {
   const { lang, t } = useI18n();
   const section = resolveSettingsSection(initialSection);
@@ -234,7 +217,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [autoSyncStatus, setAutoSyncStatus] = useState('');
 
   const sectionTitles: Record<SettingsSectionTab, string> = {
-    formats: t('sourcesFormats'),
     sources: t('sourcesTitle'),
     audio: t('settingsGroupAudio'),
     ai: t('settingsGroupAIOptional'),
@@ -261,98 +243,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {section === 'audio' && <p className="screen-subtitle">{t('settingsGroupAudioDesc')}</p>}
       </header>
 
-      {section === 'formats' && (
-        <div className="space-y-4">
-          <div className="liquid-glass rounded-[26px] p-5 space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="liquid-glass-subtle flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
-                <Layers className="h-4 w-4 text-[var(--ink)]" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-[var(--ink)]">
-                  {t('publicSourcesTitle')}
-                </h2>
-                <p className="text-xs text-[var(--muted)]">
-                  {t('publicSourcesDesc')}
-                </p>
-              </div>
-            </div>
-
-            <div className="divide-y divide-[var(--line)]">
-              {[
-                {
-                  key: 'rssAtom' as const,
-                  label: 'RSS/Atom',
-                  desc: t('formatRssDesc'),
-                  iconBg: 'bg-amber-500/15 text-amber-500',
-                  icon: <Rss className="h-4 w-4" />,
-                },
-                {
-                  key: 'jsonFeed' as const,
-                  label: 'JSON Feed',
-                  desc: t('formatJsonDesc'),
-                  iconBg: 'bg-indigo-500/15 text-indigo-500',
-                  icon: <span className="text-xs font-bold">{'{}'}</span>,
-                },
-                {
-                  key: 'openData' as const,
-                  label: 'Open Data',
-                  desc: t('formatOpenDataDesc'),
-                  iconBg: 'bg-blue-500/15 text-blue-500',
-                  icon: <Database className="h-4 w-4" />,
-                },
-                {
-                  key: 'podcasts' as const,
-                  label: 'Podcasts',
-                  desc: t('formatPodcastsDesc'),
-                  iconBg: 'bg-purple-500/15 text-purple-500',
-                  icon: <Radio className="h-4 w-4" />,
-                },
-              ].map((item) => {
-                const enabled = formatPrefs[item.key];
-                return (
-                  <div key={item.key} className="flex min-h-[56px] items-center justify-between gap-4 py-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${item.iconBg}`}
-                      >
-                        {item.icon}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[var(--ink)]">
-                          {item.label}
-                        </p>
-                        <p className="truncate text-xs text-[var(--muted)]">
-                          {item.desc}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={enabled}
-                      aria-label={t('toggleSwitchLabel', { label: item.label })}
-                      onClick={() =>
-                        onUpdateFormatPrefs({ ...formatPrefs, [item.key]: !enabled })
-                      }
-                      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                        enabled ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-[var(--control)] ring-1 ring-inset ring-[var(--line)]'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                          enabled ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
       {section === 'sources' && (
         <SourcesManager
           sources={sources}
@@ -367,13 +257,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           initialOnlyFailed={initialOnlyFailed}
           onToggleSource={onToggleSource}
           onSetSourceSubscriptions={onSetSourceSubscriptions}
+          onApplyStarterPack={onApplyStarterPack}
           onAddCustomSource={onAddCustomSource}
           onUpdateSource={onUpdateSource}
           onRemoveCustomSource={onRemoveCustomSource}
           onImportSources={onImportSources}
           onToggleFullText={onToggleFullText}
           onRetrySource={onRetrySource}
-          onAdvancedSources={onAdvancedSources}
         />
       )}
 
@@ -415,13 +305,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <SettingsTTSSection
             ttsConfig={ttsConfig}
             aiConfig={aiConfig}
-            cloudTtsEnabled={featureFlags.cloudTts}
             defaultExpandAdvanced={initialExpandAdvanced}
             onUpdateTTSConfig={onUpdateTTSConfig}
           />
 
-          {Capacitor.getPlatform() === 'android' && androidAutoSettings && onAndroidAutoSettings && (
-            <div className="settings-group" aria-label={autoCopy.heading}>
+          {Capacitor.getPlatform() === 'android' && androidAutoUsed && androidAutoSettings && onAndroidAutoSettings && (
+            <div className="settings-group" aria-label={autoCopy.heading} data-testid="android-auto-settings">
               <div className="px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
                 {autoCopy.heading}
               </div>
@@ -508,15 +397,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           aiConfig={aiConfig}
           onUpdateAIConfig={onUpdateAIConfig}
           onResetAlgorithm={onResetAlgorithm}
-          defaultExpandAdvanced={initialExpandAdvanced}
-          persistWebKeys={persistWebKeys}
-          onTogglePersistWebKeys={onTogglePersistWebKeys}
         />
       )}
 
       {section === 'notifications' && (
         <div className="space-y-4">
-          {Capacitor.getPlatform() === 'android' && featureFlags.dailyBriefing && (
+          {Capacitor.getPlatform() === 'android' && (
             <DailyBriefingSettings settings={briefingSettings} onChange={onBriefingSettings} />
           )}
           <SettingsNotificationsSection
@@ -524,7 +410,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             pushStatus={pushStatus}
             pushPermissionDenied={pushPermissionDenied}
             requestingPushPermission={requestingPushPermission}
-            pushMonitorEnabled={featureFlags.pushMonitor}
             onUpdateNotifications={onUpdateNotifications}
             onSendTestNotification={onSendTestNotification}
           />

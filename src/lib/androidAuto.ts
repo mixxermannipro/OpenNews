@@ -61,6 +61,7 @@ export interface AndroidAutoStatus {
   queueCount: number;
   lastRefreshAt: number;
   refreshedEpisodes?: number;
+  usedInCar?: boolean;
 }
 
 const UPDATE_SOURCE_SET = new Set<string>(NEWS_UPDATE_AUDIO_SOURCE_IDS);

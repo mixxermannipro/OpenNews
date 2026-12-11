@@ -2,9 +2,9 @@ import React from 'react';
 import { ChevronLeft, Columns2, Newspaper, Type } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { triggerHaptic } from '../../lib/haptics';
+import type { TextScale } from '../../lib/preferences';
 import type { ReaderCopy } from '../../lib/readerCopy';
-import type { ReaderSurfaceTheme } from '../../lib/readerExtras';
-import type { ReaderFontFamily, ReaderFontSize } from '../../types/news';
+import type { ReaderFontFamily, ThemeMode } from '../../types/news';
 
 export function ReaderToolbar({
   backButtonRef,
@@ -14,17 +14,17 @@ export function ReaderToolbar({
   compactHeader,
   newspaperMode,
   showTypography,
-  readerTheme,
+  theme,
   fontFamily,
-  fontSize,
+  textScale,
   twoColumns,
   copy,
   onClose,
   onNewspaperMode,
   onToggleTypography,
-  onReaderTheme,
+  onTheme,
   onFontFamily,
-  onFontSize,
+  onTextScale,
   onToggleTwoColumns,
 }: {
   backButtonRef: React.RefObject<HTMLButtonElement | null>;
@@ -34,17 +34,17 @@ export function ReaderToolbar({
   compactHeader: boolean;
   newspaperMode: boolean;
   showTypography: boolean;
-  readerTheme: ReaderSurfaceTheme;
+  theme: ThemeMode;
   fontFamily: ReaderFontFamily;
-  fontSize: ReaderFontSize;
+  textScale: TextScale;
   twoColumns: boolean;
   copy: ReaderCopy;
   onClose: () => void;
   onNewspaperMode: (value: boolean) => void;
   onToggleTypography: () => void;
-  onReaderTheme: (value: ReaderSurfaceTheme) => void;
+  onTheme: (value: ThemeMode) => void;
   onFontFamily: (value: ReaderFontFamily) => void;
-  onFontSize: (value: ReaderFontSize) => void;
+  onTextScale: (value: TextScale) => void;
   onToggleTwoColumns: () => void;
 }) {
   const { t } = useI18n();
@@ -100,32 +100,29 @@ export function ReaderToolbar({
               <Type size={18} aria-hidden="true" />
             </button>
             {showTypography && (
-              <div className="settings-group motion-panel-in absolute right-0 top-[calc(100%+0.5rem)] z-30 w-72 max-w-[calc(100vw-2rem)] space-y-3.5 p-4 shadow-xl">
+              <div
+                data-testid="reader-typography-popover"
+                className="settings-group motion-panel-in absolute right-0 top-[calc(100%+0.5rem)] z-30 w-72 max-w-[calc(100vw-2rem)] space-y-3.5 p-4 shadow-xl"
+              >
                 <div className="space-y-1.5">
-                  <span className="block text-xs font-semibold text-[var(--muted)]">{t('readerThemeLabel')}</span>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <span className="block text-xs font-semibold text-[var(--muted)]">{t('settingsAppearance')}</span>
+                  <div className="segmented-control">
                     {([
-                      ['paper', t('readerThemePaper'), '#f4f2ec'],
-                      ['sepia', t('readerThemeSepia'), '#f5edd9'],
-                      ['night', t('readerThemeNight'), '#08090c'],
-                      ['default', t('readerThemeDefault'), 'linear-gradient(135deg, #f5f3ee 50%, #0f1013 50%)'],
-                    ] as const).map(([id, label, swatch]) => (
+                      ['system', t('system')],
+                      ['light', t('light')],
+                      ['dark', t('dark')],
+                    ] as const).map(([id, label]) => (
                       <button
                         key={id}
                         type="button"
-                        className="choice-pill inline-flex items-center justify-center gap-1.5 text-xs"
-                        aria-pressed={readerTheme === id}
+                        className="choice-pill text-xs"
+                        aria-pressed={theme === id}
                         onClick={() => {
-                          if (readerTheme !== id) triggerHaptic('selection');
-                          onReaderTheme(id);
+                          if (theme !== id) triggerHaptic('selection');
+                          onTheme(id);
                         }}
                       >
-                        <span
-                          className="h-3 w-3 shrink-0 rounded-full border border-black/20 dark:border-white/25"
-                          style={{ background: swatch }}
-                          aria-hidden="true"
-                        />
-                        <span>{label}</span>
+                        {label}
                       </button>
                     ))}
                   </div>
@@ -162,15 +159,15 @@ export function ReaderToolbar({
                 <div className="space-y-1.5">
                   <span className="block text-xs font-semibold text-[var(--muted)]">{t('readerTextSize')}</span>
                   <div className="segmented-control">
-                    {([['normal', 'A'], ['large', 'A+'], ['xlarge', 'A++']] as const).map(([id, label]) => (
+                    {([['small', 'A-'], ['normal', 'A'], ['large', 'A+']] as const).map(([id, label]) => (
                       <button
                         key={id}
                         type="button"
                         className="choice-pill"
-                        aria-pressed={fontSize === id}
+                        aria-pressed={textScale === id}
                         onClick={() => {
-                          if (fontSize !== id) triggerHaptic('selection');
-                          onFontSize(id);
+                          if (textScale !== id) triggerHaptic('selection');
+                          onTextScale(id);
                         }}
                       >
                         {label}

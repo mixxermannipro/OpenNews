@@ -1,8 +1,7 @@
-import { clipSourceIds } from './catalog';
 import type { LanguageSetting } from './i18n';
-import type { AppLanguage, NewsCategory, NewsSource } from '../types/news';
-import { DEFAULT_CONTENT_FORMATS, type ContentFormat, type UserRegion } from './regionFormat';
+import type { AppLanguage, NewsCategory } from '../types/news';
 import { DEFAULT_FREE_FULL_TEXT_SOURCE_IDS } from './publisherPolicy';
+import { DEFAULT_CONTENT_FORMATS, type ContentFormat, type UserRegion } from './regionFormat';
 
 export const TOPICS = [
   'Politik', 'Wirtschaft', 'Technologie', 'Wissenschaft', 'Europa', 'Gesellschaft', 'Kultur', 'Sport',
@@ -11,6 +10,7 @@ export const TOPICS = [
 export const HOME_TABS = ['Heute', 'Für dich', 'Neueste'] as const;
 export const HOME_TAB_LABELS = { Heute: 'Heute', 'Für dich': 'Für dich', Neueste: 'Neueste' } as const;
 export type HomeTab = typeof HOME_TABS[number];
+export type TextScale = 'small' | 'normal' | 'large';
 
 export function resolveHomeTab(value: unknown): HomeTab {
   if (value === 'Für dich') return 'Für dich';
@@ -27,40 +27,20 @@ export function resolveRetention(value: unknown): Retention {
     : DEFAULT_PREFERENCES.retention;
 }
 
-const EDITION_SOURCES = {
-  balanced: ['tagesschau', 'zdfheute', 'deutschlandfunk', 'faz', 'spiegel', 'zeit', 'handelsblatt', 'heise', 'guardian', 'nasa', 'dw'],
-  public: ['tagesschau', 'zdfheute', 'deutschlandfunk', 'dw', 'bbc', 'npr'],
-  analysis: ['zeit', 'faz', 'sueddeutsche', 'handelsblatt', 'spiegel', 'guardian', 'lemonde', 'elpais'],
-  technology: ['heise', 'the-decoder', 'golem', 'netzpolitik', 'hackernews', 'arstechnica', 'theverge', 'mit-tech'],
-  tabloid: ['bild', 'ntv', 'welt'],
-} as const;
-export type Edition = keyof typeof EDITION_SOURCES;
-
-export function applyEditionSources(sources: NewsSource[], edition: Edition): NewsSource[] {
-  const ids = new Set<string>(EDITION_SOURCES[edition] ?? EDITION_SOURCES.balanced);
-  return sources.map(source => source.isCustom || clipSourceIds.has(source.id)
-    ? source
-    : { ...source, subscribed: ids.has(source.id) });
-}
-
 export interface AppPreferences {
   language: LanguageSetting;
   region?: UserRegion;
   contentLanguages?: AppLanguage[];
   preferredFormats?: ContentFormat[];
-  accent: 'system' | 'blue' | 'green' | 'violet';
-  glass: 'subtle' | 'clear' | 'off';
-  corners: 'small' | 'medium' | 'round';
-  cards: 'balanced' | 'compact';
-  textScale: 'small' | 'normal' | 'large';
+  compactMode: boolean;
+  hideMedia?: boolean;
+  autoOfflinePreload?: boolean;
+  mutedSourceIds?: string[];
+  textScale: TextScale;
   motion: 'system' | 'reduced';
   haptics?: boolean;
   home: HomeTab;
   retention: Retention;
-  edition: Edition;
-  sourcePresetApplied?: boolean;
-  hero: boolean;
-  images: boolean;
   topics: NewsCategory[];
   fullTextSourceIds?: string[];
   fullTextDisabledSourceIds?: string[];
@@ -81,18 +61,15 @@ export function resolveFullTextSourceIds(
 export const DEFAULT_PREFERENCES: AppPreferences = {
   language: 'system',
   preferredFormats: [...DEFAULT_CONTENT_FORMATS],
-  accent: 'system',
-  glass: 'subtle',
-  corners: 'medium',
-  cards: 'balanced',
+  compactMode: false,
+  hideMedia: false,
+  autoOfflinePreload: false,
+  mutedSourceIds: [],
   textScale: 'normal',
   motion: 'system',
   haptics: true,
   home: 'Heute',
-  retention: '4',
-  edition: 'balanced',
-  hero: true,
-  images: true,
+  retention: '14',
   topics: [],
   fullTextSourceIds: [...DEFAULT_FREE_FULL_TEXT_SOURCE_IDS],
   fullTextDisabledSourceIds: [],

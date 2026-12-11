@@ -429,16 +429,21 @@ public class OpenNewsAutoMediaService extends MediaLibraryService {
             @NonNull MediaSession session,
             @NonNull MediaSession.ControllerInfo controller
         ) {
+            boolean isAutoCompanion = session.isAutoCompanionController(controller);
+            boolean isAutomotive = session.isAutomotiveController(controller);
             boolean allowed = isAllowedController(
                 controller.getPackageName(),
                 getPackageName(),
                 controller.isTrusted(),
                 session.isMediaNotificationController(controller),
-                session.isAutoCompanionController(controller),
-                session.isAutomotiveController(controller)
+                isAutoCompanion,
+                isAutomotive
             );
             if (!allowed) {
                 return MediaSession.ConnectionResult.reject();
+            }
+            if (isAutoCompanion || isAutomotive) {
+                store.markAutoConnected();
             }
             MediaSession.ConnectionResult base = MediaLibrarySession.Callback.super.onConnect(session, controller);
             SessionCommand replayCmd = new SessionCommand(ACTION_REPLAY_15, Bundle.EMPTY);

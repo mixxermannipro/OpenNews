@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import type { FeedResult, FormatPreferences, NewsArticle, NewsSource } from '../types/news';
+import type { FeedResult, NewsArticle, NewsSource } from '../types/news';
 import { planFeedBatches } from './feedRefresh';
 import { fetchWithRetry } from './fetchWithRetry';
 import { safeStorageGet } from './storage';
@@ -18,28 +18,12 @@ export interface EarlyFeedPrefetch {
 
 let activePrefetch: EarlyFeedPrefetch | null = null;
 
-const DEFAULT_FORMAT_PREFS: FormatPreferences = {
-  rssAtom: true,
-  jsonFeed: true,
-  openData: true,
-  podcasts: false,
-};
-
 function readSubscribedBatchSources(): NewsSource[] {
   const onboarded = safeStorageGet<boolean>('opennews_onboarded', false);
   if (!onboarded) return [];
   const stored = safeStorageGet<NewsSource[]>('opennews_sources', []);
   if (!Array.isArray(stored) || stored.length === 0) return [];
-  const formats = safeStorageGet<FormatPreferences>('opennews_formats', DEFAULT_FORMAT_PREFS);
-  const enabled = new Set<string>([
-    ...(formats.rssAtom !== false ? ['rss', 'atom'] : []),
-    ...(formats.jsonFeed !== false ? ['json'] : []),
-    ...(formats.openData !== false ? ['opendata'] : []),
-    ...(formats.podcasts ? ['podcast'] : []),
-  ]);
-  const subscribed = stored.filter(
-    s => s && typeof s.id === 'string' && s.subscribed && (enabled.has(s.format) || s.isCustom),
-  );
+  const subscribed = stored.filter(s => s && typeof s.id === 'string' && s.subscribed);
   if (!subscribed.length) return [];
   return planFeedBatches(subscribed)[0] ?? [];
 }
