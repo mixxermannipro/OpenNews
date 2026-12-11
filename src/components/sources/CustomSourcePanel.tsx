@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { Download, Globe, Layers, Loader2, Plus, Search, Upload } from 'lucide-react';
+import { Download, Globe, Loader2, Plus, Search, Upload } from 'lucide-react';
 import type { NewsCategory, NewsSource } from '../../types/news';
 import { useI18n } from '../../lib/i18n';
 import { discoverNativeFeeds, publicHttpUrl } from '../../lib/nativeFeed';
@@ -22,7 +22,6 @@ interface CustomSourcePanelProps {
   discoverRequest?: { query: string; seq: number } | null;
   onAddCustomSource: (source: NewsSource) => void;
   onImportSources: (sources: NewsSource[]) => void;
-  onAdvancedSources: () => void;
 }
 
 export const CustomSourcePanel: React.FC<CustomSourcePanelProps> = ({
@@ -30,7 +29,6 @@ export const CustomSourcePanel: React.FC<CustomSourcePanelProps> = ({
   discoverRequest,
   onAddCustomSource,
   onImportSources,
-  onAdvancedSources,
 }) => {
   const { lang, t, categoryLabel } = useI18n();
   const [website, setWebsite] = useState('');
@@ -331,14 +329,6 @@ export const CustomSourcePanel: React.FC<CustomSourcePanelProps> = ({
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             {t('sourcesOpmlExport')}
-          </button>
-          <button
-            type="button"
-            className="choice-pill inline-flex items-center gap-1.5 text-xs"
-            onClick={onAdvancedSources}
-          >
-            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-            {t('sourcesFormats')}
           </button>
         </div>
         {transferStatus && <p role="status" className="text-xs text-[var(--muted)]">{transferStatus}</p>}

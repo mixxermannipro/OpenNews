@@ -195,13 +195,8 @@ function sanitizeCustomSourceMeta(raw: unknown): NewsSource[] {
 
 function sanitizePreferences(raw: unknown): AppPreferences | undefined {
   if (!isObject(raw)) return undefined;
-  const accents = new Set(['system', 'blue', 'green', 'violet']);
-  const glass = new Set(['subtle', 'clear', 'off']);
-  const corners = new Set(['small', 'medium', 'round']);
-  const cards = new Set(['balanced', 'compact']);
   const textScale = new Set(['small', 'normal', 'large']);
   const motion = new Set(['system', 'reduced']);
-  const editions = new Set(['balanced', 'public', 'analysis', 'technology', 'tabloid']);
   const languages = new Set(['system', 'de', 'en', 'fr', 'es', 'it', 'pt']);
 
   const resolvedLang = languages.has(String(raw.language))
@@ -215,28 +210,34 @@ function sanitizePreferences(raw: unknown): AppPreferences | undefined {
   const preferredFormats = Array.isArray(raw.preferredFormats)
     ? resolvePreferredFormats(raw.preferredFormats)
     : DEFAULT_PREFERENCES.preferredFormats;
+  const compactMode = typeof raw.compactMode === 'boolean'
+    ? raw.compactMode
+    : raw.cards === 'compact' || raw.hero === false || raw.images === false;
+  const hideMedia = typeof raw.hideMedia === 'boolean' ? raw.hideMedia : DEFAULT_PREFERENCES.hideMedia;
+  const autoOfflinePreload = typeof raw.autoOfflinePreload === 'boolean' ? raw.autoOfflinePreload : DEFAULT_PREFERENCES.autoOfflinePreload;
+  const mutedSourceIds = sanitizeStringArray(raw.mutedSourceIds, 200, 300);
 
   return {
     language: resolvedLang,
     ...(region && { region }),
     ...(contentLanguages && { contentLanguages }),
     preferredFormats,
-    accent: accents.has(String(raw.accent)) ? (raw.accent as AppPreferences['accent']) : DEFAULT_PREFERENCES.accent,
-    glass: glass.has(String(raw.glass)) ? (raw.glass as AppPreferences['glass']) : DEFAULT_PREFERENCES.glass,
-    corners: corners.has(String(raw.corners)) ? (raw.corners as AppPreferences['corners']) : DEFAULT_PREFERENCES.corners,
-    cards: cards.has(String(raw.cards)) ? (raw.cards as AppPreferences['cards']) : DEFAULT_PREFERENCES.cards,
+    compactMode,
+    hideMedia,
+    autoOfflinePreload,
+    mutedSourceIds,
     textScale: textScale.has(String(raw.textScale)) ? (raw.textScale as AppPreferences['textScale']) : DEFAULT_PREFERENCES.textScale,
     motion: motion.has(String(raw.motion)) ? (raw.motion as AppPreferences['motion']) : DEFAULT_PREFERENCES.motion,
+    ...(typeof raw.haptics === 'boolean' && { haptics: raw.haptics }),
     home: resolveHomeTab(raw.home),
     retention: resolveRetention(raw.retention),
-    edition: editions.has(String(raw.edition)) ? (raw.edition as AppPreferences['edition']) : DEFAULT_PREFERENCES.edition,
-    ...(typeof raw.sourcePresetApplied === 'boolean' && { sourcePresetApplied: raw.sourcePresetApplied }),
-    hero: typeof raw.hero === 'boolean' ? raw.hero : DEFAULT_PREFERENCES.hero,
-    images: typeof raw.images === 'boolean' ? raw.images : DEFAULT_PREFERENCES.images,
     topics: sanitizeStringArray(raw.topics, 40, 20).filter((t): t is NewsCategory =>
       VALID_CATEGORIES.has(t as Exclude<NewsCategory, 'Alle' | 'Für dich'>),
     ),
     fullTextSourceIds: sanitizeStringArray(raw.fullTextSourceIds, 300, 500),
+    ...(Array.isArray(raw.fullTextDisabledSourceIds) && {
+      fullTextDisabledSourceIds: sanitizeStringArray(raw.fullTextDisabledSourceIds, 300, 500),
+    }),
   };
 }
 

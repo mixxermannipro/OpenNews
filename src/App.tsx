@@ -11,6 +11,7 @@ import type {
   AppTab,
   FeedResult,
   NewsArticle,
+  NewsCategory,
   NewsSource,
   PersonalizationProfile,
 } from './types/news';
@@ -38,7 +39,7 @@ import {
 } from './lib/personalization';
 import { articleIdentity, buildHomeSections, distinctArticles, hydrateArticles, mergeFeedArticles, pruneFeedArticles, type HomeStory } from './lib/newsFeed';
 import { DEFAULT_SOURCES, mergeImportedSources } from './lib/catalog';
-import { buildOnboardingRecommendations, type ContentFormat, type UserRegion } from './lib/regionFormat';
+import { buildOnboardingRecommendations, detectUserRegionAndLanguages, type ContentFormat, type UserRegion } from './lib/regionFormat';
 import { planFeedBatches, runWithConcurrency } from './lib/feedRefresh';
 import { fetchWithRetry } from './lib/fetchWithRetry';
 import { consumeInitialFeedPrefetch } from './lib/initialFeedPrefetch';
@@ -94,7 +95,7 @@ type AppLocation = {
   summary?: boolean;
   briefing?: boolean;
 };
-const HOME_LOCATION: AppLocation = { tab: 'home', profile: 'profile', settings: 'formats', saved: 'bookmarks', article: null };
+const HOME_LOCATION: AppLocation = { tab: 'home', profile: 'profile', settings: 'sources', saved: 'bookmarks', article: null };
 
 const INITIAL_ANDROID_AUTO_SETTINGS: AndroidAutoSettings = {
   mode: 'all_audio',
@@ -176,8 +177,6 @@ export default function App() {
     setTheme,
     briefingSettings,
     setBriefingSettings,
-    featureFlags,
-    setFeatureFlags,
     enableFullTextSource,
     disableFullTextSource,
   } = usePreferences();
@@ -256,11 +255,8 @@ export default function App() {
     sources,
     setSources,
     activeSources,
-    formatPrefs,
-    setFormatPrefs,
     feedHealth,
     setFeedHealth,
-    applySourcePreset,
     updateSource,
     toggleSubscribe,
     setSourceSubscriptions,
@@ -268,16 +264,19 @@ export default function App() {
 
   const updatePreferences = (next: AppPreferences) => {
     if (next.home !== preferences.home) setHomeCategory(resolveHomeTab(next.home));
-    if (next.edition !== preferences.edition) applySourcePreset(next.edition);
-    setPreferences({ ...next, sourcePresetApplied: true });
+    setPreferences(next);
   };
 
-  useEffect(() => {
-    if (!preferences.sourcePresetApplied && preferences.edition && preferences.edition !== 'balanced') {
-      applySourcePreset(preferences.edition);
-      setPreferences({ ...preferences, sourcePresetApplied: true });
+  const applyStarterPack = useCallback((pack: { sourceIds: readonly string[]; topics?: readonly NewsCategory[] }, subscribe = true) => {
+    setSourceSubscriptions([...pack.sourceIds], subscribe);
+    if (subscribe && pack.topics && pack.topics.length > 0) {
+      setPreferences(prev => {
+        const currentTopics = Array.isArray(prev.topics) ? prev.topics : [];
+        const merged = [...new Set([...currentTopics, ...pack.topics!])];
+        return merged.length === currentTopics.length ? prev : { ...prev, topics: merged };
+      });
     }
-  }, [preferences, applySourcePreset, setPreferences]);
+  }, [setSourceSubscriptions, setPreferences]);
 
   const [profile, setProfile] = useLocalStorage<PersonalizationProfile>('opennews_profile', createDefaultProfile());
   const {
@@ -289,12 +288,8 @@ export default function App() {
     togglePersistWebKeys,
   } = useAIConfig();
   const {
-    fontSize,
-    setFontSize,
     fontFamily,
     setFontFamily,
-    readerTheme,
-    setReaderTheme,
     newspaperMode,
     setNewspaperMode,
     highlights,
@@ -449,7 +444,6 @@ export default function App() {
     feedHasLoaded,
     initialArticleIds,
     showAlert,
-    pushMonitorEnabled: featureFlags.pushMonitor,
   });
 
   useEffect(() => {
@@ -861,8 +855,22 @@ export default function App() {
     })).catch(() => {});
   }, [activeLanguage, activeMutedRules, activeSources, cachedStorageReady, homeSections, isLoadingFeeds, normalizedProfile.bookmarkedIds, theme]);
 
+  const [androidAutoUsed, setAndroidAutoUsed] = useState(false);
+
   useEffect(() => {
-    if (Capacitor.getPlatform() !== 'android' || !cachedStorageReady || !featureFlags.androidAuto) return;
+    if (Capacitor.getPlatform() !== 'android') return;
+    let active = true;
+    void import('./lib/androidAuto')
+      .then(({ getAndroidAutoStatus }) => getAndroidAutoStatus())
+      .then(status => {
+        if (active && status?.usedInCar) setAndroidAutoUsed(true);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android' || !cachedStorageReady) return;
     const timer = window.setTimeout(() => {
       void import('./lib/androidAuto').then(({ buildAndroidAutoPayload, syncAndroidAuto }) =>
         syncAndroidAuto(
@@ -875,14 +883,16 @@ export default function App() {
             audioPositions,
           }),
         ),
-      ).catch(() => {});
+      ).then(status => {
+        if (status?.usedInCar) setAndroidAutoUsed(true);
+      }).catch(() => {});
     }, 600);
     return () => window.clearTimeout(timer);
-  }, [activeLanguage, allArticles, androidAutoSettings, audioPositions, cachedStorageReady, featureFlags.androidAuto, radioFavorites, sources]);
+  }, [activeLanguage, allArticles, androidAutoSettings, audioPositions, cachedStorageReady, radioFavorites, sources]);
 
   const [sourcesInitialOnlyFailed, setSourcesInitialOnlyFailed] = useState(false);
   const [settingsExpandAdvanced, setSettingsExpandAdvanced] = useState(false);
-  const openSettings = (sec: SettingsSectionTab = 'formats', opts?: { onlyFailed?: boolean; expandAdvanced?: boolean }) => {
+  const openSettings = (sec: SettingsSectionTab = 'sources', opts?: { onlyFailed?: boolean; expandAdvanced?: boolean }) => {
     setSourcesInitialOnlyFailed(Boolean(opts?.onlyFailed));
     setSettingsExpandAdvanced(Boolean(opts?.expandAdvanced));
     navigate({ tab: 'settings', settings: sec });
@@ -1197,19 +1207,15 @@ export default function App() {
       region: opts.region,
       contentLanguages: opts.contentLanguages,
       preferredFormats: opts.preferredFormats,
-      sourcePresetApplied: true,
     }));
     setSources(prev => prev.map(source => ({
       ...source,
       subscribed: source.isCustom ? source.subscribed : selectedSet.has(source.id),
     })));
-    if (opts.enablePodcastsFormat) {
-      setFormatPrefs(prev => (prev.podcasts ? prev : { ...prev, podcasts: true }));
-    }
     if (opts.radioFavoriteIds.length > 0) {
       setRadioFavorites(prev => (prev.length > 0 ? prev : opts.radioFavoriteIds));
     }
-  }, [setPreferences, setSources, setFormatPrefs, setRadioFavorites]);
+  }, [setPreferences, setSources, setRadioFavorites]);
 
   const handleCompleteTailoredOnboarding = useCallback((opts: {
     region: UserRegion;
@@ -1244,6 +1250,15 @@ export default function App() {
       });
     });
   }, [sources, applyTailoredSelection]);
+
+  const handleLoadDefaultFeed = useCallback(() => {
+    const detected = detectUserRegionAndLanguages();
+    handleApplyTailoredSetup({
+      region: preferences.region ?? detected.region,
+      contentLanguages: effectiveContentLanguages,
+      preferredFormats: effectivePreferredFormats,
+    });
+  }, [preferences.region, effectiveContentLanguages, effectivePreferredFormats, handleApplyTailoredSetup]);
 
   const handleUndoDismiss = useCallback(() => {
     if (!undoDismiss) return;
@@ -1661,16 +1676,22 @@ export default function App() {
 
   return (
     <I18nProvider lang={activeLanguage}>
-    <div ref={canvasRef} className={`opennews-canvas ${hasFloatingPlayer ? 'has-mini-player' : ''}`} data-glass={preferences.glass} data-accent={preferences.accent}
-      data-corners={preferences.corners} data-cards={preferences.cards} data-scale={preferences.textScale}
-      data-feed-images={preferences.images}>
+    <div ref={canvasRef} className={`opennews-canvas ${hasFloatingPlayer ? 'has-mini-player' : ''}`}
+      data-cards={preferences.compactMode ? 'compact' : 'balanced'} data-scale={preferences.textScale}
+      data-feed-images={!preferences.compactMode}>
       {!onboarded ? <ErrorBoundary inline><Suspense fallback={<ViewStatus title={t('loadingView')} />}><Onboarding
         {...appearance}
         sources={sources}
         onToggleSource={toggleSubscribe}
         onSetSourceSubscriptions={setSourceSubscriptions}
+        onApplyStarterPack={applyStarterPack}
         onCompleteTailored={handleCompleteTailoredOnboarding}
-        onFinish={() => setOnboarded(true)}
+        onFinish={() => {
+          if (!sources.some(source => source.subscribed)) {
+            handleLoadDefaultFeed();
+          }
+          setOnboarded(true);
+        }}
         onConfigure={() => {
           setOnboarded(true);
           openProfile('preferences');
@@ -1776,9 +1797,9 @@ export default function App() {
             <HomeView
               stories={readerFeedSnapshot ?? homeSections[homeCategory]}
               hasActiveSources={activeSources.length > 0}
-              onOpenBriefing={featureFlags.dailyBriefing ? () => navigate({ briefing: true }) : undefined}
+              onOpenBriefing={() => navigate({ briefing: true })}
               briefingPlaying={briefingActive}
-              showHero={preferences.hero}
+              showHero={!preferences.compactMode}
               selectedCategory={homeCategory}
               onSelectCategory={handleSelectHomeCategory}
               profile={normalizedProfile}
@@ -1844,7 +1865,6 @@ export default function App() {
             <Suspense fallback={<ViewStatus title={t('loadingView')} />}>
               <SavedView
                 aiConfig={aiConfig}
-                weeklyReviewEnabled={featureFlags.weeklyReview}
                 key={savedPage}
                 initialPage={savedPage}
                 history={distinctArticles([...readArticles, ...allArticles.filter(article => normalizedProfile.readIds.includes(article.id))])}
@@ -1891,7 +1911,6 @@ export default function App() {
             <Suspense fallback={<ViewStatus title={t('loadingView')} />}>
               <MediaView
                 aiConfig={aiConfig}
-                featureFlags={featureFlags}
                 articles={mediaArticles}
                 sources={sources}
                 profile={normalizedProfile}
@@ -1935,17 +1954,23 @@ export default function App() {
             <Suspense fallback={<ViewStatus title={t('loadingView')} />}>
               <ProfileView {...appearance} page={profilePage} expandAdvanced={settingsExpandAdvanced} onPage={(page, opts) => openProfile(page, opts)} onBack={goBack}
                 stats={profileStats}
+                sources={sources}
+                onApplyStarterPack={applyStarterPack}
                 onApplyTailoredSetup={handleApplyTailoredSetup}
                 onSaved={() => openSaved('bookmarks')} onHistory={() => openSaved('history')}
                 onSources={() => openSettings('sources')}
                 onAudio={() => openSettings('audio')}
                 onAI={() => openSettings('ai')}
                 onNotifications={() => openSettings('notifications')}
-                onFormats={() => openSettings('formats')}
                 onOpenSettingsSection={(sec, opts) => openSettings(sec, opts)}
                 onResetAlgorithm={() => setProfile(previous => resetProfileWeights(normalizeProfile(previous)))}
-                featureFlags={featureFlags}
-                onUpdateFeatureFlags={setFeatureFlags}
+                aiConfig={aiConfig}
+                onUpdateAIConfig={updateAIConfig}
+                ttsConfig={ttsConfig}
+                onUpdateTTSConfig={updateTTSConfig}
+                persistWebKeys={persistWebKeys}
+                onTogglePersistWebKeys={togglePersistWebKeys}
+                androidAutoUsed={androidAutoUsed}
                 backupControls={
                   <div className="space-y-2">
                     <p>{t('settingsBackupDesc')}</p>
@@ -1964,8 +1989,7 @@ export default function App() {
                   </div>
                 }
                 autoTranslate={autoTranslate} onAutoTranslate={setAutoTranslate}
-                fontSize={fontSize} fontFamily={fontFamily} onFontSize={setFontSize} onFontFamily={setFontFamily}
-                readerTheme={readerTheme} onReaderTheme={setReaderTheme}
+                fontFamily={fontFamily} onFontFamily={setFontFamily}
                 newspaperMode={newspaperMode} onNewspaperMode={setNewspaperMode} />
             </Suspense>
           </ErrorBoundary>
@@ -1988,14 +2012,14 @@ export default function App() {
                 preferredFormats={effectivePreferredFormats}
                 staleSources={staleSources}
                 onDismissStaleSource={handleDismissStaleSource}
-                formatPrefs={formatPrefs}
                 aiConfig={aiConfig}
                 ttsConfig={ttsConfig}
                 backgroundPlayback={backgroundPlayback}
                 onBackgroundPlayback={setBackgroundPlayback}
-                androidAutoSettings={featureFlags.androidAuto ? androidAutoSettings : undefined}
-                onAndroidAutoSettings={featureFlags.androidAuto ? setAndroidAutoSettings : undefined}
-                onRefreshAndroidAuto={featureFlags.androidAuto ? async () => {
+                androidAutoUsed={androidAutoUsed}
+                androidAutoSettings={androidAutoUsed ? androidAutoSettings : undefined}
+                onAndroidAutoSettings={androidAutoUsed ? setAndroidAutoSettings : undefined}
+                onRefreshAndroidAuto={androidAutoUsed ? async () => {
                   const { buildAndroidAutoPayload, refreshAndroidAutoNow, syncAndroidAuto } = await import('./lib/androidAuto');
                   await syncAndroidAuto(
                     buildAndroidAutoPayload({
@@ -2012,12 +2036,12 @@ export default function App() {
                 notifications={notifications}
                 briefingSettings={briefingSettings}
                 onBriefingSettings={setBriefingSettings}
-                onAdvancedSources={() => openSettings('formats')}
                 onImportSources={imported => {
                   setSources(previous => mergeImportedSources(previous, imported));
                 }}
                 onToggleSource={toggleSubscribe}
                 onSetSourceSubscriptions={setSourceSubscriptions}
+                onApplyStarterPack={applyStarterPack}
                 onAddCustomSource={(src) => setSources((prev) => prev.some(source => source.url === src.url) ? prev : [src, ...prev])}
                 onUpdateSource={updateSource}
                 onRemoveCustomSource={(id) =>
@@ -2025,12 +2049,8 @@ export default function App() {
                 }
                 onToggleFullText={(sourceId, enabled) => (enabled ? enableFullTextSource(sourceId) : disableFullTextSource(sourceId))}
                 onRetrySource={handleRetrySource}
-                onUpdateFormatPrefs={setFormatPrefs}
                 onUpdateAIConfig={updateAIConfig}
                 onUpdateTTSConfig={updateTTSConfig}
-                persistWebKeys={persistWebKeys}
-                onTogglePersistWebKeys={togglePersistWebKeys}
-                featureFlags={featureFlags}
                 pushStatus={pushStatus}
                 pushPermissionDenied={pushPermissionDenied}
                 requestingPushPermission={requestingPushPermission}
@@ -2054,14 +2074,13 @@ export default function App() {
       />
 
       {/* Persistent Daily Briefing Dialog + Cross-Tab Mini-Player */}
-      {featureFlags.dailyBriefing && (Boolean(location.briefing) || briefingActive) && (
+      {(Boolean(location.briefing) || briefingActive) && (
         <ErrorBoundary inline resetKey="briefing" onDismiss={goBack}>
           <Suspense fallback={null}>
             <AudioBriefing
               articles={todayLeadArticles}
               config={aiConfig}
               ttsConfig={ttsConfig}
-              cloudTtsEnabled={featureFlags.cloudTts}
               open={Boolean(location.briefing)}
               stopSignal={briefingStopSignal}
               onOpen={() => navigate({ briefing: true })}
@@ -2233,14 +2252,13 @@ export default function App() {
             highlights={highlights}
             aiConfig={aiConfig}
             ttsConfig={ttsConfig}
-            cloudTtsEnabled={featureFlags.cloudTts}
-            fontSize={fontSize}
+            textScale={preferences.textScale}
+            onTextScale={textScale => updatePreferences({ ...preferences, textScale })}
+            theme={theme}
+            onTheme={setTheme}
             fontFamily={fontFamily}
-            readerTheme={readerTheme}
             newspaperMode={newspaperMode}
-            onFontSize={setFontSize}
             onFontFamily={setFontFamily}
-            onReaderTheme={setReaderTheme}
             onNewspaperMode={setNewspaperMode}
             onToggleBookmark={handleToggleBookmark}
             onToggleLike={handleToggleLike}

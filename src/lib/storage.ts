@@ -1,7 +1,7 @@
 import { clearAIResults } from './aiCache';
 
 export const STORAGE_SCHEMA_KEY = 'opennews_storage_schema';
-export const STORAGE_SCHEMA_VERSION = 3;
+export const STORAGE_SCHEMA_VERSION = 5;
 export const STORAGE_QUOTA_EVENT = 'opennews:storage-quota';
 
 function getLocal(): Storage | null {

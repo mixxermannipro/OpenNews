@@ -55,13 +55,13 @@ export interface SourcesManagerProps {
   initialOnlyFailed?: boolean;
   onToggleSource: (sourceId: string) => void;
   onSetSourceSubscriptions: (ids: string[], subscribed: boolean) => void;
+  onApplyStarterPack?: (pack: StarterPack, subscribe: boolean) => void;
   onAddCustomSource: (source: NewsSource) => void;
   onUpdateSource: (sourceId: string, updates: Partial<NewsSource>) => void;
   onRemoveCustomSource: (sourceId: string) => void;
   onImportSources: (sources: NewsSource[]) => void;
   onToggleFullText?: (sourceId: string, enabled: boolean) => void;
   onRetrySource?: (source: NewsSource) => Promise<void> | void;
-  onAdvancedSources: () => void;
 }
 
 export const SourcesManager: React.FC<SourcesManagerProps> = ({
@@ -77,13 +77,13 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
   initialOnlyFailed = false,
   onToggleSource,
   onSetSourceSubscriptions,
+  onApplyStarterPack,
   onAddCustomSource,
   onUpdateSource,
   onRemoveCustomSource,
   onImportSources,
   onToggleFullText,
   onRetrySource,
-  onAdvancedSources,
 }) => {
   const { lang, locale, t, categoryLabel } = useI18n();
 
@@ -189,7 +189,11 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
 
   const handleTogglePack = (pack: StarterPack) => {
     const allActive = pack.sourceIds.every(id => subscribedIds.has(id));
-    onSetSourceSubscriptions([...pack.sourceIds], !allActive);
+    if (onApplyStarterPack) {
+      onApplyStarterPack(pack, !allActive);
+    } else {
+      onSetSourceSubscriptions([...pack.sourceIds], !allActive);
+    }
   };
 
   const startEditingSource = (src: NewsSource) => {
@@ -456,7 +460,6 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
           discoverRequest={discoverRequest}
           onAddCustomSource={onAddCustomSource}
           onImportSources={onImportSources}
-          onAdvancedSources={onAdvancedSources}
         />
       )}
 

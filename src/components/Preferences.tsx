@@ -3,10 +3,10 @@ import {
   ArrowRight,
   Bell,
   Bookmark,
-  BookOpen,
   Check,
   ChevronDown,
   ChevronRight,
+  Code2,
   Compass,
   FileText,
   Globe,
@@ -35,20 +35,16 @@ import { formatBuildInfo } from '../lib/appVersion';
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DEFAULT_PREFERENCES,
-  TOPICS,
   resolveHomeTab,
   resolveRetention,
   type AppPreferences,
-  type Edition,
   type HomeTab,
 } from '../lib/preferences';
 import { APP_LANGUAGES, resolveLanguage, useI18n, type LanguageSetting } from '../lib/i18n';
-import { STARTER_PACKS } from '../lib/catalog';
-import { DEFAULT_FEATURE_FLAGS, type FeatureFlags } from '../lib/featureFlags';
+import { STARTER_PACKS, type StarterPack } from '../lib/catalog';
 import { RADIO_STATIONS } from '../lib/radioCatalog';
 import {
   buildOnboardingRecommendations,
-  DEFAULT_CONTENT_FORMATS,
   detectUserRegionAndLanguages,
   formatRegionBadge,
   getFormatLabel,
@@ -63,9 +59,14 @@ import {
 import { getSettingsCopy } from '../lib/settingsCopy';
 import { triggerHaptic } from '../lib/haptics';
 import { searchSettings, type SettingsRouteTarget } from '../lib/settingsSearch';
-import { SettingsFeatureFlagsCard } from './settings/SettingsFeatureFlagsCard';
-import type { ReaderSurfaceTheme } from '../lib/readerExtras';
-import type { AppLanguage, NewsCategory, NewsSource, ReaderFontFamily, ReaderFontSize, ThemeMode } from '../types/news';
+import type {
+  AIProviderConfig,
+  AppLanguage,
+  NewsSource,
+  ReaderFontFamily,
+  ThemeMode,
+  TTSProviderConfig,
+} from '../types/news';
 
 
 const SUPPORT_EMAIL = (import.meta.env.VITE_SUPPORT_EMAIL ?? '').trim();
@@ -108,7 +109,7 @@ export function ThemeChoices({ theme, onTheme }: Pick<AppearanceProps, 'theme' |
     <div
       className="segmented-control sliding-tabs"
       role="group"
-      aria-label={t('settingsAppearance')}
+      aria-label={t('settingsSectionLook')}
       style={{ '--tab-count': THEME_MODES.length, '--tab-index': activeIndex } as React.CSSProperties}
     >
       <span className="tab-track" aria-hidden="true"><span className="tab-selection" /></span>
@@ -157,33 +158,89 @@ export function LanguageGrid({ value, onChange }: { value: LanguageSetting; onCh
   );
 }
 
-
-export function Appearance({ theme, onTheme, preferences, onPreferences }: AppearanceProps) {
+export function Appearance({
+  theme,
+  onTheme,
+  preferences,
+  onPreferences,
+  fontFamily,
+  onFontFamily,
+  newspaperMode,
+  onNewspaperMode,
+  autoTranslate,
+  onAutoTranslate,
+}: AppearanceProps & {
+  fontFamily?: ReaderFontFamily;
+  onFontFamily?: (value: ReaderFontFamily) => void;
+  newspaperMode?: boolean;
+  onNewspaperMode?: (value: boolean) => void;
+  autoTranslate?: boolean;
+  onAutoTranslate?: (enabled: boolean) => void;
+}) {
   const { lang, t } = useI18n();
   const copy = getSettingsCopy(lang);
-  const languageOptions: Record<LanguageSetting, string> = {
-    system: t('settingsLanguageAuto'),
-    de: 'Deutsch',
-    en: 'English',
-    fr: 'Français',
-    es: 'Español',
-    it: 'Italiano',
-    pt: 'Português',
-  };
   return (
     <div className="space-y-4">
       <ThemeChoices theme={theme} onTheme={onTheme} />
       <div className="settings-group">
         <PreferenceSelect
-          label={t('profileLanguage')}
-          value={preferences.language ?? 'system'}
-          options={languageOptions}
-          onChange={language => onPreferences({ ...preferences, language })}
+          label={t('settingsTextScale')}
+          value={preferences.textScale}
+          options={{ small: 'S', normal: 'M', large: 'L' }}
+          onChange={textScale => onPreferences({ ...preferences, textScale })}
         />
-        <PreferenceSelect label={t('settingsAccent')} value={preferences.accent} options={copy.accentOptions} onChange={accent => onPreferences({ ...preferences, accent })} />
-        <PreferenceSelect label={t('settingsCards')} value={preferences.cards} options={copy.cardOptions} onChange={cards => onPreferences({ ...preferences, cards })} />
-        <PreferenceSelect label={t('settingsTextScale')} value={preferences.textScale} options={{ small: 'S', normal: 'M', large: 'L' }} onChange={textScale => onPreferences({ ...preferences, textScale })} />
-        <PreferenceSelect label={t('settingsAnimations')} value={preferences.motion} options={copy.motionOptions} onChange={motion => onPreferences({ ...preferences, motion })} />
+        {fontFamily && onFontFamily && (
+          <PreferenceSelect
+            label={t('settingsArticleFont')}
+            value={fontFamily}
+            options={{ sans: 'Sans', serif: 'Serif' }}
+            onChange={onFontFamily}
+          />
+        )}
+        <label className="preference-row min-h-[48px] justify-between">
+          <span>{t('settingsCompactMode')}</span>
+          <input
+            type="checkbox"
+            role="switch"
+            data-testid="settings-compact-mode-toggle"
+            checked={Boolean(preferences.compactMode)}
+            aria-describedby="compact-mode-setting-help"
+            onChange={event => {
+              triggerHaptic('toggle');
+              onPreferences({ ...preferences, compactMode: event.target.checked });
+            }}
+          />
+        </label>
+        <p id="compact-mode-setting-help" className="px-4 pb-3 text-xs leading-relaxed text-[var(--muted)]">
+          {t('settingsCompactModeDesc')}
+        </p>
+        {onNewspaperMode && (
+          <>
+            <label className="preference-row min-h-[48px] justify-between">
+              <span>{copy.readerNewspaperLabel}</span>
+              <input
+                type="checkbox"
+                role="switch"
+                data-testid="settings-newspaper-toggle"
+                checked={Boolean(newspaperMode)}
+                aria-describedby="newspaper-mode-help"
+                onChange={event => {
+                  triggerHaptic('toggle');
+                  onNewspaperMode(event.target.checked);
+                }}
+              />
+            </label>
+            <p id="newspaper-mode-help" className="px-4 pb-3 text-xs leading-relaxed text-[var(--muted)]">
+              {copy.readerNewspaperHelp}
+            </p>
+          </>
+        )}
+        <PreferenceSelect
+          label={t('settingsAnimations')}
+          value={preferences.motion}
+          options={copy.motionOptions}
+          onChange={motion => onPreferences({ ...preferences, motion })}
+        />
         <label className="preference-row min-h-[48px] justify-between">
           <span>{copy.hapticsLabel}</span>
           <input
@@ -202,6 +259,20 @@ export function Appearance({ theme, onTheme, preferences, onPreferences }: Appea
         <p id="haptics-setting-help" className="px-4 pb-3 text-xs leading-relaxed text-[var(--muted)]">
           {copy.hapticsHelp}
         </p>
+        {Capacitor.getPlatform() === 'android' && onAutoTranslate && (
+          <label className="preference-row min-h-[48px] justify-between">
+            <span>{copy.autoTranslateAndroid}</span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={Boolean(autoTranslate)}
+              onChange={event => {
+                triggerHaptic('toggle');
+                onAutoTranslate(event.target.checked);
+              }}
+            />
+          </label>
+        )}
       </div>
     </div>
   );
@@ -230,23 +301,25 @@ export function ProfileView({
   onAudio,
   onAI,
   onNotifications,
-  onFormats,
   onOpenSettingsSection,
   onResetAlgorithm,
   onApplyTailoredSetup,
+  sources = [],
+  onApplyStarterPack,
   backupControls,
-  featureFlags = DEFAULT_FEATURE_FLAGS,
-  onUpdateFeatureFlags,
   autoTranslate,
   onAutoTranslate,
-  fontSize,
   fontFamily,
-  onFontSize,
   onFontFamily,
-  readerTheme,
-  onReaderTheme,
   newspaperMode,
   onNewspaperMode,
+  aiConfig,
+  onUpdateAIConfig,
+  ttsConfig,
+  onUpdateTTSConfig,
+  persistWebKeys = false,
+  onTogglePersistWebKeys,
+  androidAutoUsed = false,
   stats,
   ...appearance
 }: AppearanceProps & {
@@ -260,23 +333,25 @@ export function ProfileView({
   onAudio: () => void;
   onAI: () => void;
   onNotifications: () => void;
-  onFormats: () => void;
-  onOpenSettingsSection?: (section: 'sources' | 'audio' | 'ai' | 'notifications' | 'formats', opts?: { expandAdvanced?: boolean }) => void;
+  onOpenSettingsSection?: (section: 'sources' | 'audio' | 'ai' | 'notifications', opts?: { expandAdvanced?: boolean }) => void;
   onResetAlgorithm?: () => void;
   onApplyTailoredSetup?: (opts: { region: UserRegion; contentLanguages: AppLanguage[]; preferredFormats: ContentFormat[] }) => void;
+  sources?: NewsSource[];
+  onApplyStarterPack?: (pack: StarterPack, subscribe: boolean) => void;
   backupControls: ReactNode;
-  featureFlags?: FeatureFlags;
-  onUpdateFeatureFlags?: (next: FeatureFlags) => void;
   autoTranslate: boolean;
   onAutoTranslate: (enabled: boolean) => void;
-  fontSize: ReaderFontSize;
   fontFamily: ReaderFontFamily;
-  onFontSize: (value: ReaderFontSize) => void;
   onFontFamily: (value: ReaderFontFamily) => void;
-  readerTheme?: ReaderSurfaceTheme;
-  onReaderTheme?: (value: ReaderSurfaceTheme) => void;
   newspaperMode?: boolean;
   onNewspaperMode?: (value: boolean) => void;
+  aiConfig?: AIProviderConfig;
+  onUpdateAIConfig?: (config: AIProviderConfig) => void;
+  ttsConfig?: TTSProviderConfig;
+  onUpdateTTSConfig?: (config: TTSProviderConfig) => void;
+  persistWebKeys?: boolean;
+  onTogglePersistWebKeys?: (persist: boolean) => void;
+  androidAutoUsed?: boolean;
   stats?: { sources: number; saved: number; read: number };
 }) {
   const { lang, t, homeTabLabel } = useI18n();
@@ -285,18 +360,19 @@ export function ProfileView({
   const activeLanguageLabel = APP_LANGUAGES.find(item => item.code === lang)?.label ?? 'Deutsch';
   const [recommendedStatus, setRecommendedStatus] = useState('');
   const [settingsQuery, setSettingsQuery] = useState('');
-  const [advancedOpen, setAdvancedOpen] = useState(expandAdvanced);
+  const [developerOpen, setDeveloperOpen] = useState(expandAdvanced);
   const [showAllContentRegions, setShowAllContentRegions] = useState(false);
 
   const isContentPage = page === 'content' || page === 'language' || page === 'feed';
+  const isLookPage = page === 'appearance' || page === 'reader';
 
   const labels: Record<ProfilePage, string> = {
     profile: t('profileTitle'),
     preferences: t('profileSettings'),
     content: t('settingsGroupContent'),
-    appearance: t('settingsAppearance'),
+    appearance: t('settingsSectionLook'),
     feed: t('settingsGroupContent'),
-    reader: t('settingsReader'),
+    reader: t('settingsSectionLook'),
     privacy: t('settingsGroupDataPrivacy'),
     about: t('settingsAbout'),
     topics: t('profileTopics'),
@@ -310,7 +386,7 @@ export function ProfileView({
   }, [page]);
 
   useEffect(() => {
-    if (expandAdvanced) setAdvancedOpen(true);
+    if (expandAdvanced) setDeveloperOpen(true);
   }, [expandAdvanced]);
 
   const deferredSettingsQuery = useDeferredValue(settingsQuery);
@@ -319,9 +395,22 @@ export function ProfileView({
     () => searchSettings(deferredSettingsQuery, t, {
       isAndroid: Capacitor.getPlatform() === 'android',
       isNative: Capacitor.isNativePlatform(),
+      androidAutoUsed,
     }),
-    [deferredSettingsQuery, t],
+    [deferredSettingsQuery, t, androidAutoUsed],
   );
+
+  const subscribedIds = useMemo(
+    () => new Set(sources.filter(s => s.subscribed).map(s => s.id)),
+    [sources],
+  );
+
+  const contentStarterPacks = useMemo(() => {
+    const activeLangs = resolveContentLanguages(preferences.contentLanguages, lang);
+    return STARTER_PACKS
+      .filter(pack => pack.language === 'all' || activeLangs.includes(pack.language as AppLanguage))
+      .slice(0, 4);
+  }, [preferences.contentLanguages, lang]);
 
   const handleOpenSearchTarget = (target: SettingsRouteTarget) => {
     setSettingsQuery('');
@@ -338,20 +427,14 @@ export function ProfileView({
         onAudio();
       } else if (target.section === 'ai') {
         onAI();
-      } else if (target.section === 'notifications') {
-        onNotifications();
       } else {
-        onFormats();
+        onNotifications();
       }
       return;
     }
-    if (target.anchor === 'formats') {
-      onFormats();
-      return;
-    }
-    setAdvancedOpen(true);
+    setDeveloperOpen(true);
     window.setTimeout(() => {
-      const drawer = document.querySelector('[data-testid="settings-advanced-drawer"]');
+      const drawer = document.querySelector('[data-testid="settings-developer-drawer"]');
       drawer?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 50);
   };
@@ -382,6 +465,7 @@ export function ProfileView({
         <h1 ref={title} tabIndex={-1} className="screen-title">{labels[page]}</h1>
         {page === 'profile' && <p className="screen-subtitle">{t('profileSubtitle')}</p>}
         {isContentPage && <p className="screen-subtitle">{t('settingsGroupContentDesc')}</p>}
+        {isLookPage && <p className="screen-subtitle">{t('settingsUnifiedLookDesc')}</p>}
       </header>
       {page === 'profile' && <>
         <div className="settings-group profile-intro">
@@ -402,7 +486,7 @@ export function ProfileView({
         <div className="settings-group">
           {link(t('profileSources'), <Layers aria-hidden="true" />, onSources, stats ? String(stats.sources) : undefined)}
           {link(t('profileTopics'), <Compass aria-hidden="true" />, () => onPage('topics'), preferences.topics.length ? String(preferences.topics.length) : undefined)}
-          {link(t('profileLanguage'), <Globe aria-hidden="true" />, () => onPage('content'), activeLanguageLabel)}
+          {link(t('settingsGroupContent'), <Globe aria-hidden="true" />, () => onPage('content'), activeLanguageLabel)}
           {link(t('profileSettings'), <SlidersHorizontal aria-hidden="true" />, () => onPage('preferences'))}
         </div>
         <div className="settings-group">
@@ -434,22 +518,32 @@ export function ProfileView({
             : [...activeContentLangs, code];
           onPreferences({ ...preferences, contentLanguages: next });
         };
-        const toggleFormat = (fmt: ContentFormat) => {
-          const exists = activeFormats.includes(fmt);
-          const next = exists
-            ? (activeFormats.length > 1 ? activeFormats.filter(f => f !== fmt) : activeFormats)
-            : [...activeFormats, fmt];
-          onPreferences({ ...preferences, preferredFormats: next });
-        };
+
         return (
           <div className="space-y-5">
-            <div className="settings-group space-y-4 p-4">
+            {/* Unified Language & Region Card (only place where App Language, Content Languages & Region live) */}
+            <div className="settings-group space-y-4 p-4" data-testid="settings-language-region-card">
               <div className="space-y-1">
-                <h2 className="text-sm font-bold text-[var(--ink)]">{t('settingsRegionFormats')}</h2>
-                <p className="text-xs text-[var(--muted)]">{t('settingsRegionFormatsDesc')}</p>
+                <h2 className="text-sm font-bold text-[var(--ink)]">{t('profileLanguage')} & {t('onboardingRegionLabel')}</h2>
+                <p className="text-xs leading-relaxed text-[var(--muted)]">{t('settingsLanguageExplain')}</p>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
+                <LanguageGrid
+                  value={preferences.language ?? 'system'}
+                  onChange={language => onPreferences({ ...preferences, language })}
+                />
+                <button
+                  type="button"
+                  className="choice-pill min-h-[44px] text-xs"
+                  aria-pressed={(preferences.language ?? 'system') === 'system'}
+                  onClick={() => onPreferences({ ...preferences, language: 'system' })}
+                >
+                  {t('settingsLanguageAuto')}
+                </button>
+              </div>
+
+              <div className="space-y-2 border-t border-[var(--line)] pt-3">
                 <p className="text-xs font-semibold text-[var(--muted)]">{t('onboardingRegionLabel')}</p>
                 <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('onboardingRegionLabel')}>
                   {visibleRegions.map(code => (
@@ -477,7 +571,7 @@ export function ProfileView({
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2 border-t border-[var(--line)] pt-3">
                 <p className="text-xs font-semibold text-[var(--muted)]">{t('onboardingContentLangsLabel')}</p>
                 <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('onboardingContentLangsLabel')}>
                   {APP_LANGUAGES.map(item => (
@@ -489,23 +583,6 @@ export function ProfileView({
                       className="choice-pill min-h-[44px] text-xs"
                     >
                       {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-[var(--muted)]">{t('onboardingFormatsTitle')}</p>
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('onboardingFormatsTitle')}>
-                  {DEFAULT_CONTENT_FORMATS.map(fmt => (
-                    <button
-                      key={fmt}
-                      type="button"
-                      aria-pressed={activeFormats.includes(fmt)}
-                      onClick={() => toggleFormat(fmt)}
-                      className="choice-pill min-h-[44px] text-xs"
-                    >
-                      {getFormatLabel(fmt, lang)}
                     </button>
                   ))}
                 </div>
@@ -534,26 +611,52 @@ export function ProfileView({
               )}
             </div>
 
-            <div className="settings-group space-y-3 p-4">
-              <LanguageGrid
-                value={preferences.language ?? 'system'}
-                onChange={language => onPreferences({ ...preferences, language })}
-              />
-              <button
-                type="button"
-                className="choice-pill min-h-[44px]"
-                aria-pressed={(preferences.language ?? 'system') === 'system'}
-                onClick={() => onPreferences({ ...preferences, language: 'system' })}
-              >
-                {t('settingsLanguageAuto')}
-              </button>
-            </div>
-
-            <div className="settings-group space-y-3 p-4">
-              <h2 className="text-sm font-bold text-[var(--ink)]">{t('profileTopics')}</h2>
+            {/* Single path for Topics + Starter Packs */}
+            <div className="settings-group space-y-4 p-4">
+              <div className="space-y-1">
+                <h2 className="text-sm font-bold text-[var(--ink)]">{t('profileTopics')}</h2>
+                <p className="text-xs leading-relaxed text-[var(--muted)]">{t('settingsStarterPacksHint')}</p>
+              </div>
               <TopicChoices topics={preferences.topics} onChange={topics => onPreferences({ ...preferences, topics })} />
+
+              {onApplyStarterPack && contentStarterPacks.length > 0 && (
+                <div className="space-y-2 border-t border-[var(--line)] pt-3">
+                  <p className="text-xs font-semibold text-[var(--muted)]">{t('sourcesStarterPacks')}</p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {contentStarterPacks.map(pack => {
+                      const allActive = pack.sourceIds.every(id => subscribedIds.has(id));
+                      return (
+                        <button
+                          key={pack.id}
+                          type="button"
+                          aria-pressed={allActive}
+                          data-selected={allActive || undefined}
+                          onClick={() => onApplyStarterPack(pack, !allActive)}
+                          className="source-pack-card article-card-interactive flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[var(--ink)]">{pack.label}</p>
+                            <p className="truncate text-xs text-[var(--muted)]">{pack.subtitle}</p>
+                          </div>
+                          <span
+                            className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold ${
+                              allActive
+                                ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                                : 'bg-[var(--control)] text-[var(--ink)]'
+                            }`}
+                          >
+                            {allActive ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                            {allActive ? t('sourcesStarterApplied') : pack.sourceIds.length}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
+            {/* Start view, Retention, and single Hide Media switch */}
             <div className="settings-group">
               <PreferenceSelect
                 label={t('settingsStartView')}
@@ -561,58 +664,75 @@ export function ProfileView({
                 options={homeTabOptions}
                 onChange={home => onPreferences({ ...preferences, home })}
               />
-              <label className="preference-row min-h-[48px]">
-                {t('settingsShowHero')}
+              <PreferenceSelect
+                label={t('settingsRetention')}
+                value={resolveRetention(preferences.retention)}
+                options={copy.retentionOptions}
+                onChange={retention => onPreferences({ ...preferences, retention })}
+              />
+              <label className="preference-row min-h-[48px] justify-between">
+                <span>{t('offlinePackAutoLabel')}</span>
                 <input
                   type="checkbox"
-                  checked={preferences.hero}
+                  role="switch"
+                  data-testid="settings-auto-offline-toggle"
+                  checked={Boolean(preferences.autoOfflinePreload)}
+                  aria-describedby="auto-offline-setting-help"
                   onChange={event => {
                     triggerHaptic('toggle');
-                    onPreferences({ ...preferences, hero: event.target.checked });
+                    onPreferences({ ...preferences, autoOfflinePreload: event.target.checked });
                   }}
                 />
               </label>
-              <label className="preference-row min-h-[48px]">
-                {t('settingsShowImages')}
+              <p id="auto-offline-setting-help" className="px-4 pb-3 text-xs leading-relaxed text-[var(--muted)]">
+                {t('offlinePackAutoDesc')}
+              </p>
+              <label className="preference-row min-h-[48px] justify-between">
+                <span>{t('settingsHideMedia')}</span>
                 <input
                   type="checkbox"
-                  checked={preferences.images}
+                  role="switch"
+                  data-testid="settings-hide-media-toggle"
+                  checked={Boolean(preferences.hideMedia)}
+                  aria-describedby="hide-media-setting-help"
                   onChange={event => {
                     triggerHaptic('toggle');
-                    onPreferences({ ...preferences, images: event.target.checked });
+                    onPreferences({ ...preferences, hideMedia: event.target.checked });
                   }}
                 />
               </label>
+              <p id="hide-media-setting-help" className="px-4 pb-3 text-xs leading-relaxed text-[var(--muted)]">
+                {t('settingsHideMediaDesc')}
+              </p>
             </div>
 
-            <details
-              data-testid="content-advanced-drawer"
-              open={expandAdvanced || undefined}
-              className="group settings-group"
-            >
-              <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-[var(--ink)]">
-                <span>{t('settingsAdvancedFeedTitle')}</span>
-                <ChevronDown className="h-4 w-4 text-[var(--muted)] transition-transform group-open:rotate-180" aria-hidden="true" />
-              </summary>
-              <div className="border-t border-[var(--line)]">
-                <PreferenceSelect
-                  label={copy.editionLabel}
-                  value={preferences.edition ?? 'balanced'}
-                  options={Object.fromEntries(Object.entries(copy.editions).map(([key, value]) => [key, value.label])) as Record<Edition, string>}
-                  onChange={edition => onPreferences({ ...preferences, edition })}
-                />
-                <p className="px-4 pb-3 text-xs leading-relaxed text-[var(--muted)]">
-                  {(copy.editions[preferences.edition] ?? copy.editions.balanced).description}
-                </p>
-                <PreferenceSelect
-                  label={t('settingsRetention')}
-                  value={resolveRetention(preferences.retention)}
-                  options={copy.retentionOptions}
-                  onChange={retention => onPreferences({ ...preferences, retention })}
-                />
-                {link(t('sourcesFormats'), <Layers aria-hidden="true" />, onFormats)}
+            {(preferences.mutedSourceIds?.length ?? 0) > 0 && (
+              <div className="settings-group space-y-2 p-4" data-testid="muted-sources-section">
+                <h2 className="text-sm font-bold text-[var(--ink)]">{t('mutedSourcesTitle')}</h2>
+                <div className="divide-y divide-[var(--line)]">
+                  {(preferences.mutedSourceIds ?? []).map(sourceId => {
+                    const sourceObj = sources.find(s => s.id === sourceId);
+                    const label = sourceObj?.name ?? sourceId;
+                    return (
+                      <div key={sourceId} className="flex min-h-[44px] items-center justify-between gap-3 py-1.5">
+                        <span className="truncate text-sm font-medium text-[var(--ink)]">{label}</span>
+                        <button
+                          type="button"
+                          data-testid="unmute-source-btn"
+                          onClick={() => {
+                            const nextMuted = (preferences.mutedSourceIds ?? []).filter(id => id !== sourceId);
+                            onPreferences({ ...preferences, mutedSourceIds: nextMuted });
+                          }}
+                          className="choice-pill min-h-9 shrink-0 px-3 text-xs"
+                        >
+                          {t('unmuteSourceBtn')}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </details>
+            )}
           </div>
         );
       })()}
@@ -696,8 +816,7 @@ export function ProfileView({
                   {t('settingsSectionLook')}
                 </h2>
                 <div className="settings-group">
-                  {link(labels.appearance, <Palette aria-hidden="true" />, () => onPage('appearance'))}
-                  {link(labels.reader, <BookOpen aria-hidden="true" />, () => onPage('reader'))}
+                  {link(t('settingsSectionLook'), <Palette aria-hidden="true" />, () => onPage('appearance'))}
                 </div>
               </div>
 
@@ -712,16 +831,20 @@ export function ProfileView({
                 </div>
               </div>
 
+              {/* Hidden Developer Options */}
               <details
-                data-testid="settings-advanced-drawer"
-                open={advancedOpen}
-                onToggle={event => setAdvancedOpen(event.currentTarget.open)}
+                data-testid="settings-developer-drawer"
+                open={developerOpen}
+                onToggle={event => setDeveloperOpen(event.currentTarget.open)}
                 className="group settings-group"
               >
                 <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-[var(--ink)]">{t('settingsAdvanced')}</p>
-                    <p className="text-xs text-[var(--muted)]">{t('settingsAdvancedDesc')}</p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Code2 size={18} aria-hidden="true" className="shrink-0 text-[var(--muted)]" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[var(--ink)]">{t('settingsDeveloperTitle')}</p>
+                      <p className="text-xs text-[var(--muted)]">{t('settingsDeveloperDesc')}</p>
+                    </div>
                   </div>
                   <ChevronDown
                     size={18}
@@ -730,43 +853,74 @@ export function ProfileView({
                   />
                 </summary>
                 <div className="space-y-4 border-t border-[var(--line)] p-4">
-                  <div className="settings-group">
-                    {link(t('sourcesFormats'), <Layers aria-hidden="true" />, onFormats)}
-                  </div>
-
-                  {onUpdateFeatureFlags && (
-                    <SettingsFeatureFlagsCard
-                      featureFlags={featureFlags}
-                      onUpdateFeatureFlags={onUpdateFeatureFlags}
-                    />
+                  {aiConfig && onUpdateAIConfig && (
+                    <div>
+                      <label htmlFor="ai-endpoint" className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
+                        {t('aiCustomEndpointLabel')}
+                      </label>
+                      <input
+                        id="ai-endpoint"
+                        type="url"
+                        value={aiConfig.customEndpoint || ''}
+                        onChange={(e) => onUpdateAIConfig({ ...aiConfig, customEndpoint: e.target.value })}
+                        placeholder="https://openrouter.ai/api/v1/chat/completions"
+                        className="w-full min-h-[44px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-3.5 text-sm text-[var(--ink)]"
+                      />
+                    </div>
                   )}
 
-                  <div className="liquid-glass rounded-[26px] p-5 space-y-2">
+                  {ttsConfig && onUpdateTTSConfig && (
+                    <div>
+                      <label htmlFor="tts-endpoint" className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
+                        {t('ttsCustomEndpointLabel')}
+                      </label>
+                      <input
+                        id="tts-endpoint"
+                        type="url"
+                        value={ttsConfig.customEndpoint || ''}
+                        onChange={(e) => onUpdateTTSConfig({ ...ttsConfig, customEndpoint: e.target.value })}
+                        placeholder="https://api.groq.com/openai/v1/audio/speech"
+                        className="w-full min-h-[44px] rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-3.5 text-sm text-[var(--ink)]"
+                      />
+                    </div>
+                  )}
+
+                  {!Capacitor.isNativePlatform() && onTogglePersistWebKeys && (
+                    <div className="flex items-start justify-between gap-4 border-t border-[var(--line)] pt-3">
+                      <div className="space-y-1">
+                        <p className="text-xs font-bold text-[var(--ink)]">{copy.webKeysPersistLabel}</p>
+                        <p className="text-xs leading-relaxed text-[var(--muted)]">
+                          {copy.webKeysPersistHelp}
+                        </p>
+                        {!persistWebKeys && (
+                          <p className="text-xs font-medium text-[var(--accent)]">
+                            {copy.webKeysSessionActive}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        data-testid="developer-persist-web-keys-toggle"
+                        aria-checked={persistWebKeys}
+                        aria-label={copy.webKeysPersistLabel}
+                        onClick={() => onTogglePersistWebKeys(!persistWebKeys)}
+                        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                          persistWebKeys ? 'bg-amber-600 dark:bg-amber-500' : 'bg-[var(--control)] ring-1 ring-inset ring-[var(--line)]'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                            persistWebKeys ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="liquid-glass rounded-[22px] p-4 space-y-2">
                     <h3 className="text-sm font-semibold text-[var(--ink)]">{t('settingsDiagnosticsTitle')}</h3>
                     <Suspense fallback={null}><DiagnosticsSettings /></Suspense>
-                  </div>
-
-                  <div className="space-y-2 pt-1">
-                    <button
-                      type="button"
-                      className="choice-pill min-h-[44px]"
-                      onClick={() => {
-                        onPreferences({ ...DEFAULT_PREFERENCES, language: preferences.language, topics: preferences.topics });
-                        appearance.onTheme('system');
-                        onFontSize('normal');
-                        onFontFamily('sans');
-                        onReaderTheme?.('paper');
-                        onNewspaperMode?.(false);
-                        setRecommendedStatus(copy.recommendedApplied);
-                      }}
-                    >
-                      {t('settingsApplyRecommended')}
-                    </button>
-                    {recommendedStatus && (
-                      <p role="status" className="text-xs font-medium text-[var(--accent)]">
-                        {recommendedStatus}
-                      </p>
-                    )}
                   </div>
                 </div>
               </details>
@@ -776,60 +930,16 @@ export function ProfileView({
           )}
         </div>
       )}
-      {page === 'appearance' && <Appearance {...appearance} />}
-      {page === 'reader' && (
-        <div className="space-y-4">
-          <div className="settings-group">
-            <PreferenceSelect label={t('settingsArticleFontSize')} value={fontSize} options={{ normal: 'M', large: 'L', xlarge: 'XL' }} onChange={onFontSize} />
-            <PreferenceSelect label={t('settingsArticleFont')} value={fontFamily} options={{ sans: 'Sans', serif: 'Serif' }} onChange={onFontFamily} />
-            {onReaderTheme && (
-              <PreferenceSelect
-                label={copy.readerThemeLabel}
-                value={readerTheme ?? 'paper'}
-                options={{
-                  paper: t('readerThemePaper'),
-                  sepia: t('readerThemeSepia'),
-                  night: t('readerThemeNight'),
-                  default: t('readerThemeDefault'),
-                }}
-                onChange={onReaderTheme}
-              />
-            )}
-            {onNewspaperMode && (
-              <>
-                <label className="preference-row min-h-[48px] justify-between">
-                  <span>{copy.readerNewspaperLabel}</span>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={Boolean(newspaperMode)}
-                    aria-describedby="newspaper-mode-help"
-                    onChange={event => {
-                      triggerHaptic('toggle');
-                      onNewspaperMode(event.target.checked);
-                    }}
-                  />
-                </label>
-                <p id="newspaper-mode-help" className="px-4 pb-3 text-sm text-[var(--muted)]">
-                  {copy.readerNewspaperHelp}
-                </p>
-              </>
-            )}
-            {Capacitor.getPlatform() === 'android' && (
-              <label className="preference-row min-h-[48px] justify-between">
-                {copy.autoTranslateAndroid}
-                <input
-                  type="checkbox"
-                  checked={autoTranslate}
-                  onChange={event => {
-                    triggerHaptic('toggle');
-                    onAutoTranslate(event.target.checked);
-                  }}
-                />
-              </label>
-            )}
-          </div>
-        </div>
+      {isLookPage && (
+        <Appearance
+          {...appearance}
+          fontFamily={fontFamily}
+          onFontFamily={onFontFamily}
+          newspaperMode={newspaperMode}
+          onNewspaperMode={onNewspaperMode}
+          autoTranslate={autoTranslate}
+          onAutoTranslate={onAutoTranslate}
+        />
       )}
       {page === 'privacy' && (
         <div className="space-y-4">
@@ -851,12 +961,30 @@ export function ProfileView({
           </div>
           <div className="settings-group p-5 space-y-4">
             {backupControls}
-            {onResetAlgorithm && (
-              <div className="border-t border-[var(--line)] pt-3">
+            <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-3">
+              {onResetAlgorithm && (
                 <button type="button" className="choice-pill min-h-[44px]" onClick={onResetAlgorithm}>
                   {t('aiResetAlgorithm')}
                 </button>
-              </div>
+              )}
+              <button
+                type="button"
+                className="choice-pill min-h-[44px]"
+                onClick={() => {
+                  onPreferences({ ...DEFAULT_PREFERENCES, language: preferences.language, topics: preferences.topics });
+                  appearance.onTheme('system');
+                  onFontFamily('sans');
+                  onNewspaperMode?.(false);
+                  setRecommendedStatus(copy.recommendedApplied);
+                }}
+              >
+                {t('settingsApplyRecommended')}
+              </button>
+            </div>
+            {recommendedStatus && (
+              <p role="status" className="text-xs font-medium text-[var(--accent)]">
+                {recommendedStatus}
+              </p>
             )}
           </div>
         </div>
@@ -876,7 +1004,48 @@ export function ProfileView({
           </p>
         </div>
       )}
-      {page === 'topics' && <TopicChoices topics={preferences.topics} onChange={topics => onPreferences({ ...preferences, topics })} />}
+      {page === 'topics' && (
+        <div className="space-y-4">
+          <div className="settings-group space-y-4 p-4">
+            <TopicChoices topics={preferences.topics} onChange={topics => onPreferences({ ...preferences, topics })} />
+            {onApplyStarterPack && contentStarterPacks.length > 0 && (
+              <div className="space-y-2 border-t border-[var(--line)] pt-3">
+                <p className="text-xs leading-relaxed text-[var(--muted)]">{t('settingsStarterPacksHint')}</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {contentStarterPacks.map(pack => {
+                    const allActive = pack.sourceIds.every(id => subscribedIds.has(id));
+                    return (
+                      <button
+                        key={pack.id}
+                        type="button"
+                        aria-pressed={allActive}
+                        data-selected={allActive || undefined}
+                        onClick={() => onApplyStarterPack(pack, !allActive)}
+                        className="source-pack-card article-card-interactive flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[var(--ink)]">{pack.label}</p>
+                          <p className="truncate text-xs text-[var(--muted)]">{pack.subtitle}</p>
+                        </div>
+                        <span
+                          className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold ${
+                            allActive
+                              ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                              : 'bg-[var(--control)] text-[var(--ink)]'
+                          }`}
+                        >
+                          {allActive ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                          {allActive ? t('sourcesStarterApplied') : pack.sourceIds.length}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -896,6 +1065,7 @@ export function Onboarding({
   sources,
   onToggleSource: _onToggleSource,
   onSetSourceSubscriptions,
+  onApplyStarterPack,
   onCompleteTailored,
   onFinish,
   onConfigure,
@@ -904,6 +1074,7 @@ export function Onboarding({
   sources: NewsSource[];
   onToggleSource: (sourceId: string) => void;
   onSetSourceSubscriptions: (ids: string[], subscribed: boolean) => void;
+  onApplyStarterPack?: (pack: StarterPack, subscribe: boolean) => void;
   onCompleteTailored?: (opts: {
     region: UserRegion;
     contentLanguages: AppLanguage[];
@@ -1193,7 +1364,11 @@ export function Onboarding({
                         data-selected={allActive || undefined}
                         onClick={() => {
                           setManualSourcesTouched(true);
-                          onSetSourceSubscriptions([...pack.sourceIds], !allActive);
+                          if (onApplyStarterPack) {
+                            onApplyStarterPack(pack, !allActive);
+                          } else {
+                            onSetSourceSubscriptions([...pack.sourceIds], !allActive);
+                          }
                         }}
                         className="source-pack-card article-card-interactive flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left"
                       >
@@ -1264,7 +1439,7 @@ export function Onboarding({
           <button
             className="choice-pill"
             type="button"
-            onClick={step === 2 ? () => completeWithTailoredSelection(onConfigure) : onFinish}
+            onClick={() => completeWithTailoredSelection(step === 2 ? onConfigure : undefined)}
           >
             {step === 2 ? t('onboardingMoreSettings') : t('onboardingSkip')}
           </button>

@@ -1,6 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import type { DailyBriefingSettings } from '../lib/dailyBriefing';
-import { DEFAULT_FEATURE_FLAGS, resolveFeatureFlags, type FeatureFlags } from '../lib/featureFlags';
 import { resolveLanguage } from '../lib/i18n';
 import { setHapticsEnabled } from '../lib/haptics';
 import {
@@ -36,11 +35,29 @@ export function usePreferences() {
       Array.isArray(raw.fullTextSourceIds) ? raw.fullTextSourceIds : undefined,
       fullTextDisabledSourceIds,
     );
+    const legacyRaw = raw as Record<string, unknown>;
+    const compactMode = typeof raw.compactMode === 'boolean'
+      ? raw.compactMode
+      : legacyRaw.cards === 'compact' || legacyRaw.hero === false || legacyRaw.images === false;
+    const hideMedia = typeof raw.hideMedia === 'boolean' ? raw.hideMedia : false;
+    const autoOfflinePreload = typeof raw.autoOfflinePreload === 'boolean' ? raw.autoOfflinePreload : false;
+    const mutedSourceIds = Array.isArray(raw.mutedSourceIds)
+      ? [...new Set(raw.mutedSourceIds.filter((id): id is string => typeof id === 'string' && id.length > 0))]
+      : [];
     return {
-      ...DEFAULT_PREFERENCES,
-      ...raw,
-      ...(region ? { region } : { region: undefined }),
+      language: raw.language ?? DEFAULT_PREFERENCES.language,
+      ...(region ? { region } : {}),
+      ...(Array.isArray(raw.contentLanguages) ? { contentLanguages: raw.contentLanguages } : {}),
       preferredFormats,
+      compactMode,
+      hideMedia,
+      autoOfflinePreload,
+      mutedSourceIds,
+      textScale: raw.textScale === 'small' || raw.textScale === 'large' ? raw.textScale : 'normal',
+      motion: raw.motion === 'reduced' ? 'reduced' : 'system',
+      haptics: raw.haptics !== false,
+      home: resolveHomeTab(raw.home),
+      retention: resolveRetention(raw.retention),
       topics: Array.isArray(raw.topics) ? raw.topics : DEFAULT_PREFERENCES.topics,
       fullTextSourceIds,
       fullTextDisabledSourceIds,
@@ -72,8 +89,6 @@ export function usePreferences() {
     enabled: false,
     time: '07:30',
   });
-  const [storedFlags, setStoredFlags] = useLocalStorage<FeatureFlags>('opennews_feature_flags', DEFAULT_FEATURE_FLAGS);
-  const featureFlags = useMemo(() => resolveFeatureFlags(storedFlags), [storedFlags]);
 
   const enableFullTextSource = useCallback((sourceId: string) => {
     if (!sourceId) return;
@@ -122,8 +137,6 @@ export function usePreferences() {
     setTheme,
     briefingSettings,
     setBriefingSettings,
-    featureFlags,
-    setFeatureFlags: setStoredFlags,
     enableFullTextSource,
     disableFullTextSource,
   };

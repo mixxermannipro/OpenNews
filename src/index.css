@@ -32,7 +32,7 @@
     --glass-shadow: 0 12px 34px rgb(26 24 20 / 12%), 0 2px 6px rgb(26 24 20 / 6%);
     --accent: #23262e;
     --accent-ink: #fcfbf8;
-    --measure-app: 72rem;
+    --measure-app: 78rem;
     --measure-reader: 66ch;
     --target-min: 44px;
     --radius-pill: 999px;
@@ -95,6 +95,18 @@
     outline: 2px solid var(--accent);
     outline-offset: 3px;
   }
+
+  @media (min-width: 80rem) {
+    :root {
+      --measure-app: 86rem;
+    }
+  }
+
+  @media (min-width: 96rem) {
+    :root {
+      --measure-app: 92rem;
+    }
+  }
 }
 
 :root:has([data-scale="small"]) { font-size: 93.75%; }
@@ -108,15 +120,7 @@
   --radius-card: var(--card-radius);
 }
 
-[data-accent="blue"] { --accent: #1855b1; --accent-ink: #ffffff; }
-[data-accent="green"] { --accent: #165e42; --accent-ink: #ffffff; }
-[data-accent="violet"] { --accent: #633fa0; --accent-ink: #ffffff; }
-.dark [data-accent="blue"] { --accent: #9ec0ff; --accent-ink: #10223b; }
-.dark [data-accent="green"] { --accent: #99dbbc; --accent-ink: #0e281d; }
-.dark [data-accent="violet"] { --accent: #d6bfff; --accent-ink: #241738; }
 .opennews-canvas { accent-color: var(--accent); }
-[data-corners="small"] { --card-radius: 12px; --radius-card: 12px; }
-[data-corners="round"] { --card-radius: 32px; --radius-card: 32px; }
 
 .app-header {
   position: sticky;
@@ -128,13 +132,6 @@
   box-shadow: var(--glass-edge-hairline);
   -webkit-backdrop-filter: var(--glass-filter-bar);
   backdrop-filter: var(--glass-filter-bar);
-}
-
-[data-glass="off"] .app-header {
-  background: var(--canvas);
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 .app-header-inner {
@@ -220,10 +217,11 @@
 
 .app-content h1, .screen-title {
   font-size: clamp(1.9rem, 8vw, 2.75rem);
-  line-height: 1.07;
+  line-height: 1.09;
   letter-spacing: -.04em;
   font-weight: 780;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
   text-wrap: balance;
 }
 
@@ -245,19 +243,6 @@
   box-shadow: var(--glass-shadow), var(--glass-edge-hairline);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
-}
-
-[data-glass="clear"] { --glass-tint: var(--glass-clear); }
-[data-glass="off"] .liquid-glass-dock,
-[data-glass="off"] .glass-icon,
-[data-glass="off"] .mini-audio-player,
-[data-glass="off"] .reader-audio-bar,
-[data-glass="off"] .undo-toast {
-  background: var(--panel);
-  border-color: var(--line);
-  box-shadow: var(--card-shadow);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 .glass-icon {
@@ -322,13 +307,6 @@
     box-shadow: var(--glass-edge-hairline);
     -webkit-backdrop-filter: var(--glass-filter-bar);
     backdrop-filter: var(--glass-filter-bar);
-  }
-
-  [data-glass="off"] .reader-actions {
-    background: var(--canvas);
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 
   .reader-body {
@@ -921,13 +899,6 @@
   backdrop-filter: var(--glass-filter-bar);
 }
 
-[data-glass="off"] .reader-toolbar-glass {
-  background: var(--canvas);
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
 .reader-audio-bar {
   background: var(--glass-tint);
   border-color: var(--glass-edge);
@@ -1172,7 +1143,8 @@
 .reader-prose {
   max-width: var(--measure-reader);
   margin-inline: auto;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
   line-height: 1.76;
   color: color-mix(in srgb, var(--ink) 92%, var(--canvas));
 }
@@ -1316,7 +1288,8 @@
   border-radius: var(--card-radius);
   background: var(--panel);
   text-align: center;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
   animation: screen-appear var(--motion-screen) var(--motion-ease);
 }
 
@@ -1437,131 +1410,7 @@
   transform: none;
 }
 
-/* ── Reader Surface Themes (Paper [Default], Sepia, Night) ── */
-/* Complete semantic token overrides so Paper/Sepia stay crisp even in Dark Mode,
-   and Night stays deep & legible even in Light Mode — including all 4 accent presets. */
-:is(.reader-surface, .reader-summary)[data-reader-theme="paper"] {
-  color-scheme: light;
-  --canvas: #f4f2ec;
-  --bg: #f4f2ec;
-  --panel: #fbfaf6;
-  --panel-2: #eae7df;
-  --surface: #fbfaf6;
-  --surface-2: #eae7df;
-  --control: #e8e5dd;
-  --line: #d9d5cb;
-  --border: #d9d5cb;
-  --hairline: #d9d5cb;
-  --ink: #1a1917;
-  --ink-soft: #383631;
-  --muted: #5d5a52;
-  --glass-tint: rgb(251 250 246 / 88%);
-  --glass-clear: rgb(251 250 246 / 74%);
-  --glass-edge: rgb(255 255 255 / 90%);
-  --glass: var(--glass-tint);
-  --card-shadow: 0 1px 2px rgb(26 25 23 / 5%), 0 6px 20px rgb(26 25 23 / 5%);
-  --accent: #23262e;
-  --accent-ink: #fbfaf6;
-  --danger: #b42318;
-  --success: #0f6b43;
-  background-color: var(--canvas);
-  color: var(--ink);
-}
-
-[data-accent="blue"] :is(.reader-surface, .reader-summary)[data-reader-theme="paper"] {
-  --accent: #1855b1;
-  --accent-ink: #ffffff;
-}
-[data-accent="green"] :is(.reader-surface, .reader-summary)[data-reader-theme="paper"] {
-  --accent: #165e42;
-  --accent-ink: #ffffff;
-}
-[data-accent="violet"] :is(.reader-surface, .reader-summary)[data-reader-theme="paper"] {
-  --accent: #633fa0;
-  --accent-ink: #ffffff;
-}
-
-:is(.reader-surface, .reader-summary)[data-reader-theme="sepia"] {
-  color-scheme: light;
-  --canvas: #f5edd9;
-  --bg: #f5edd9;
-  --panel: #fbf6ea;
-  --panel-2: #ece0c8;
-  --surface: #fbf6ea;
-  --surface-2: #ece0c8;
-  --control: #eadcc3;
-  --line: #d9c8ab;
-  --border: #d9c8ab;
-  --hairline: #d9c8ab;
-  --ink: #2b2116;
-  --ink-soft: #4b3c2a;
-  --muted: #5d4b37;
-  --glass-tint: rgb(251 246 234 / 88%);
-  --glass-clear: rgb(251 246 234 / 74%);
-  --glass-edge: rgb(255 252 245 / 86%);
-  --glass: var(--glass-tint);
-  --card-shadow: 0 1px 2px rgb(68 48 22 / 6%), 0 6px 20px rgb(68 48 22 / 6%);
-  --accent: #6c431f;
-  --accent-ink: #fbf6ea;
-  --danger: #9f1f15;
-  --success: #145c38;
-  background-color: var(--canvas);
-  color: var(--ink);
-}
-
-[data-accent="blue"] :is(.reader-surface, .reader-summary)[data-reader-theme="sepia"] {
-  --accent: #1c4e96;
-  --accent-ink: #fbf6ea;
-}
-[data-accent="green"] :is(.reader-surface, .reader-summary)[data-reader-theme="sepia"] {
-  --accent: #1b5c3e;
-  --accent-ink: #fbf6ea;
-}
-[data-accent="violet"] :is(.reader-surface, .reader-summary)[data-reader-theme="sepia"] {
-  --accent: #5f3c91;
-  --accent-ink: #fbf6ea;
-}
-
-:is(.reader-surface, .reader-summary)[data-reader-theme="night"] {
-  color-scheme: dark;
-  --canvas: #08090c;
-  --bg: #08090c;
-  --panel: #111319;
-  --panel-2: #181b24;
-  --surface: #111319;
-  --surface-2: #181b24;
-  --control: #1c202a;
-  --line: #2a2f3c;
-  --border: #2a2f3c;
-  --hairline: #2a2f3c;
-  --ink: #eceef2;
-  --ink-soft: #c7ccd6;
-  --muted: #a1aab9;
-  --glass-tint: rgb(17 19 25 / 88%);
-  --glass-clear: rgb(24 27 36 / 74%);
-  --glass-edge: rgb(255 255 255 / 14%);
-  --glass: var(--glass-tint);
-  --card-shadow: 0 1px 2px rgb(0 0 0 / 34%), 0 6px 20px rgb(0 0 0 / 26%);
-  --accent: #eceef2;
-  --accent-ink: #0f1116;
-  --danger: #ff8a8a;
-  --success: #6ee7b7;
-  background-color: var(--canvas);
-  color: var(--ink);
-}
-
-[data-accent="blue"] :is(.reader-surface, .reader-summary)[data-reader-theme="night"] {
-  --accent: #9ec0ff;
-  --accent-ink: #10223b;
-}
-[data-accent="green"] :is(.reader-surface, .reader-summary)[data-reader-theme="night"] {
-  --accent: #99dbbc;
-  --accent-ink: #0e281d;
-}
-[data-accent="violet"] :is(.reader-surface, .reader-summary)[data-reader-theme="night"] {
-  --accent: #d6bfff;
-  --accent-ink: #241738;
-}
+/* Reader surface automatically follows the unified App theme (--canvas / --panel / --ink). */
 
 /* ── Newspaper Focus Mode (Zeitungsmodus) ── */
 .reader-newspaper {

@@ -1,7 +1,9 @@
 package io.opennews.app;
 
+import android.app.UiModeManager;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -34,6 +36,7 @@ final class AutoAudioStore {
     private static final String KEY_CACHED_EPISODES = "cachedEpisodesJson";
     private static final String KEY_LAST_REFRESH = "lastRefreshAt";
     private static final String KEY_LAST_PLAYED = "lastPlayedJson";
+    private static final String KEY_LAST_AUTO_CONNECTED = "lastAutoConnectedAt";
 
     static final String MODE_ALL_AUDIO = "all_audio";
     static final String MODE_SUBSCRIBED_ONLY = "subscribed_only";
@@ -450,6 +453,23 @@ final class AutoAudioStore {
         return EpisodeEntry.fromJson(obj.optJSONObject("episode"));
     }
 
+    synchronized void markAutoConnected() {
+        prefs.edit().putLong(KEY_LAST_AUTO_CONNECTED, System.currentTimeMillis()).apply();
+    }
+
+    synchronized boolean isUsedInCar() {
+        if (prefs.getLong(KEY_LAST_AUTO_CONNECTED, 0L) > 0L) {
+            return true;
+        }
+        try {
+            UiModeManager uiModeManager = (UiModeManager) appContext.getSystemService(Context.UI_MODE_SERVICE);
+            if (uiModeManager != null && uiModeManager.getCurrentModeType() == Configuration.UI_MODE_TYPE_CAR) {
+                return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
     synchronized JSONObject getStatusJson() {
         JSONObject status = new JSONObject();
         try {
@@ -464,6 +484,7 @@ final class AutoAudioStore {
             status.put("radioStations", AutoAudioCatalog.RADIO_STATIONS.size());
             status.put("queueCount", getQueueEpisodes().size());
             status.put("lastRefreshAt", getLastRefreshAt());
+            status.put("usedInCar", isUsedInCar());
         } catch (JSONException ignored) {}
         return status;
     }

@@ -6,16 +6,15 @@ export type SettingsGroupId =
   | 'audio'
   | 'notifications'
   | 'appearance'
-  | 'reader'
   | 'ai'
   | 'privacy'
   | 'about'
-  | 'advanced';
+  | 'developer';
 
 export type SettingsRouteTarget =
-  | { kind: 'profile'; page: 'content' | 'appearance' | 'reader' | 'privacy' | 'about' | 'topics' | 'language'; expandAdvanced?: boolean }
-  | { kind: 'settings'; section: 'sources' | 'audio' | 'ai' | 'notifications' | 'formats'; expandAdvanced?: boolean }
-  | { kind: 'advanced'; anchor?: 'recommended' | 'featureFlags' | 'formats' | 'diagnostics' };
+  | { kind: 'profile'; page: 'content' | 'appearance' | 'privacy' | 'about' | 'topics'; expandAdvanced?: boolean }
+  | { kind: 'settings'; section: 'sources' | 'audio' | 'ai' | 'notifications'; expandAdvanced?: boolean }
+  | { kind: 'developer'; anchor?: 'endpoints' | 'webKeys' | 'diagnostics' };
 
 export interface SettingsRegistryItem {
   id: string;
@@ -27,6 +26,7 @@ export interface SettingsRegistryItem {
   synonyms: readonly string[];
   advanced?: boolean;
   androidOnly?: boolean;
+  androidAutoOnly?: boolean;
   webOnly?: boolean;
 }
 
@@ -43,23 +43,31 @@ export interface SettingsSearchHit {
  * Synonyms cover German, English, and key terms across FR/ES/IT/PT.
  */
 export const SETTINGS_REGISTRY: readonly SettingsRegistryItem[] = [
-  // Inhalte (Content, Country, Languages, Formats, Topics, Start view)
+  // Inhalte & Sprache (Language, Content languages, Region, Topics, Starter packs, Start view, Hide Media)
   {
-    id: 'content-region-formats',
+    id: 'content-language-region',
     group: 'content',
     groupLabelKey: 'settingsGroupContent',
-    titleKey: 'settingsRegionFormats',
-    descKey: 'settingsRegionFormatsDesc',
+    titleKey: 'profileLanguage',
+    descKey: 'settingsLanguageExplain',
     target: { kind: 'profile', page: 'content' },
-    synonyms: ['land', 'region', 'country', 'pays', 'pais', 'paese', 'sprache', 'sprachen', 'language', 'languages', 'langue', 'idioma', 'lingua', 'formate', 'formats', 'dach', 'deutschland', 'oesterreich', 'schweiz', 'text', 'audio', 'video', 'radio'],
+    synonyms: [
+      'sprache', 'app sprache', 'inhaltssprache', 'inhaltssprachen', 'land', 'region', 'country',
+      'language', 'languages', 'langue', 'idioma', 'lingua', 'deutsch', 'english', 'francais',
+      'espanol', 'italiano', 'portugues', 'systemsprache', 'dach', 'deutschland', 'oesterreich', 'schweiz',
+    ],
   },
   {
     id: 'content-topics',
     group: 'content',
     groupLabelKey: 'settingsGroupContent',
     titleKey: 'profileTopics',
+    descKey: 'settingsStarterPacksHint',
     target: { kind: 'profile', page: 'content' },
-    synonyms: ['themen', 'interessen', 'topics', 'interests', 'categories', 'kategorien', 'politik', 'wirtschaft', 'technologie', 'sport', 'kultur'],
+    synonyms: [
+      'themen', 'interessen', 'topics', 'interests', 'categories', 'kategorien',
+      'starterpakete', 'starter packs', 'politik', 'wirtschaft', 'technologie', 'sport', 'kultur',
+    ],
   },
   {
     id: 'content-start-view',
@@ -67,24 +75,16 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryItem[] = [
     groupLabelKey: 'settingsGroupContent',
     titleKey: 'settingsStartView',
     target: { kind: 'profile', page: 'content' },
-    synonyms: ['startseite', 'start', 'home', 'heute', 'fuer dich', 'neueste', 'today', 'for you', 'latest', 'feed', 'aufmacher', 'hero', 'bilder', 'images', 'vorschaubilder', 'thumbnails'],
+    synonyms: ['startseite', 'start', 'home', 'heute', 'fuer dich', 'neueste', 'today', 'for you', 'latest', 'feed', 'aufbewahrung', 'retention', 'tage', 'days'],
   },
   {
-    id: 'content-images',
+    id: 'content-hide-media',
     group: 'content',
     groupLabelKey: 'settingsGroupContent',
-    titleKey: 'settingsShowImages',
+    titleKey: 'settingsHideMedia',
+    descKey: 'settingsHideMediaDesc',
     target: { kind: 'profile', page: 'content' },
-    synonyms: ['bilder', 'vorschaubilder', 'fotos', 'images', 'thumbnails', 'datensparen', 'data saver', 'hero', 'aufmacher'],
-  },
-  {
-    id: 'content-feed-advanced',
-    group: 'content',
-    groupLabelKey: 'settingsGroupContent',
-    titleKey: 'settingsAdvancedFeedTitle',
-    target: { kind: 'profile', page: 'content', expandAdvanced: true },
-    synonyms: ['aufbewahrung', 'retention', 'tage', 'days', 'redaktion', 'edition', 'voreinstellung', 'preset', 'speicherdauer', 'feed'],
-    advanced: true,
+    synonyms: ['medien', 'media', 'medien ausblenden', 'hide media', 'radio', 'clips', 'podcasts', 'video', 'audio', 'navigation', 'tab'],
   },
 
   // Quellen (Sources)
@@ -95,10 +95,10 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryItem[] = [
     titleKey: 'sourcesTitle',
     descKey: 'sourcesSubtitle',
     target: { kind: 'settings', section: 'sources' },
-    synonyms: ['quellen', 'feeds', 'abos', 'abonnieren', 'abbestellen', 'unsubscribe', 'sources', 'subscriptions', 'starterpakete', 'starter packs', 'opml', 'import', 'export', 'volltext', 'full text', 'rss', 'atom', 'eigene quelle', 'custom feed', 'fuer dich'],
+    synonyms: ['quellen', 'feeds', 'abos', 'abonnieren', 'abbestellen', 'unsubscribe', 'sources', 'subscriptions', 'starterpakete', 'starter packs', 'opml', 'import', 'export', 'volltext', 'full text', 'rss', 'atom', 'eigene quelle', 'custom feed'],
   },
 
-  // Audio & Sprache (Voice / TTS, Background Playback, Android Auto)
+  // Audio & Sprache (Voice / TTS, Background Playback, Android Auto if used)
   {
     id: 'audio-tts',
     group: 'audio',
@@ -106,7 +106,7 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryItem[] = [
     titleKey: 'ttsTitle',
     descKey: 'ttsSubtitle',
     target: { kind: 'settings', section: 'audio' },
-    synonyms: ['vorlesen', 'stimme', 'stimmen', 'sprache', 'tts', 'speech', 'voice', 'read aloud', 'audio', 'briefing', 'cloud stimme', 'systemstimme', 'openai', 'elevenlabs', 'google', 'groq', 'endpunkt', 'endpoint'],
+    synonyms: ['vorlesen', 'stimme', 'stimmen', 'tts', 'speech', 'voice', 'read aloud', 'audio', 'briefing', 'cloud stimme', 'systemstimme', 'openai', 'elevenlabs', 'google', 'groq'],
   },
   {
     id: 'audio-bg-playback',
@@ -125,6 +125,7 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryItem[] = [
     target: { kind: 'settings', section: 'audio' },
     synonyms: ['android auto', 'auto', 'car', 'fahrzeug', 'wlan', 'prebuffer', 'autoplay', 'warteschlange'],
     androidOnly: true,
+    androidAutoOnly: true,
   },
 
   // Benachrichtigungen (Notifications)
@@ -137,40 +138,38 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryItem[] = [
     synonyms: ['benachrichtigungen', 'hinweise', 'push', 'notifications', 'alerts', 'eilmeldungen', 'breaking', 'ruhezeit', 'zeitfenster', 'quiet hours', 'test', 'intervall', 'tagesbriefing', 'daily briefing', 'notificaciones', 'notifiche'],
   },
 
-  // Darstellung (Appearance)
+  // Aussehen & Lesen (Unified Appearance & Reading)
   {
     id: 'appearance-theme',
     group: 'appearance',
-    groupLabelKey: 'settingsAppearance',
-    titleKey: 'settingsAppearance',
+    groupLabelKey: 'settingsSectionLook',
+    titleKey: 'settingsSectionLook',
+    descKey: 'settingsUnifiedLookDesc',
     target: { kind: 'profile', page: 'appearance' },
-    synonyms: ['darstellung', 'design', 'theme', 'dark', 'dark mode', 'dunkel', 'dunkelmodus', 'hell', 'light', 'system', 'nacht', 'akzent', 'akzentfarbe', 'accent', 'farbe', 'color', 'karten', 'kompakt', 'compact', 'animation', 'animationen', 'motion', 'reduced motion', 'bewegung', 'haptik', 'haptics', 'haptic', 'vibration', 'vibrieren', 'tactile', 'feedback', 'apparence', 'apariencia', 'aspetto'],
-  },
-  {
-    id: 'appearance-language',
-    group: 'appearance',
-    groupLabelKey: 'settingsAppearance',
-    titleKey: 'profileLanguage',
-    target: { kind: 'profile', page: 'appearance' },
-    synonyms: ['sprache', 'app sprache', 'language', 'deutsch', 'english', 'francais', 'espanol', 'italiano', 'portugues', 'systemsprache', 'langue', 'idioma', 'lingua'],
+    synonyms: [
+      'aussehen', 'darstellung', 'lesen', 'reader', 'design', 'theme', 'dark', 'dark mode',
+      'dunkel', 'dunkelmodus', 'hell', 'light', 'system', 'nacht', 'animation', 'animationen',
+      'motion', 'reduced motion', 'bewegung', 'haptik', 'haptics', 'vibration',
+      'schriftart', 'serif', 'sans', 'zeitungsmodus', 'newspaper', 'spalten', 'uebersetzen', 'translate',
+      'apparence', 'apariencia', 'aspetto', 'lecture', 'lectura', 'lettura',
+    ],
   },
   {
     id: 'appearance-text-scale',
     group: 'appearance',
-    groupLabelKey: 'settingsAppearance',
+    groupLabelKey: 'settingsSectionLook',
     titleKey: 'settingsTextScale',
     target: { kind: 'profile', page: 'appearance' },
-    synonyms: ['schrift', 'schriftgroesse', 'textgroesse', 'font', 'font size', 'text size', 'scale', 'groesser', 'kleiner', 'barrierefreiheit', 'accessibility'],
+    synonyms: ['schrift', 'schriftgroesse', 'textgroesse', 'font', 'font size', 'text size', 'scale', 'groesser', 'kleiner', 'barrierefreiheit', 'accessibility', 'artikel'],
   },
-
-  // Lesen (Reader)
   {
-    id: 'reader-typography',
-    group: 'reader',
-    groupLabelKey: 'settingsReader',
-    titleKey: 'settingsReader',
-    target: { kind: 'profile', page: 'reader' },
-    synonyms: ['lesen', 'reader', 'artikel', 'schrift', 'schriftart', 'serif', 'sans', 'schriftgroesse', 'font', 'lesethema', 'papier', 'paper', 'sepia', 'nacht', 'night', 'zeitungsmodus', 'newspaper', 'spalten', 'uebersetzen', 'translate', 'auto translate', 'lecture', 'lectura', 'lettura'],
+    id: 'appearance-compact-mode',
+    group: 'appearance',
+    groupLabelKey: 'settingsSectionLook',
+    titleKey: 'settingsCompactMode',
+    descKey: 'settingsCompactModeDesc',
+    target: { kind: 'profile', page: 'appearance' },
+    synonyms: ['kompakt', 'kompaktmodus', 'compact', 'compact mode', 'karten', 'bilder', 'vorschaubilder', 'images', 'thumbnails', 'aufmacher', 'hero', 'datensparen', 'data saver'],
   },
 
   // KI (optional)
@@ -192,15 +191,6 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryItem[] = [
     target: { kind: 'settings', section: 'ai' },
     synonyms: ['ki', 'ai', 'ia', 'byok', 'api', 'api key', 'api-key', 'schluessel', 'key', 'gemini', 'openai', 'claude', 'anthropic', 'mistral', 'groq', 'zusammenfassung', 'summary', 'stil', 'style', 'modell', 'model', 'auto summarize'],
   },
-  {
-    id: 'ai-advanced-endpoints',
-    group: 'ai',
-    groupLabelKey: 'settingsGroupAIOptional',
-    titleKey: 'settingsAdvancedAITitle',
-    target: { kind: 'settings', section: 'ai', expandAdvanced: true },
-    synonyms: ['endpunkt', 'endpoint', 'custom endpoint', 'eigener endpunkt', 'openrouter', 'ollama', 'hosting', 'self host', 'sessionstorage', 'localstorage', 'dauerhaft speichern', 'persist keys', 'web key'],
-    advanced: true,
-  },
 
   // Daten & Datenschutz (Data & Privacy)
   {
@@ -210,7 +200,7 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryItem[] = [
     titleKey: 'settingsGroupDataPrivacy',
     descKey: 'settingsBackupDesc',
     target: { kind: 'profile', page: 'privacy' },
-    synonyms: ['daten', 'datenschutz', 'privacy', 'backup', 'sicherung', 'export', 'import', 'exportieren', 'importieren', 'json', 'lesezeichen', 'radio nutzung', 'radio loeschen', 'confidentialite', 'privacidad', 'privacidade', 'kontakt', 'impressum'],
+    synonyms: ['daten', 'datenschutz', 'privacy', 'backup', 'sicherung', 'export', 'import', 'exportieren', 'importieren', 'json', 'lesezeichen', 'radio nutzung', 'radio loeschen', 'confidentialite', 'privacidad', 'privacidade', 'kontakt', 'impressum', 'standard', 'empfohlen', 'defaults', 'zuruecksetzen'],
   },
 
   // Über (About)
@@ -223,44 +213,25 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryItem[] = [
     synonyms: ['ueber', 'about', 'version', 'build', 'lizenz', 'license', 'agpl', 'open source', 'quellcode', 'source code', 'github', 'impressum', 'imprint', 'a propos', 'acerca', 'informazioni', 'sobre'],
   },
 
-  // Erweitert (Collapsed Advanced Drawer)
+  // Entwickler-Optionen (Collapsed Developer Drawer)
   {
-    id: 'advanced-formats',
-    group: 'advanced',
-    groupLabelKey: 'settingsAdvanced',
-    titleKey: 'sourcesFormats',
-    descKey: 'publicSourcesDesc',
-    target: { kind: 'advanced', anchor: 'formats' },
-    synonyms: ['rss', 'atom', 'json', 'json feed', 'open data', 'podcasts', 'protokoll', 'protokolle', 'feed formate', 'quellenoptionen', 'erweitert', 'advanced'],
+    id: 'developer-endpoints',
+    group: 'developer',
+    groupLabelKey: 'settingsDeveloperTitle',
+    titleKey: 'settingsDeveloperTitle',
+    descKey: 'settingsDeveloperDesc',
+    target: { kind: 'developer', anchor: 'endpoints' },
+    synonyms: ['entwickler', 'developer', 'endpunkt', 'endpoint', 'custom endpoint', 'eigener endpunkt', 'openrouter', 'ollama', 'hosting', 'self host', 'tts endpunkt', 'ki endpunkt', 'sessionstorage', 'localstorage', 'dauerhaft speichern', 'persist keys', 'web key'],
     advanced: true,
   },
   {
-    id: 'advanced-feature-flags',
-    group: 'advanced',
-    groupLabelKey: 'settingsAdvanced',
-    titleKey: 'featureFlagsTitle',
-    descKey: 'featureFlagsDesc',
-    target: { kind: 'advanced', anchor: 'featureFlags' },
-    synonyms: ['module', 'optionale module', 'feature flags', 'flags', 'experimentell', 'experimental', 'live radio', 'clips', 'wochenrueckblick', 'weekly review', 'cloud tts', 'push monitor', 'erweitert', 'advanced'],
-    advanced: true,
-  },
-  {
-    id: 'advanced-diagnostics',
-    group: 'advanced',
-    groupLabelKey: 'settingsAdvanced',
+    id: 'developer-diagnostics',
+    group: 'developer',
+    groupLabelKey: 'settingsDeveloperTitle',
     titleKey: 'settingsDiagnosticsTitle',
     descKey: 'diagLocalDesc',
-    target: { kind: 'advanced', anchor: 'diagnostics' },
-    synonyms: ['diagnose', 'diagnostics', 'fehler', 'fehlerprotokoll', 'protokoll', 'log', 'logs', 'debug', 'bug', 'bericht', 'report', 'erweitert', 'advanced'],
-    advanced: true,
-  },
-  {
-    id: 'advanced-recommended-defaults',
-    group: 'advanced',
-    groupLabelKey: 'settingsAdvanced',
-    titleKey: 'settingsApplyRecommended',
-    target: { kind: 'advanced', anchor: 'recommended' },
-    synonyms: ['standard', 'standards', 'empfohlen', 'recommended', 'zuruecksetzen', 'defaults', 'reset', 'werkseinstellungen', 'erweitert', 'advanced'],
+    target: { kind: 'developer', anchor: 'diagnostics' },
+    synonyms: ['diagnose', 'diagnostics', 'fehler', 'fehlerprotokoll', 'protokoll', 'log', 'logs', 'debug', 'bug', 'bericht', 'report', 'entwickler', 'developer'],
     advanced: true,
   },
 ];
@@ -281,7 +252,7 @@ export function normalizeSettingsQuery(input: string): string {
 export function searchSettings(
   query: string,
   t: (key: TranslationKey) => string,
-  options: { isAndroid?: boolean; isNative?: boolean } = {},
+  options: { isAndroid?: boolean; isNative?: boolean; androidAutoUsed?: boolean } = {},
 ): SettingsSearchHit[] {
   const normalized = normalizeSettingsQuery(query);
   if (!normalized) return [];
@@ -292,6 +263,7 @@ export function searchSettings(
 
   for (const item of SETTINGS_REGISTRY) {
     if (item.androidOnly && !options.isAndroid) continue;
+    if (item.androidAutoOnly && !options.androidAutoUsed) continue;
     if (item.webOnly && options.isNative) continue;
 
     const title = t(item.titleKey);

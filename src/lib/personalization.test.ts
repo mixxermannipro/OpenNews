@@ -175,11 +175,11 @@ test('older stories stay available in Neueste without filling Heute or Für dich
   assert.deepEqual(sections, { Heute: [], 'Für dich': [], Neueste: [{ lead: older, reports: [older] }] });
 });
 
-test('feed retention expires at the chosen cutoff and falls back to four days', () => {
+test('feed retention expires at the chosen cutoff and falls back to fourteen days', () => {
   const expired = { ...sampleArticles[0], publishedAt: new Date(nowMs - 4 * DAY_MS).toISOString() };
   const fresh = { ...sampleArticles[1], publishedAt: new Date(nowMs - 4 * DAY_MS + 1).toISOString() };
-  assert.equal(resolveRetention(undefined), '4');
-  assert.equal(resolveRetention('invalid'), '4');
+  assert.equal(resolveRetention(undefined), '14');
+  assert.equal(resolveRetention('invalid'), '14');
   assert.deepEqual(pruneFeedArticles([expired, fresh], '4', nowMs), [fresh]);
   assert.deepEqual(pruneFeedArticles([expired, fresh], '7', nowMs), [expired, fresh]);
 });
