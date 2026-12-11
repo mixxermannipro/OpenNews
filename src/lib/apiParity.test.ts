@@ -554,4 +554,57 @@ describe('Backend security hardening', () => {
       await new Promise<void>(resolve => server.close(() => resolve()));
     }
   });
+
+  it('handles X-Forwarded-For and Forwarded headers without ValidationErrors and resists IP spoofing when trust proxy is off', async () => {
+    const app = createApp();
+    const server = http.createServer(app);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+      server.close();
+      throw new Error('Failed to bind test server');
+    }
+    const loggedErrors: string[] = [];
+    const origError = console.error;
+    console.error = (...args: unknown[]) => {
+      loggedErrors.push(args.map(String).join(' '));
+    };
+    try {
+      for (let i = 0; i < RATE_LIMIT_FEED_FORCE.limit; i++) {
+        const spoofIp = `203.0.113.${i + 1}`;
+        const res: Response = await fetch(`http://127.0.0.1:${address.port}/api/feeds/fetch`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'sec-fetch-site': 'same-origin',
+            'x-forwarded-for': spoofIp,
+            forwarded: `for=${spoofIp};proto=https`,
+          },
+          body: JSON.stringify({ feeds: [], force: true }),
+        });
+        assert.equal(res.status, 200);
+      }
+
+      // Spoofing a new forwarded IP must still hit the 429 rate limit when OPENNEWS_TRUST_PROXY is unset
+      const blocked = await fetch(`http://127.0.0.1:${address.port}/api/feeds/fetch`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'sec-fetch-site': 'same-origin',
+          'x-forwarded-for': '198.51.100.99',
+          forwarded: 'for=198.51.100.99;proto=https',
+        },
+        body: JSON.stringify({ feeds: [], force: true }),
+      });
+      assert.equal(blocked.status, 429);
+      assert.equal(
+        loggedErrors.some(line => /ERR_ERL_UNEXPECTED_X_FORWARDED_FOR|ERR_ERL_FORWARDED_HEADER|ValidationError/i.test(line)),
+        false,
+        `Unexpected express-rate-limit validation error logged: ${loggedErrors.join('\n')}`,
+      );
+    } finally {
+      console.error = origError;
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
 });

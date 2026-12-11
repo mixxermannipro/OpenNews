@@ -1,6 +1,6 @@
 import express from 'express';
 import helmet from 'helmet';
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { fetchPublic, readPublicText } from './src/lib/publicHttp.ts';
 import {
   ArticleExtractHttpError,
@@ -183,10 +183,22 @@ export function createApp(options: ServerAppOptions = {}) {
     next();
   });
 
+  // Use Express's resolved req.ip (direct socket address unless OPENNEWS_TRUST_PROXY is configured)
+  // with ipKeyGenerator for IPv6 subnet normalization, and silence forwarded-header ValidationErrors
+  // when running behind platform reverse proxies that attach X-Forwarded-For and RFC 7239 Forwarded.
+  const rateLimitKeyGenerator = (req: express.Request): string =>
+    ipKeyGenerator(req.ip || req.socket.remoteAddress || '127.0.0.1');
+  const rateLimitValidate = {
+    xForwardedForHeader: false,
+    forwardedHeader: false,
+  } as const;
+
   const feedForceLimiter = !options.disableRateLimit
     ? rateLimit({
         windowMs: RATE_LIMIT_FEED_FORCE.windowMs,
         limit: RATE_LIMIT_FEED_FORCE.limit,
+        keyGenerator: rateLimitKeyGenerator,
+        validate: rateLimitValidate,
         skip: (req) => !(req.body && typeof req.body === 'object' && !Array.isArray(req.body) && (req.body as Record<string, unknown>).force === true),
         standardHeaders: 'draft-8',
         legacyHeaders: false,
@@ -198,6 +210,8 @@ export function createApp(options: ServerAppOptions = {}) {
     app.use('/api', rateLimit({
       windowMs: RATE_LIMIT_GENERAL.windowMs,
       limit: RATE_LIMIT_GENERAL.limit,
+      keyGenerator: rateLimitKeyGenerator,
+      validate: rateLimitValidate,
       skip: (req) => req.path === '/health',
       standardHeaders: 'draft-8',
       legacyHeaders: false,
@@ -206,6 +220,8 @@ export function createApp(options: ServerAppOptions = {}) {
     app.use('/api/ai/proxy', rateLimit({
       windowMs: RATE_LIMIT_AI.windowMs,
       limit: RATE_LIMIT_AI.limit,
+      keyGenerator: rateLimitKeyGenerator,
+      validate: rateLimitValidate,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
       message: { error: 'Zu viele KI-Anfragen. Bitte versuche es gleich erneut.' },
@@ -213,6 +229,8 @@ export function createApp(options: ServerAppOptions = {}) {
     app.use('/api/tts/proxy', rateLimit({
       windowMs: RATE_LIMIT_TTS.windowMs,
       limit: RATE_LIMIT_TTS.limit,
+      keyGenerator: rateLimitKeyGenerator,
+      validate: rateLimitValidate,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
       message: { error: 'Zu viele Vorlese-Anfragen. Bitte versuche es gleich erneut.' },

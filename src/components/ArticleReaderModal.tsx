@@ -37,7 +37,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-
+import type { BookmarkCollectionsState } from '../lib/bookmarkCollections';
 import type {
   AIProviderConfig,
   AISummaryResult,
@@ -132,6 +132,10 @@ interface ArticleReaderModalProps {
   onEnableFullText?: (sourceId: string) => void;
   onDisableFullText?: (sourceId: string) => void;
   onOfflineChange?: () => void;
+  bookmarkCollections?: BookmarkCollectionsState;
+  onSetBookmarkFolder?: (articleId: string, folderId: string | undefined) => void;
+  onAddBookmarkTag?: (articleId: string, tag: string) => void;
+  onRemoveBookmarkTag?: (articleId: string, tag: string) => void;
 }
 
 function renderWithHighlights(text: string, quotes: string[]): React.ReactNode {
@@ -199,6 +203,10 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   onEnableFullText,
   onDisableFullText,
   onOfflineChange,
+  bookmarkCollections,
+  onSetBookmarkFolder,
+  onAddBookmarkTag,
+  onRemoveBookmarkTag,
 }: ArticleReaderModalProps) => {
   const { lang, locale, t, categoryLabel, formatRelative } = useI18n();
   const copy = useMemo(() => getReaderCopy(lang), [lang]);
@@ -216,6 +224,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const [compactHeader, setCompactHeader] = useState(false);
   const [showTypography, setShowTypography] = useState(false);
   const [twoColumns, setTwoColumns] = useState(true);
+  const [readerTagDraft, setReaderTagDraft] = useState('');
   const typographyRef = useRef<HTMLDivElement>(null);
 
   // Lock background page scroll cleanly while reader is open
@@ -1114,6 +1123,82 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               onDismissResumeBanner={() => setResumeBannerPct(null)}
               copy={copy}
             />
+
+            {isBookmarked && bookmarkCollections && (onSetBookmarkFolder || onAddBookmarkTag) && (() => {
+              const meta = bookmarkCollections.items[article.id];
+              return (
+                <div
+                  data-testid="reader-bookmark-organize"
+                  className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] px-3 py-2 text-xs"
+                >
+                  <span className="inline-flex items-center gap-1 font-semibold text-[var(--muted)]">
+                    <Folder size={13} className="text-[var(--accent)]" aria-hidden="true" />
+                    {t('bookmarkOrganizeBtn')}:
+                  </span>
+                  {onSetBookmarkFolder && (
+                    <select
+                      data-testid="reader-bookmark-folder-select"
+                      aria-label={t('bookmarkFolderLabel')}
+                      value={meta?.folderId ?? ''}
+                      onChange={event => onSetBookmarkFolder(article.id, event.target.value || undefined)}
+                      className="preference-input min-h-8 rounded-full px-2.5 text-xs font-semibold"
+                    >
+                      <option value="">{t('bookmarkNoFolder')}</option>
+                      {bookmarkCollections.folders.map(folder => (
+                        <option key={folder.id} value={folder.id}>{folder.name}</option>
+                      ))}
+                    </select>
+                  )}
+                  {(meta?.tags ?? []).map(tag => (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center gap-0.5 rounded-full bg-[var(--control)] px-2 py-0.5 font-medium text-[var(--accent)]"
+                    >
+                      #{tag}
+                      {onRemoveBookmarkTag && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveBookmarkTag(article.id, tag)}
+                          aria-label={`#${tag} ${t('sourcesDelete')}`}
+                          className="ml-0.5 text-[var(--muted)] hover:text-rose-500"
+                        >
+                          <X size={11} aria-hidden="true" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                  {onAddBookmarkTag && (
+                    <form
+                      onSubmit={event => {
+                        event.preventDefault();
+                        if (!readerTagDraft.trim()) return;
+                        onAddBookmarkTag(article.id, readerTagDraft);
+                        setReaderTagDraft('');
+                      }}
+                      className="inline-flex items-center gap-1"
+                    >
+                      <Tag size={12} className="text-[var(--muted)]" aria-hidden="true" />
+                      <input
+                        type="text"
+                        data-testid="reader-bookmark-tag-input"
+                        value={readerTagDraft}
+                        onChange={event => setReaderTagDraft(event.target.value)}
+                        placeholder={t('bookmarkTagPlaceholder')}
+                        className="preference-input min-h-8 w-28 rounded-full px-2.5 text-xs sm:w-36"
+                      />
+                      <button
+                        type="submit"
+                        data-testid="reader-bookmark-tag-add"
+                        disabled={!readerTagDraft.trim()}
+                        className="choice-pill min-h-8 px-2.5 text-xs disabled:opacity-50"
+                      >
+                        +
+                      </button>
+                    </form>
+                  )}
+                </div>
+              );
+            })()}
 
             <ReaderChapterBar
               items={headingItems}

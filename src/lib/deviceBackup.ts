@@ -13,6 +13,8 @@ import type {
 } from '../types/news';
 import type { MutedKeywordRule } from './keywordFilter';
 import type { ArticleHighlight, AudioPositionEntry, ReadingProgressEntry } from './readerExtras';
+import { sanitizeSmartFeeds, type SmartFeed } from './smartFeeds';
+import { sanitizeBookmarkCollections, type BookmarkCollectionsState } from './bookmarkCollections';
 
 const LIMIT_BYTES = 5_000_000;
 const reactionKeys = ['likedIds', 'dislikedIds', 'bookmarkedIds'] as const;
@@ -33,6 +35,8 @@ export interface DeviceBackupExtras {
   radioFavorites?: string[];
   readingProgress?: Record<string, ReadingProgressEntry>;
   audioPositions?: Record<string, AudioPositionEntry>;
+  smartFeeds?: SmartFeed[];
+  bookmarkCollections?: BookmarkCollectionsState;
 }
 
 export interface ParsedDeviceBackup {
@@ -49,6 +53,8 @@ export interface ParsedDeviceBackup {
   radioFavorites: string[];
   readingProgress: Record<string, ReadingProgressEntry>;
   audioPositions: Record<string, AudioPositionEntry>;
+  smartFeeds: SmartFeed[];
+  bookmarkCollections?: BookmarkCollectionsState;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -409,6 +415,8 @@ export function createDeviceBackup(
     radioFavorites: extras.radioFavorites ?? [],
     readingProgress: extras.readingProgress ?? {},
     audioPositions: extras.audioPositions ?? {},
+    ...(extras.smartFeeds?.length ? { smartFeeds: extras.smartFeeds } : {}),
+    ...(extras.bookmarkCollections ? { bookmarkCollections: extras.bookmarkCollections } : {}),
   };
 
   return JSON.stringify(payload, null, 2);
@@ -487,5 +495,7 @@ export function parseDeviceBackup(text: string): ParsedDeviceBackup {
     radioFavorites: sanitizeStringArray(data.radioFavorites, 200, 200),
     readingProgress: sanitizeReadingProgress(data.readingProgress),
     audioPositions: sanitizeAudioPositions(data.audioPositions),
+    smartFeeds: sanitizeSmartFeeds(data.smartFeeds),
+    ...(data.bookmarkCollections ? { bookmarkCollections: sanitizeBookmarkCollections(data.bookmarkCollections) } : {}),
   };
 }

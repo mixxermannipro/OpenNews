@@ -4,6 +4,12 @@ import { pushSources } from '../lib/catalog';
 import { useI18n } from '../lib/i18n';
 import type { MutedKeywordRule } from '../lib/keywordFilter';
 import { articleIdentity } from '../lib/newsFeed';
+import {
+  buildWebBreakingSyncPayload,
+  findBreakingAlertCandidates,
+  isWithinAlertWindow,
+  syncWebBreakingAlertsToServiceWorker,
+} from '../lib/webBreakingAlerts';
 import type { NewsArticle, NewsSource, NotificationSettings } from '../types/news';
 import { useLocalStorage } from './useLocalStorage';
 
@@ -13,14 +19,12 @@ export function useNotifications({
   feedHasLoaded,
   initialArticleIds,
   showAlert,
-  pushMonitorEnabled = true,
 }: {
   activeSources: NewsSource[];
   activeMutedRules: MutedKeywordRule[];
   feedHasLoaded: React.MutableRefObject<boolean>;
   initialArticleIds: React.MutableRefObject<Set<string>>;
   showAlert: (title: string, source: string) => void;
-  pushMonitorEnabled?: boolean;
 }) {
   const { t } = useI18n();
   const [notifications, setNotifications] = useLocalStorage<NotificationSettings>('opennews_notifications', {
@@ -42,9 +46,37 @@ export function useNotifications({
   );
 
   const configurePush = useCallback(async (settings: NotificationSettings) => {
-    if (Capacitor.getPlatform() !== 'android') return;
-    const effectiveSettings = pushMonitorEnabled ? settings : { ...settings, enabled: false };
     const version = ++pushSyncVersion.current;
+    if (Capacitor.getPlatform() !== 'android') {
+      const mutedKeywords = activeMutedRules.map(rule => rule.keyword);
+      const seenIds = [...initialArticleIds.current, ...announcedArticles.current];
+      const payload = buildWebBreakingSyncPayload(settings, activeSources, mutedKeywords, seenIds);
+      const capability = await syncWebBreakingAlertsToServiceWorker(payload);
+      if (version !== pushSyncVersion.current) return;
+      if (!settings.enabled) {
+        setPushPermissionDenied(false);
+        setPushStatus('');
+        return;
+      }
+      if (capability === 'permission-denied' || (typeof Notification !== 'undefined' && Notification.permission === 'denied')) {
+        setPushPermissionDenied(true);
+        setPushStatus(t('notifBrowserBlocked'));
+        return;
+      }
+      setPushPermissionDenied(false);
+      if (!activeSources.some(source => source.format !== 'podcast')) {
+        setPushStatus(t('notifNeedSource'));
+        return;
+      }
+      const mins = settings.intervalMinutes ?? 30;
+      setPushStatus(
+        capability === 'periodic-sync'
+          ? t('notifWebPeriodicActive', { mins })
+          : t('notifWebOpenTabOnly'),
+      );
+      return;
+    }
+
     try {
       const { NewsPush } = await import('../lib/newsPush');
       const feeds = activeSources
@@ -60,13 +92,12 @@ export function useNotifications({
         }));
       const mutedKeywords = activeMutedRules.map(rule => rule.keyword);
       const { status, mode } = await NewsPush.configure({
-        ...effectiveSettings,
+        ...settings,
         sources: pushSourceIds,
         feeds,
         mutedKeywords,
       });
-      if (!effectiveSettings.enabled || version !== pushSyncVersion.current) {
-        if (!pushMonitorEnabled) setPushStatus('');
+      if (!settings.enabled || version !== pushSyncVersion.current) {
         return;
       }
       setPushPermissionDenied(status === 'denied');
@@ -88,7 +119,7 @@ export function useNotifications({
         setPushStatus(t('notifConnectError'));
       }
     }
-  }, [activeMutedRules, activeSources, pushMonitorEnabled, pushSourceIds, t]);
+  }, [activeMutedRules, activeSources, pushSourceIds, t]);
 
   useEffect(() => {
     const sync = () => { if (!document.hidden) void configurePush(notifications); };
@@ -102,14 +133,16 @@ export function useNotifications({
   }, [configurePush, notifications]);
 
   const checkForAlert = useCallback((articles: NewsArticle[]) => {
-    if (!pushMonitorEnabled) return;
     const firstLoad = !feedHasLoaded.current;
     const now = new Date();
-    const time = now.toTimeString().slice(0, 5);
-    const from = notifications.from ?? '00:00';
-    const until = notifications.until ?? '23:59';
-    const withinWindow = from <= until ? time >= from && time <= until : time >= from || time <= until;
-    let candidate: NewsArticle | undefined;
+    const seenBefore = new Set<string>([
+      ...announcedArticles.current,
+      ...initialArticleIds.current,
+    ]);
+    const candidates = findBreakingAlertCandidates(articles, notifications, seenBefore, {
+      nowMs: now.getTime(),
+      mutedKeywords: activeMutedRules.map(rule => rule.keyword),
+    });
     for (const article of articles) {
       const identity = articleIdentity(article);
       if (announcedArticles.current.has(identity) || initialArticleIds.current.has(identity)) continue;
@@ -118,19 +151,9 @@ export function useNotifications({
         const oldest = announcedArticles.current.values().next().value;
         if (oldest !== undefined) announcedArticles.current.delete(oldest);
       }
-      const age = now.getTime() - Date.parse(article.publishedAt);
-      if (
-        !candidate
-        && age >= 0
-        && age <= 2 * 60 * 60_000
-        && (notifications.breakingOnly
-          ? article.isBreaking
-          : !notifications.topics.length || notifications.topics.includes(article.category))
-      ) {
-        candidate = article;
-      }
     }
-    if (!firstLoad && notifications.enabled && withinWindow && candidate) {
+    const candidate = candidates[0];
+    if (!firstLoad && notifications.enabled && isWithinAlertWindow(now, notifications.from ?? '00:00', notifications.until ?? '23:59') && candidate) {
       if (document.visibilityState === 'visible') {
         showAlert(candidate.title, candidate.sourceName);
       } else if (
@@ -139,11 +162,15 @@ export function useNotifications({
         && Notification.permission === 'granted'
       ) {
         const tag = articleIdentity(candidate);
+        const articleUrl = candidate.link
+          ? `/?openArticle=${encodeURIComponent(candidate.link)}`
+          : '/';
         void navigator.serviceWorker?.ready
           ?.then(reg => reg.showNotification(candidate.title, {
             body: candidate.sourceName,
             icon: '/pwa-192x192.png',
             tag,
+            data: { articleLink: candidate.link, url: articleUrl },
           }))
           .catch(() => {
             try {
@@ -154,7 +181,7 @@ export function useNotifications({
           });
       }
     }
-  }, [feedHasLoaded, initialArticleIds, notifications, pushMonitorEnabled, showAlert]);
+  }, [activeMutedRules, feedHasLoaded, initialArticleIds, notifications, showAlert]);
 
   const handleNotificationSettings = useCallback(async (next: NotificationSettings) => {
     if (Capacitor.getPlatform() === 'android' && next.enabled && !notifications.enabled) {
@@ -185,8 +212,10 @@ export function useNotifications({
       try {
         const perm = await Notification.requestPermission();
         if (perm === 'denied') {
+          setPushPermissionDenied(true);
           setPushStatus(t('notifBrowserBlocked'));
         } else if (perm === 'granted') {
+          setPushPermissionDenied(false);
           setPushStatus(t('notifBrowserEnabled'));
         }
       } catch {
@@ -211,11 +240,20 @@ export function useNotifications({
     } else {
       showAlert(t('notifActiveAlert'), 'OpenNews · Test');
       if ('Notification' in window && Notification.permission === 'granted') {
-        try {
-          new Notification('OpenNews · Test', { body: t('notifBrowserEnabled'), tag: 'opennews-test' });
-        } catch {
-          // Ignore Notification constructor errors in headless environments
-        }
+        void navigator.serviceWorker?.ready
+          ?.then(reg => reg.showNotification('OpenNews · Test', {
+            body: t('notifBrowserEnabled'),
+            icon: '/pwa-192x192.png',
+            tag: 'opennews-test',
+            data: { url: '/' },
+          }))
+          .catch(() => {
+            try {
+              new Notification('OpenNews · Test', { body: t('notifBrowserEnabled'), tag: 'opennews-test' });
+            } catch {
+              // Ignore Notification constructor errors in headless environments
+            }
+          });
       }
     }
   }, [showAlert, t]);

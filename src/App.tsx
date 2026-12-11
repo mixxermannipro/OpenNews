@@ -73,6 +73,20 @@ import { I18nProvider, translate, useLanguageDictionary } from './lib/i18n';
 import type { ProfilePage } from './components/Preferences';
 import { createMuteRule, filterMutedArticles, pruneExpiredMutes, type MuteDuration, type MutedKeywordRule } from './lib/keywordFilter';
 import { resolveNeighborArticles } from './lib/readerExtras';
+import { SMART_FEEDS_STORAGE_KEY, sanitizeSmartFeeds, type SmartFeed } from './lib/smartFeeds';
+import {
+  BOOKMARK_COLLECTIONS_STORAGE_KEY,
+  addArticleBookmarkTag,
+  createBookmarkFolder,
+  createDefaultBookmarkCollections,
+  deleteBookmarkFolder,
+  removeArticleBookmarkTag,
+  sanitizeBookmarkCollections,
+  setArticleBookmarkFolder,
+  type BookmarkCollectionsState,
+} from './lib/bookmarkCollections';
+import { listOfflineArticleLinks } from './lib/offlineArticle';
+import { downloadArticlesForOffline, type OfflinePackProgress } from './lib/offlinePack';
 import type { ActiveAudioTrack } from './components/MiniAudioPlayer';
 import type { PlayableMedia } from './lib/articleMedia';
 
@@ -306,6 +320,33 @@ export default function App() {
 
   const [mutedKeywords, setMutedKeywords] = useLocalStorage<MutedKeywordRule[]>('opennews_muted_keywords', []);
   const [trackedKeywords, setTrackedKeywords] = useLocalStorage<string[]>('opennews_tracked_keywords', []);
+  const [rawSmartFeeds, setSmartFeeds] = useLocalStorage<SmartFeed[]>(SMART_FEEDS_STORAGE_KEY, []);
+  const smartFeeds = useMemo(() => sanitizeSmartFeeds(rawSmartFeeds), [rawSmartFeeds]);
+  const [activeSmartFeedId, setActiveSmartFeedId] = useState<string | null>(null);
+  const [rawBookmarkCollections, setBookmarkCollections] = useLocalStorage<BookmarkCollectionsState>(
+    BOOKMARK_COLLECTIONS_STORAGE_KEY,
+    createDefaultBookmarkCollections(),
+  );
+  const bookmarkCollections = useMemo(
+    () => sanitizeBookmarkCollections(rawBookmarkCollections),
+    [rawBookmarkCollections],
+  );
+  const [offlineLinks, setOfflineLinks] = useState<Set<string>>(() => new Set());
+  const [offlinePackProgress, setOfflinePackProgress] = useState<OfflinePackProgress | null>(null);
+  const [offlinePackStatus, setOfflinePackStatus] = useState('');
+  const offlinePackAbortRef = useRef<AbortController | null>(null);
+  const offlineStatusTimerRef = useRef<number | undefined>(undefined);
+  const [mutedSourceToast, setMutedSourceToast] = useState<{ sourceId: string; sourceName: string } | null>(null);
+  const mutedSourceTimerRef = useRef<number | undefined>(undefined);
+  const [pendingOpenArticleLink, setPendingOpenArticleLink] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const link = new URLSearchParams(window.location.search).get('openArticle');
+      return link && link.trim() ? link.trim() : null;
+    } catch {
+      return null;
+    }
+  });
   const [radioFavorites, setRadioFavorites] = useLocalStorage<string[]>('opennews_radio_favorites', []);
   const [radioPlayCounts, setRadioPlayCounts] = useLocalStorage<Record<string, number>>(RADIO_PLAY_COUNTS_STORAGE_KEY, {});
   const [androidAutoSettings, setAndroidAutoSettings] = useLocalStorage<AndroidAutoSettings>(
@@ -657,12 +698,17 @@ export default function App() {
     setIsLoadingFeeds(false);
   }, []);
 
+  const mutedSourceIds = useMemo(
+    () => new Set(preferences.mutedSourceIds ?? []),
+    [preferences.mutedSourceIds],
+  );
+
   const activeArticles = useMemo(() => {
     const activeIds = new Set(activeSources.map(source => source.id));
     const pruned = pruneFeedArticles(cachedLiveArticles, retention, feedClock)
-      .filter(article => activeIds.has(article.sourceId));
+      .filter(article => activeIds.has(article.sourceId) && !mutedSourceIds.has(article.sourceId));
     return filterMutedArticles(pruned, activeMutedRules, feedClock);
-  }, [activeSources, cachedLiveArticles, feedClock, retention, activeMutedRules]);
+  }, [activeSources, cachedLiveArticles, feedClock, retention, activeMutedRules, mutedSourceIds]);
 
   const [mediaOrder, setMediaOrder] = useState<string[]>([]);
   useEffect(() => {
@@ -786,13 +832,52 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [onboarded]);
 
-  // Gentle, data-saving background offline preloading (strict session budget of 3 text articles)
+  const refreshOfflineLinks = useCallback(async () => {
+    try {
+      const links = await listOfflineArticleLinks();
+      setOfflineLinks(new Set(links));
+    } catch {
+      // Ignore IndexedDB unavailability
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshOfflineLinks();
+  }, [refreshOfflineLinks]);
+
+  useEffect(() => () => {
+    offlinePackAbortRef.current?.abort();
+    window.clearTimeout(offlineStatusTimerRef.current);
+    window.clearTimeout(mutedSourceTimerRef.current);
+  }, []);
+
+  // Gentle, data-saving background offline preloading (auto-offline pack when enabled, else 3-article budget)
   useEffect(() => {
     if (!onboarded || !cachedStorageReady || isLoadingFeeds || !homeSections.Heute.length) return;
     const controller = new AbortController();
     let idleId: number | undefined;
     const startPreload = () => {
       const allowedFullText = new Set(preferences.fullTextSourceIds ?? []);
+      if (preferences.autoOfflinePreload && navigator.onLine) {
+        const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+        if (connection?.saveData || connection?.effectiveType === '2g' || connection?.effectiveType === 'slow-2g') {
+          return;
+        }
+        void downloadArticlesForOffline(allArticles, {
+          maxCount: 15,
+          manual: false,
+          readIds: new Set(normalizedProfile.readIds),
+          fullTextSourceIds: allowedFullText,
+          signal: controller.signal,
+        })
+          .then(result => {
+            if (!controller.signal.aborted && result.newlySaved > 0) {
+              void refreshOfflineLinks();
+            }
+          })
+          .catch(() => {});
+        return;
+      }
       if (allowedFullText.size === 0) return;
       const todayLeads = homeSections.Heute.slice(0, 4).map(story => story.lead).filter(a => allowedFullText.has(a.sourceId));
       const prioritySaved = distinctArticles([
@@ -807,6 +892,9 @@ export default function App() {
             signal: controller.signal,
           }),
         )
+        .then(() => {
+          if (!controller.signal.aborted) void refreshOfflineLinks();
+        })
         .catch(() => {});
     };
     const timer = window.setTimeout(() => {
@@ -823,7 +911,7 @@ export default function App() {
       if (idleId !== undefined && typeof cic === 'function') cic(idleId);
       controller.abort();
     };
-  }, [onboarded, cachedStorageReady, isLoadingFeeds, homeSections.Heute, readingQueueIds, savedArticles, preferences.fullTextSourceIds]);
+  }, [onboarded, cachedStorageReady, isLoadingFeeds, homeSections.Heute, readingQueueIds, savedArticles, preferences.fullTextSourceIds, preferences.autoOfflinePreload, allArticles, normalizedProfile.readIds, refreshOfflineLinks]);
 
   useEffect(() => {
     const platform = Capacitor.getPlatform();
@@ -1037,6 +1125,33 @@ export default function App() {
     }).catch(() => {});
     return () => { active = false; dispose?.(); };
   }, [onboarded]);
+
+  // Listen for Service Worker notification click messages (Web breaking alerts)
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'web' || !('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; articleLink?: string } | null;
+      if (data?.type === 'OPENNEWS_OPEN_ARTICLE' && typeof data.articleLink === 'string' && data.articleLink.trim()) {
+        setPendingOpenArticleLink(data.articleLink.trim());
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, []);
+
+  useEffect(() => {
+    if (!onboarded || !pendingOpenArticleLink) return;
+    const match = allArticles.find(a => a.link === pendingOpenArticleLink)
+      ?? Object.values(savedArticles).find(a => a.link === pendingOpenArticleLink);
+    if (!match) return;
+    setPendingOpenArticleLink(null);
+    if (window.location.search.includes('openArticle=')) {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('openArticle');
+      window.history.replaceState(window.history.state, '', `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
+    }
+    handleOpenArticle(match);
+  }, [onboarded, pendingOpenArticleLink, allArticles, savedArticles]);
 
   const handleToggleBookmark = useCallback((article: NewsArticle) => {
     triggerHaptic('success');
@@ -1269,6 +1384,116 @@ export default function App() {
     setUndoDismiss(null);
   }, [undoDismiss, setProfile]);
 
+  const handleSaveSmartFeed = useCallback((feed: SmartFeed) => {
+    setSmartFeeds(previous => {
+      const list = sanitizeSmartFeeds(previous);
+      const exists = list.some(item => item.id === feed.id);
+      return exists ? list.map(item => (item.id === feed.id ? feed : item)) : [feed, ...list];
+    });
+  }, [setSmartFeeds]);
+
+  const handleDeleteSmartFeed = useCallback((id: string) => {
+    setSmartFeeds(previous => sanitizeSmartFeeds(previous).filter(item => item.id !== id));
+    setActiveSmartFeedId(current => (current === id ? null : current));
+  }, [setSmartFeeds]);
+
+  const handleCreateBookmarkFolder = useCallback((name: string) => {
+    setBookmarkCollections(previous => createBookmarkFolder(sanitizeBookmarkCollections(previous), name).state);
+  }, [setBookmarkCollections]);
+
+  const handleDeleteBookmarkFolder = useCallback((folderId: string) => {
+    setBookmarkCollections(previous => deleteBookmarkFolder(sanitizeBookmarkCollections(previous), folderId));
+  }, [setBookmarkCollections]);
+
+  const handleSetBookmarkFolder = useCallback((articleId: string, folderId: string | undefined) => {
+    setBookmarkCollections(previous => setArticleBookmarkFolder(sanitizeBookmarkCollections(previous), articleId, folderId));
+  }, [setBookmarkCollections]);
+
+  const handleAddBookmarkTag = useCallback((articleId: string, tag: string) => {
+    setBookmarkCollections(previous => addArticleBookmarkTag(sanitizeBookmarkCollections(previous), articleId, tag));
+  }, [setBookmarkCollections]);
+
+  const handleRemoveBookmarkTag = useCallback((articleId: string, tag: string) => {
+    setBookmarkCollections(previous => removeArticleBookmarkTag(sanitizeBookmarkCollections(previous), articleId, tag));
+  }, [setBookmarkCollections]);
+
+  const handleMuteSource = useCallback((sourceId: string, sourceName: string) => {
+    triggerHaptic('warning');
+    window.clearTimeout(mutedSourceTimerRef.current);
+    setPreferences(previous => {
+      const current = previous.mutedSourceIds ?? [];
+      if (current.includes(sourceId)) return previous;
+      return { ...previous, mutedSourceIds: [...current, sourceId] };
+    });
+    setReaderFeedSnapshot(null);
+    setMutedSourceToast({ sourceId, sourceName });
+    mutedSourceTimerRef.current = window.setTimeout(() => setMutedSourceToast(null), 6000);
+  }, [setPreferences]);
+
+  const handleUndoMuteSource = useCallback(() => {
+    if (!mutedSourceToast) return;
+    window.clearTimeout(mutedSourceTimerRef.current);
+    const { sourceId } = mutedSourceToast;
+    setPreferences(previous => ({
+      ...previous,
+      mutedSourceIds: (previous.mutedSourceIds ?? []).filter(id => id !== sourceId),
+    }));
+    setReaderFeedSnapshot(null);
+    setMutedSourceToast(null);
+  }, [mutedSourceToast, setPreferences]);
+
+  const handleDownloadOfflinePack = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setOfflinePackStatus(t('offlineBanner'));
+      window.clearTimeout(offlineStatusTimerRef.current);
+      offlineStatusTimerRef.current = window.setTimeout(() => setOfflinePackStatus(''), 4500);
+      return;
+    }
+    offlinePackAbortRef.current?.abort();
+    const controller = new AbortController();
+    offlinePackAbortRef.current = controller;
+    setOfflinePackStatus('');
+    try {
+      const result = await downloadArticlesForOffline(allArticles, {
+        maxCount: 25,
+        manual: true,
+        readIds: new Set(normalizedProfile.readIds),
+        fullTextSourceIds: new Set(preferences.fullTextSourceIds ?? []),
+        signal: controller.signal,
+        onProgress: progress => {
+          if (!controller.signal.aborted) setOfflinePackProgress(progress);
+        },
+      });
+      if (controller.signal.aborted) return;
+      const latestLinks = await listOfflineArticleLinks()
+        .then(links => new Set(links))
+        .catch(() => offlineLinks);
+      setOfflineLinks(latestLinks);
+      setOfflinePackProgress(null);
+      setOfflinePackStatus(
+        result.newlySaved > 0
+          ? t('offlinePackDone', { count: result.newlySaved })
+          : t('offlinePackAllCached', { count: latestLinks.size }),
+      );
+      window.clearTimeout(offlineStatusTimerRef.current);
+      offlineStatusTimerRef.current = window.setTimeout(() => setOfflinePackStatus(''), 5000);
+    } catch {
+      if (!controller.signal.aborted) {
+        setOfflinePackProgress(null);
+      }
+    } finally {
+      if (offlinePackAbortRef.current === controller) {
+        offlinePackAbortRef.current = null;
+      }
+    }
+  }, [allArticles, normalizedProfile.readIds, preferences.fullTextSourceIds, offlineLinks, t]);
+
+  const handleCancelOfflinePack = useCallback(() => {
+    offlinePackAbortRef.current?.abort();
+    offlinePackAbortRef.current = null;
+    setOfflinePackProgress(null);
+  }, []);
+
   const handleToggleQueue = useCallback((article: NewsArticle) => {
     triggerHaptic('success');
     setSavedArticles(saved => (saved[article.id] ? saved : { ...saved, [article.id]: article }));
@@ -1440,6 +1665,8 @@ export default function App() {
       radioFavorites,
       readingProgress,
       audioPositions,
+      smartFeeds,
+      bookmarkCollections,
     });
     const url = URL.createObjectURL(new Blob([backup], { type: 'application/json' }));
     const download = document.createElement('a');
@@ -1507,6 +1734,7 @@ export default function App() {
         setPreferences(previous => ({
           ...importedPrefs,
           fullTextSourceIds: [...new Set([...(previous.fullTextSourceIds ?? []), ...(importedPrefs.fullTextSourceIds ?? [])])],
+          mutedSourceIds: [...new Set([...(previous.mutedSourceIds ?? []), ...(importedPrefs.mutedSourceIds ?? [])])],
         }));
       }
       if (backup.radioFavorites.length) {
@@ -1517,6 +1745,24 @@ export default function App() {
       }
       if (Object.keys(backup.audioPositions).length) {
         setAudioPositions(previous => ({ ...previous, ...backup.audioPositions }));
+      }
+      if (backup.smartFeeds.length) {
+        setSmartFeeds(previous => {
+          const existing = sanitizeSmartFeeds(previous);
+          const ids = new Set(existing.map(item => item.id));
+          return [...existing, ...backup.smartFeeds.filter(item => !ids.has(item.id))];
+        });
+      }
+      if (backup.bookmarkCollections) {
+        const imported = backup.bookmarkCollections;
+        setBookmarkCollections(previous => {
+          const cur = sanitizeBookmarkCollections(previous);
+          const existingIds = new Set(cur.folders.map(f => f.id));
+          return sanitizeBookmarkCollections({
+            folders: [...cur.folders, ...imported.folders.filter(f => !existingIds.has(f.id))],
+            items: { ...imported.items, ...cur.items },
+          });
+        });
       }
       setBackupStatus(t('backupImported'));
     } catch {
@@ -1562,8 +1808,8 @@ export default function App() {
         navigate({ tab: 'discover' });
       },
     },
-    {
-      id: 'media',
+    ...(preferences.hideMedia ? [] : [{
+      id: 'media' as const,
       label: t('navMedia'),
       shortLabel: t('navMediaShort'),
       icon: Clapperboard,
@@ -1572,7 +1818,7 @@ export default function App() {
         triggerHaptic('selection');
         navigate({ tab: 'media' });
       },
-    },
+    }]),
     {
       id: 'profile',
       label: t('navProfile'),
@@ -1585,6 +1831,13 @@ export default function App() {
       },
     },
   ] as const;
+
+  useEffect(() => {
+    if (preferences.hideMedia && activeTab === 'media') {
+      navigate({ tab: 'home' });
+    }
+  }, [preferences.hideMedia, activeTab, navigate]);
+
   const navIsActive = (id: string) => activeTab === id || (id === 'profile' && ['settings', 'saved'].includes(activeTab));
   const activeNavIndex = Math.max(0, navItems.findIndex(item => navIsActive(item.id)));
   const appearance = { theme, onTheme: setTheme, preferences, onPreferences: updatePreferences };
@@ -1823,6 +2076,21 @@ export default function App() {
               onOpenFailedSources={() => openSettings('sources', { onlyFailed: true })}
               onDismissLessLikeThis={handleDismissLessLikeThis}
               shortcutsSuspended={Boolean(activeArticle || location.briefing || showShortcutsHelp)}
+              selectedTopics={preferences.topics}
+              allArticles={allArticles}
+              sources={sources}
+              smartFeeds={smartFeeds}
+              activeSmartFeedId={activeSmartFeedId}
+              onSelectSmartFeed={setActiveSmartFeedId}
+              onSaveSmartFeed={handleSaveSmartFeed}
+              onDeleteSmartFeed={handleDeleteSmartFeed}
+              offlineLinks={offlineLinks}
+              offlinePackProgress={offlinePackProgress}
+              offlinePackStatus={offlinePackStatus}
+              onDownloadOfflinePack={() => void handleDownloadOfflinePack()}
+              onCancelOfflinePack={handleCancelOfflinePack}
+              mutedSourceIds={mutedSourceIds}
+              onMuteSource={handleMuteSource}
             />
           </ErrorBoundary>
         )}
@@ -1852,9 +2120,12 @@ export default function App() {
                 onToggleLike={handleToggleLike}
                 onToggleQueue={handleToggleQueue}
                 onOpenSourcesSettings={() => openSettings('sources')}
+                onLoadDefaultFeed={handleLoadDefaultFeed}
                 activeAudioUrl={activeAudio?.media.url}
                 radioPlayCounts={radioPlayCounts}
                 onPlayRadio={handlePlayRadioStation}
+                offlineLinks={offlineLinks}
+                onMuteSource={handleMuteSource}
               />
             </Suspense>
           </ErrorBoundary>
@@ -1901,6 +2172,13 @@ export default function App() {
                   setProfile(previous => ({ ...normalizeProfile(previous), readIds: [] }));
                 }}
                 onBack={goBack}
+                offlineLinks={offlineLinks}
+                bookmarkCollections={bookmarkCollections}
+                onCreateBookmarkFolder={handleCreateBookmarkFolder}
+                onDeleteBookmarkFolder={handleDeleteBookmarkFolder}
+                onSetBookmarkFolder={handleSetBookmarkFolder}
+                onAddBookmarkTag={handleAddBookmarkTag}
+                onRemoveBookmarkTag={handleRemoveBookmarkTag}
               />
             </Suspense>
           </ErrorBoundary>
@@ -2131,9 +2409,29 @@ export default function App() {
         </ErrorBoundary>
       )}
 
-      {/* Floating Undo Toast after Swipe-to-Dismiss ("Weniger davon") */}
+      {/* Floating Undo Toast after Swipe-to-Dismiss or Direct Source Mute */}
       <div className="undo-toast-anchor">
-        {undoDismiss && !activeArticle && (
+        {mutedSourceToast && !activeArticle ? (
+          <div
+            key={`mute-${mutedSourceToast.sourceId}`}
+            role="status"
+            aria-live="polite"
+            data-testid="mute-source-toast"
+            className="undo-toast motion-toast-in"
+          >
+            <span className="min-w-0 flex-1 truncate text-xs font-medium text-[var(--ink)]">
+              {t('muteSourceToast', { source: mutedSourceToast.sourceName })}
+            </span>
+            <button
+              type="button"
+              data-testid="mute-source-undo-btn"
+              onClick={handleUndoMuteSource}
+              className="shrink-0 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-xs font-bold text-[var(--accent-ink)] transition-transform active:scale-95"
+            >
+              {t('muteSourceUndo')}
+            </button>
+          </div>
+        ) : undoDismiss && !activeArticle ? (
           <div
             key={undoDismiss.article.id}
             role="status"
@@ -2154,7 +2452,7 @@ export default function App() {
               {t('undo')}
             </button>
           </div>
-        )}
+        ) : null}
       </div>
 
       {showShortcutsHelp && (
@@ -2296,6 +2594,11 @@ export default function App() {
             allowFullText={Boolean(activeArticle.sourceId && (preferences.fullTextSourceIds ?? []).includes(activeArticle.sourceId))}
             onEnableFullText={enableFullTextSource}
             onDisableFullText={disableFullTextSource}
+            onOfflineChange={() => void refreshOfflineLinks()}
+            bookmarkCollections={bookmarkCollections}
+            onSetBookmarkFolder={handleSetBookmarkFolder}
+            onAddBookmarkTag={handleAddBookmarkTag}
+            onRemoveBookmarkTag={handleRemoveBookmarkTag}
           />
       </Suspense>
       </ErrorBoundary>

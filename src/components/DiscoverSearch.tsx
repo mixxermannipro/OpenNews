@@ -1,13 +1,18 @@
-import React, { useDeferredValue, useMemo, useState } from 'react';
-import { Check, Film, Pause, Play, Plus, Radar, Radio, Search, X } from 'lucide-react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Clock, Film, Pause, Play, Plus, Radar, Radio, Search, X } from 'lucide-react';
 import type { NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
 import { useLocalStorage } from '../hooks/useLocalStorage';
+import {
+  buildArticleSearchIndex,
+  searchIndexedArticles,
+  type ArticleMatchField,
+} from '../lib/articleSearch';
 import { getDiscoverCopy, type DiscoverExtraCopy } from '../lib/discoverCopy';
 import {
   extractLiveSearchSuggestions,
-  searchDiscoverArticles,
   type DiscoverSort,
 } from '../lib/discoverEngine';
+import { readAllOfflineArticleTexts } from '../lib/offlineArticle';
 import { RADIO_STATIONS, buildRadioAudioTrack } from '../lib/radioCatalog';
 import {
   buildUnifiedIndex,
@@ -15,11 +20,20 @@ import {
   searchUnified,
   type UnifiedResultType,
 } from '../lib/unifiedSearch';
-import { useI18n } from '../lib/i18n';
+import { useI18n, type TranslationKey } from '../lib/i18n';
 import { CompactArticleCard } from './ArticleCards';
 import type { ActiveAudioTrack } from './MiniAudioPlayer';
 import { SourceIcon } from './SourceIcon';
 import { ViewStatus } from './ViewStatus';
+
+const MATCH_FIELD_KEY: Record<ArticleMatchField, TranslationKey> = {
+  title: 'searchMatchTitle',
+  summary: 'searchMatchSummary',
+  body: 'searchMatchBody',
+  keyword: 'searchMatchKeyword',
+  source: 'searchMatchSource',
+  author: 'searchMatchAuthor',
+};
 
 interface DiscoverSearchProps {
   articles: NewsArticle[];
@@ -31,13 +45,16 @@ interface DiscoverSearchProps {
   onAddTrackedKeyword?: (keyword: string) => void;
   radarToggle?: React.ReactNode;
   profile: PersonalizationProfile;
+  offlineLinks?: ReadonlySet<string>;
   onOpenArticle: (article: NewsArticle) => void;
   onToggleBookmark: (article: NewsArticle) => void;
   onToggleLike: (article: NewsArticle) => void;
+  onMuteSource?: (sourceId: string, sourceName: string) => void;
   activeAudioUrl?: string;
   radioPlayCounts?: Record<string, number>;
   onPlayRadio?: (track: ActiveAudioTrack) => void;
   onOpenSourcesSettings?: () => void;
+  onLoadDefaultFeed?: () => void;
 }
 
 function typeBadgeLabel(copy: DiscoverExtraCopy, type: UnifiedResultType): string {
@@ -60,13 +77,16 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
   onAddTrackedKeyword,
   radarToggle,
   profile,
+  offlineLinks,
   onOpenArticle,
   onToggleBookmark,
   onToggleLike,
+  onMuteSource,
   activeAudioUrl,
   radioPlayCounts,
   onPlayRadio,
   onOpenSourcesSettings,
+  onLoadDefaultFeed,
 }) => {
   const { lang, t, categoryLabel } = useI18n();
   const copy = getDiscoverCopy(lang);
@@ -74,6 +94,41 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
   const [sort, setSort] = useState<DiscoverSort>('relevance');
   const [mediaOnly, setMediaOnly] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(20);
+  const [offlineTexts, setOfflineTexts] = useState<Record<string, string>>({});
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchShellRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!searchFocused) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!searchShellRef.current?.contains(event.target as Node)) {
+        setSearchFocused(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [searchFocused]);
+
+  useEffect(() => {
+    let active = true;
+    void readAllOfflineArticleTexts()
+      .then(map => {
+        if (active) setOfflineTexts(map);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [offlineLinks?.size]);
 
   const remember = (value: string) => {
     const term = value.trim();
@@ -94,13 +149,18 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
     [sources],
   );
 
-  const results = useMemo(
-    () => (term ? searchDiscoverArticles(articles, term, { sort, mediaOnly, dislikedIds: profile.dislikedIds }) : []),
-    [articles, term, sort, mediaOnly, profile.dislikedIds],
+  const articleIndex = useMemo(
+    () => buildArticleSearchIndex(articles, offlineTexts),
+    [articles, offlineTexts],
+  );
+
+  const searchHits = useMemo(
+    () => (term ? searchIndexedArticles(articleIndex, term, { sort, mediaOnly, dislikedIds: profile.dislikedIds }) : []),
+    [articleIndex, term, sort, mediaOnly, profile.dislikedIds],
   );
 
   const unifiedOutcome = useMemo(
-    () => (term ? searchUnified(unifiedIndex, term, { limit: 8, language: lang, playCounts: radioPlayCounts }) : { results: [] }),
+    () => (term ? searchUnified(unifiedIndex, term, { limit: 6, language: lang, playCounts: radioPlayCounts }) : { results: [] }),
     [unifiedIndex, term, lang, radioPlayCounts],
   );
 
@@ -121,8 +181,10 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
 
   const unifiedResults = unifiedOutcome.results;
 
+  const hasSuggestionsPanel = !term && searchFocused && (recent.length > 0 || emptySuggestions.length > 0 || liveSuggestions.length > 0);
+
   return (
-    <div className="space-y-3">
+    <div ref={searchShellRef} className="relative space-y-2.5">
       <div className="flex items-center gap-2">
         <form
           className="relative min-w-0 flex-1"
@@ -130,6 +192,7 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
           onSubmit={event => {
             event.preventDefault();
             remember(query);
+            setSearchFocused(false);
             event.currentTarget.querySelector('input')?.blur();
           }}
         >
@@ -141,6 +204,7 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
             id="discover-search-input"
             type="search"
             value={query}
+            onFocus={() => setSearchFocused(true)}
             onChange={(e) => {
               setQuery(e.target.value);
               setVisibleLimit(20);
@@ -166,84 +230,129 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
         {radarToggle}
       </div>
 
-      {/* Recent searches (only when search box is empty) */}
-      {!term && recent.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-            {t('discoverRecent')}:
-          </span>
-          {recent.map(savedTerm => (
-            <button
-              key={savedTerm}
-              type="button"
-              className="choice-pill min-h-9 px-3 text-xs"
-              onClick={() => {
-                setQuery(savedTerm);
-                remember(savedTerm);
-              }}
-            >
-              {savedTerm}
-            </button>
-          ))}
-          <button
-            type="button"
-            className="min-h-9 px-2 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
-            onClick={() => setRecent([])}
-          >
-            {t('discoverClearRecent')}
-          </button>
-        </div>
-      )}
-
-      {/* Local popular/recent stations & sources when search box is empty */}
-      {!term && emptySuggestions.length > 0 && (
+      {/* Clear explanation when feed has no loaded articles yet */}
+      {!term && articles.length === 0 && (
         <div
-          data-testid="unified-empty-suggestions"
-          className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5"
+          data-testid="search-empty-feed-notice"
+          className="settings-group flex flex-wrap items-center justify-between gap-3 p-4"
         >
-          <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-            {copy.suggestedSourcesLabel}:
-          </span>
-          {emptySuggestions.map((item) => (
-            <button
-              key={`${item.type}:${item.id}`}
-              type="button"
-              onClick={() => {
-                if (item.station && onPlayRadio) {
-                  onPlayRadio(buildRadioAudioTrack(item.station));
-                  return;
-                }
-                setQuery(item.name);
-                remember(item.name);
-              }}
-              className="choice-pill inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs"
-            >
-              {item.type === 'radio' && <Radio className="h-3 w-3 shrink-0" aria-hidden="true" />}
-              <span>{item.name}</span>
-            </button>
-          ))}
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-sm font-bold text-[var(--ink)]">{t('discoverEmptyFeedTitle')}</p>
+            <p className="text-xs leading-relaxed text-[var(--muted)]">{t('discoverEmptyFeedHint')}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {onLoadDefaultFeed && (
+              <button
+                type="button"
+                className="primary-action px-4 text-xs"
+                onClick={onLoadDefaultFeed}
+              >
+                {t('discoverLoadDefaultFeed')}
+              </button>
+            )}
+            {onOpenSourcesSettings && (
+              <button
+                type="button"
+                className="choice-pill text-xs"
+                onClick={onOpenSourcesSettings}
+              >
+                {t('homeChooseSources')}
+              </button>
+            )}
+          </div>
         </div>
       )}
 
-      {/* Live Trending Entities from today's feed (never duplicates Ressort category names) */}
-      {!term && liveSuggestions.length > 0 && (
-        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
-          <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-            {copy.liveTopicsLabel}:
-          </span>
-          {liveSuggestions.map((suggested) => (
-            <button
-              key={suggested}
-              type="button"
-              onClick={() => {
-                setQuery(suggested);
-                remember(suggested);
-              }}
-              className="choice-pill min-h-9 shrink-0 whitespace-nowrap px-3 text-xs"
+      {/* Compact focus-only search suggestions drawer (keeps Explore visual & clean when browsing) */}
+      {hasSuggestionsPanel && (
+        <div
+          data-testid="discover-search-suggestions"
+          className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-3 shadow-lg space-y-2.5"
+        >
+          {recent.length > 0 && (
+            <div className="flex items-center gap-2">
+              <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+                <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+                {recent.slice(0, 5).map(savedTerm => (
+                  <button
+                    key={savedTerm}
+                    type="button"
+                    onMouseDown={e => e.preventDefault()}
+                    className="inline-flex min-h-8 shrink-0 items-center rounded-full bg-[var(--control)] px-2.5 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--line)]"
+                    onClick={() => {
+                      setQuery(savedTerm);
+                      remember(savedTerm);
+                      setSearchFocused(false);
+                    }}
+                  >
+                    {savedTerm}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onMouseDown={e => e.preventDefault()}
+                className="shrink-0 px-1.5 text-[11px] font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+                onClick={() => setRecent([])}
+              >
+                {t('discoverClearRecent')}
+              </button>
+            </div>
+          )}
+
+          {emptySuggestions.length > 0 && (
+            <div
+              data-testid="unified-empty-suggestions"
+              className="no-scrollbar flex items-center gap-1.5 overflow-x-auto"
             >
-              {suggested}
-            </button>
-          ))}
+              <span className="shrink-0 text-[11px] font-medium text-[var(--muted)]">
+                {copy.suggestedSourcesLabel}:
+              </span>
+              {emptySuggestions.slice(0, 5).map((item) => (
+                <button
+                  key={`${item.type}:${item.id}`}
+                  type="button"
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => {
+                    setSearchFocused(false);
+                    if (item.station && onPlayRadio) {
+                      onPlayRadio(buildRadioAudioTrack(item.station));
+                      return;
+                    }
+                    setQuery(item.name);
+                    remember(item.name);
+                  }}
+                  className="inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--line)] px-2.5 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--control)]"
+                >
+                  {item.type === 'radio' && <Radio className="h-3 w-3 shrink-0 text-[var(--accent)]" aria-hidden="true" />}
+                  <span>{item.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {liveSuggestions.length > 0 && (
+            <div className="no-scrollbar flex items-center gap-2 overflow-x-auto border-t border-[var(--line)] pt-2">
+              <span className="shrink-0 text-[11px] font-medium text-[var(--muted)]">
+                {copy.liveTopicsLabel}:
+              </span>
+              {liveSuggestions.slice(0, 5).map((suggested) => (
+                <button
+                  key={suggested}
+                  type="button"
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => {
+                    setQuery(suggested);
+                    remember(suggested);
+                    setSearchFocused(false);
+                  }}
+                  className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--ink)]/85 transition-colors hover:text-[var(--accent)]"
+                >
+                  {suggested}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -300,169 +409,238 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
             )}
           </div>
 
-          {unifiedResults.length > 0 && (
-            <section aria-label={t('sourcesTitle')} data-testid="unified-search-results" className="settings-group">
-              {unifiedResults.map((item) => {
-                if (item.type === 'radio' && item.station) {
-                  const station = item.station;
-                  const isPlaying = activeAudioUrl === station.streamUrl;
-                  return (
-                    <div key={`radio:${station.id}`} data-unified-id={station.id} className="preference-row justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[10px] font-extrabold tracking-tight text-white"
-                          style={{ backgroundColor: station.accentColor }}
-                          aria-hidden="true"
-                        >
-                          {station.shortCode}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate font-semibold">{station.name}</span>
-                            <span className="shrink-0 rounded-full bg-[var(--control)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--muted)]">
-                              {copy.typeRadio}
-                            </span>
-                          </div>
-                          <div className="truncate text-xs text-[var(--muted)]">
-                            {station.region} · {station.language.toUpperCase()} · {station.subtitle}
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        data-testid={`unified-radio-play-${station.id}`}
-                        className="source-toggle-btn reaction-btn inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold"
-                        data-active={isPlaying || undefined}
-                        aria-pressed={isPlaying}
-                        aria-label={`${isPlaying ? t('mediaClipsPause') : t('mediaClipsPlay')}: ${station.name}`}
-                        onClick={() => {
-                          remember(query);
-                          onPlayRadio?.(buildRadioAudioTrack(station));
-                        }}
-                      >
-                        {isPlaying ? (
-                          <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        {isPlaying ? t('mediaClipsPause') : t('mediaClipsPlay')}
-                      </button>
-                    </div>
-                  );
-                }
-
-                const source = item.source;
-                if (!source) return null;
-                return (
-                  <div key={`${item.type}:${source.id}`} data-unified-id={source.id} className="preference-row justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <SourceIcon source={source} size="h-9 w-9" />
-                      <div className="min-w-0">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate font-semibold">{source.name}</span>
-                          <span className="shrink-0 rounded-full bg-[var(--control)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--muted)]">
-                            {typeBadgeLabel(copy, item.type)}
-                          </span>
-                        </div>
-                        <div className="truncate text-xs text-[var(--muted)]">
-                          {source.region ? `${source.region} · ` : ''}{source.language.toUpperCase()} · {categoryLabel(source.category)}
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="source-toggle-btn reaction-btn inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold"
-                      data-active={source.subscribed || undefined}
-                      aria-pressed={source.subscribed}
-                      aria-label={source.subscribed ? `${source.name}: ${t('discoverFollowing')}` : `${source.name}: ${t('discoverFollow')}`}
-                      onClick={() => {
-                        remember(query);
-                        onToggleSubscribe(source.id);
-                      }}
-                    >
-                      {source.subscribed ? (
-                        <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
-                      ) : (
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      {source.subscribed ? t('discoverFollowing') : t('discoverFollow')}
-                    </button>
-                  </div>
-                );
-              })}
-            </section>
-          )}
-
           <p role="status" className="text-xs font-medium text-[var(--muted)] tabular-nums">
-            {t('discoverResultsFor', { count: results.length, query: term })}
+            {t('discoverResultsFor', { count: searchHits.length, query: term })}
           </p>
 
-          {results.length === 0 && unifiedResults.length === 0 ? (
+          {searchHits.length === 0 && unifiedResults.length === 0 ? (
             <ViewStatus
-              title={t('discoverNoResults', { query: term })}
-              action={
-                (unifiedOutcome.suggestion || onOpenSourcesSettings) ? (
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {unifiedOutcome.suggestion && (
-                      <button
-                        type="button"
-                        data-testid="search-did-you-mean"
-                        className="choice-pill"
-                        onClick={() => {
-                          setQuery(unifiedOutcome.suggestion!);
-                          remember(unifiedOutcome.suggestion!);
-                        }}
-                      >
-                        {copy.didYouMean(unifiedOutcome.suggestion)}
-                      </button>
-                    )}
-                    {onOpenSourcesSettings && (
-                      <button
-                        type="button"
-                        data-testid="search-add-custom-source"
-                        className="choice-pill inline-flex items-center gap-1.5"
-                        onClick={onOpenSourcesSettings}
-                      >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        {copy.addCustomSourceCta}
-                      </button>
-                    )}
-                  </div>
-                ) : undefined
-              }
-            >
-              {t('discoverNoResultsHint')}
-            </ViewStatus>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-                {results.slice(0, visibleLimit).map((article) => (
-                  <CompactArticleCard
-                    key={article.id}
-                    article={article}
-                    isBookmarked={bookmarkedSet.has(article.id)}
-                    isLiked={likedSet.has(article.id)}
-                    onOpen={item => {
-                      remember(query);
-                      onOpenArticle(item);
-                    }}
-                    onToggleBookmark={onToggleBookmark}
-                    onToggleLike={onToggleLike}
-                  />
-                ))}
-              </div>
-              {results.length > visibleLimit && (
-                <div className="flex justify-center pt-1">
+              title={articles.length === 0 ? t('discoverEmptyFeedTitle') : t('discoverNoResults', { query: term })}
+              action={(
+                <div className="flex flex-wrap justify-center gap-2">
+                  {articles.length === 0 && onLoadDefaultFeed && (
+                    <button
+                      type="button"
+                      className="primary-action px-4 text-xs"
+                      onClick={onLoadDefaultFeed}
+                    >
+                      {t('discoverLoadDefaultFeed')}
+                    </button>
+                  )}
+                  {mediaOnly && (
+                    <button
+                      type="button"
+                      className="choice-pill"
+                      onClick={() => setMediaOnly(false)}
+                    >
+                      {t('discoverResetSearchFilters')}
+                    </button>
+                  )}
+                  {unifiedOutcome.suggestion && (
+                    <button
+                      type="button"
+                      data-testid="search-did-you-mean"
+                      className="choice-pill"
+                      onClick={() => {
+                        setQuery(unifiedOutcome.suggestion!);
+                        remember(unifiedOutcome.suggestion!);
+                      }}
+                    >
+                      {copy.didYouMean(unifiedOutcome.suggestion)}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="choice-pill"
-                    onClick={() => setVisibleLimit(n => n + 20)}
+                    onClick={() => {
+                      setQuery('');
+                      setMediaOnly(false);
+                    }}
                   >
-                    {copy.loadMore} ({results.length - visibleLimit})
+                    {t('discoverClearSearch')}
                   </button>
+                  {onOpenSourcesSettings && (
+                    <button
+                      type="button"
+                      data-testid="search-add-custom-source"
+                      className="choice-pill inline-flex items-center gap-1.5"
+                      onClick={onOpenSourcesSettings}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      {copy.addCustomSourceCta}
+                    </button>
+                  )}
                 </div>
               )}
-            </>
+            >
+              {articles.length === 0
+                ? t('discoverEmptyFeedHint')
+                : mediaOnly
+                  ? t('discoverNoResultsFilteredHint')
+                  : t('discoverNoResultsHint')}
+            </ViewStatus>
+          ) : (
+            <div className="space-y-5">
+              {searchHits.length > 0 && (
+                <section aria-label={t('searchArticlesSection')} data-testid="article-search-results" className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-bold tracking-tight text-[var(--ink)] tabular-nums">
+                      {t('searchArticlesSection')} · {searchHits.length}
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+                    {searchHits.slice(0, visibleLimit).map(hit => (
+                      <div key={hit.article.id} className="flex min-w-0 flex-col gap-1">
+                        <CompactArticleCard
+                          article={hit.article}
+                          isBookmarked={bookmarkedSet.has(hit.article.id)}
+                          isLiked={likedSet.has(hit.article.id)}
+                          isOfflineReady={offlineLinks?.has(hit.article.link)}
+                          onOpen={item => {
+                            remember(query);
+                            onOpenArticle(item);
+                          }}
+                          onToggleBookmark={onToggleBookmark}
+                          onToggleLike={onToggleLike}
+                          onMuteSource={onMuteSource}
+                        />
+                        {hit.snippetSegments.length > 0 && (
+                          <p
+                            data-testid="search-hit-snippet"
+                            className="line-clamp-2 px-1.5 text-[12px] leading-relaxed text-[var(--muted)]"
+                          >
+                            <span className="font-semibold text-[var(--ink)]/80">
+                              {t(MATCH_FIELD_KEY[hit.matchField])}:{' '}
+                            </span>
+                            {hit.snippetSegments.map((seg, idx) =>
+                              seg.match ? (
+                                <mark
+                                  key={idx}
+                                  className="rounded bg-[var(--accent)]/18 px-0.5 font-semibold text-[var(--ink)]"
+                                >
+                                  {seg.text}
+                                </mark>
+                              ) : (
+                                <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                              ),
+                            )}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {searchHits.length > visibleLimit && (
+                    <div className="flex justify-center pt-1">
+                      <button
+                        type="button"
+                        className="choice-pill"
+                        onClick={() => setVisibleLimit(n => n + 20)}
+                      >
+                        {copy.loadMore} ({searchHits.length - visibleLimit})
+                      </button>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {unifiedResults.length > 0 && (
+                <section aria-label={t('searchSourcesSection')} data-testid="unified-search-results" className="space-y-2">
+                  <h2 className="text-sm font-bold tracking-tight text-[var(--ink)] tabular-nums">
+                    {t('searchSourcesSection')} · {unifiedResults.length}
+                  </h2>
+                  <div className="settings-group">
+                    {unifiedResults.map((item) => {
+                      if (item.type === 'radio' && item.station) {
+                        const station = item.station;
+                        const isPlaying = activeAudioUrl === station.streamUrl;
+                        return (
+                          <div key={`radio:${station.id}`} data-unified-id={station.id} className="preference-row justify-between gap-3">
+                            <div className="flex min-w-0 items-center gap-3">
+                              <span
+                                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[10px] font-extrabold tracking-tight text-white"
+                                style={{ backgroundColor: station.accentColor }}
+                                aria-hidden="true"
+                              >
+                                {station.shortCode}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="flex min-w-0 items-center gap-1.5">
+                                  <span className="truncate font-semibold">{station.name}</span>
+                                  <span className="shrink-0 rounded-full bg-[var(--control)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--muted)]">
+                                    {copy.typeRadio}
+                                  </span>
+                                </div>
+                                <div className="truncate text-xs text-[var(--muted)]">
+                                  {station.region} · {station.language.toUpperCase()} · {station.subtitle}
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              data-testid={`unified-radio-play-${station.id}`}
+                              className="source-toggle-btn reaction-btn inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold"
+                              data-active={isPlaying || undefined}
+                              aria-pressed={isPlaying}
+                              aria-label={`${isPlaying ? t('mediaClipsPause') : t('mediaClipsPlay')}: ${station.name}`}
+                              onClick={() => {
+                                remember(query);
+                                onPlayRadio?.(buildRadioAudioTrack(station));
+                              }}
+                            >
+                              {isPlaying ? (
+                                <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                              ) : (
+                                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                              )}
+                              {isPlaying ? t('mediaClipsPause') : t('mediaClipsPlay')}
+                            </button>
+                          </div>
+                        );
+                      }
+
+                      const source = item.source;
+                      if (!source) return null;
+                      return (
+                        <div key={`${item.type}:${source.id}`} data-unified-id={source.id} className="preference-row justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <SourceIcon source={source} size="h-9 w-9" />
+                            <div className="min-w-0">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate font-semibold">{source.name}</span>
+                                <span className="shrink-0 rounded-full bg-[var(--control)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--muted)]">
+                                  {typeBadgeLabel(copy, item.type)}
+                                </span>
+                              </div>
+                              <div className="truncate text-xs text-[var(--muted)]">
+                                {source.region ? `${source.region} · ` : ''}{source.language.toUpperCase()} · {categoryLabel(source.category)}
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="source-toggle-btn reaction-btn inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold"
+                            data-active={source.subscribed || undefined}
+                            aria-pressed={source.subscribed}
+                            aria-label={source.subscribed ? `${source.name}: ${t('discoverFollowing')}` : `${source.name}: ${t('discoverFollow')}`}
+                            onClick={() => {
+                              remember(query);
+                              onToggleSubscribe(source.id);
+                            }}
+                          >
+                            {source.subscribed ? (
+                              <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
+                            ) : (
+                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                            {source.subscribed ? t('discoverFollowing') : t('discoverFollow')}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+            </div>
           )}
         </div>
       )}

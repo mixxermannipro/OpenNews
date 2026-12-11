@@ -207,15 +207,13 @@ test('full end-to-end walkthrough across all views, dialogs, filters, settings, 
   }
   await page.getByRole('button', { name: 'Zurück' }).click();
 
-  // 8. Profile -> Settings -> Appearance, Reading, Privacy
+  // 8. Profile -> Settings -> Unified Appearance & Reading, Privacy
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
-  await page.getByRole('button', { name: 'Darstellung', exact: true }).click();
+  await page.getByRole('button', { name: 'Aussehen & Lesen', exact: true }).click();
   await page.getByRole('button', { name: 'Dunkel', exact: true }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.getByRole('button', { name: 'Hell', exact: true }).click();
   await expect(page.locator('html')).not.toHaveClass(/dark/);
-  await page.getByRole('button', { name: 'Zurück' }).click();
-  await page.getByRole('button', { name: 'Lesen', exact: true }).click();
   await page.getByRole('button', { name: 'Zurück' }).click();
   await page.getByRole('button', { name: 'Daten & Datenschutz', exact: true }).click();
   await page.getByRole('button', { name: 'Zurück', exact: true }).click();
@@ -240,11 +238,11 @@ test('switches UI language from German to English and preserves BYOK keys in ses
   await page.getByRole('button', { name: /^DACH Kompakt/ }).click();
   await expect(page.getByText('Klimagipfel beschließt neue Energieziele für Europa').filter({ visible: true }).first()).toBeVisible();
 
-  // Switch language to English in Settings -> Appearance
+  // Switch language to English in Settings -> Inhalte & Sprache
   await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Profil', exact: true }).click();
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
-  await page.getByRole('button', { name: 'Darstellung', exact: true }).click();
-  await page.getByLabel('Sprache').selectOption('en');
+  await page.getByRole('button', { name: /^Inhalte & Sprache/ }).click();
+  await page.getByRole('group', { name: 'Sprache', exact: true }).getByRole('button', { name: 'English' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('navigation', { name: /Main navigation/i })).toBeVisible();
 
