@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { PWAInstallButton } from './PWAInstallButton';
+import { TransparencyLogSection } from './settings/TransparencyLogSection';
 import { TopicChoices } from './TopicChoices';
 export { TopicChoices };
 import { formatBuildInfo } from '../lib/appVersion';
@@ -319,6 +320,8 @@ export function ProfileView({
   onUpdateTTSConfig,
   persistWebKeys = false,
   onTogglePersistWebKeys,
+  allowDirectFetch = false,
+  onAllowDirectFetch,
   androidAutoUsed = false,
   stats,
   ...appearance
@@ -351,6 +354,8 @@ export function ProfileView({
   onUpdateTTSConfig?: (config: TTSProviderConfig) => void;
   persistWebKeys?: boolean;
   onTogglePersistWebKeys?: (persist: boolean) => void;
+  allowDirectFetch?: boolean;
+  onAllowDirectFetch?: (enabled: boolean) => void;
   androidAutoUsed?: boolean;
   stats?: { sources: number; saved: number; read: number };
 }) {
@@ -959,6 +964,31 @@ export function ProfileView({
               <a className="underline" href={IMPRINT_URL} target="_blank" rel="noopener noreferrer">{t('settingsImprint')}</a>
             </p>
           </div>
+          {!Capacitor.isNativePlatform() && onAllowDirectFetch && (
+            <div className="settings-group p-5 space-y-2">
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-[var(--ink)]">{t('privacyDirectFetchLabel')}</p>
+                  <p className="text-xs leading-relaxed text-[var(--muted)]">{t('privacyDirectFetchHelp')}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={allowDirectFetch}
+                  aria-label={t('privacyDirectFetchLabel')}
+                  onClick={() => onAllowDirectFetch(!allowDirectFetch)}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                    allowDirectFetch ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-[var(--control)] ring-1 ring-inset ring-[var(--line)]'
+                  }`}
+                >
+                  <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                    allowDirectFetch ? 'translate-x-6' : 'translate-x-1'
+                  }`} />
+                </button>
+              </div>
+            </div>
+          )}
+          <TransparencyLogSection />
           <div className="settings-group p-5 space-y-4">
             {backupControls}
             <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-3">

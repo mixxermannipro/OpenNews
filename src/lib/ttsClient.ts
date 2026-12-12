@@ -11,6 +11,7 @@ import {
   isOpenAIChatAudioModel,
   migrateTTSConfig,
 } from './ttsConfig';
+import { recipientHostOf, recordTransfer } from './transparencyLog';
 
 export { DEPRECATED_TTS_MODEL_IDS, isOpenAIChatAudioModel, migrateTTSConfig };
 
@@ -481,6 +482,17 @@ export async function synthesizeSpeechBlob(
   const sharedController = new AbortController();
 
   const task = (async () => {
+    // Transparenz-Log (Issue #274): Versuch mit Empfänger + Weg merken, keine Inhalte
+    recordTransfer({
+      category: 'tts',
+      recipient: resolved.provider === 'google' ? 'Google Gemini (Vorlesen)'
+        : resolved.provider === 'openai' ? 'OpenAI (Vorlesen)'
+          : resolved.provider === 'elevenlabs' ? 'ElevenLabs (Vorlesen)'
+            : resolved.provider === 'custom'
+              ? recipientHostOf(resolved.customEndpoint || '')
+              : resolved.provider,
+      path: Capacitor.isNativePlatform() ? 'direct' : 'server',
+    });
     // Web/dev mode: route through server /api/tts/proxy for Google SDK, CORS & security
     if (!Capacitor.isNativePlatform()) {
       const resp = await fetch('/api/tts/proxy', {

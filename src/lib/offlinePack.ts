@@ -7,6 +7,7 @@ import {
   storeOfflineArticle,
 } from './offlineArticle';
 import { isLikelyPaywalledArticle } from './publisherPolicy';
+import { recipientHostOf, recordTransfer } from './transparencyLog';
 
 export interface OfflinePackProgress {
   total: number;
@@ -48,8 +49,10 @@ async function defaultExtractArticle(
   signal?: AbortSignal,
 ): Promise<OfflinePackExtractorResult | null> {
   if (Capacitor.isNativePlatform()) {
+    recordTransfer({ category: 'extract', recipient: recipientHostOf(article.link), path: 'direct' });
     return extractNativeArticle(article.link, article.title);
   }
+  recordTransfer({ category: 'extract', recipient: 'OpenNews-Server', path: 'server' });
   const response = await fetch(
     `/api/article/extract?url=${encodeURIComponent(article.link)}&title=${encodeURIComponent(article.title.slice(0, 200))}&preload=1`,
     { signal },
