@@ -43,6 +43,7 @@ const baseHeaders = hasRootCsp
 
 const appHeaders = `
 /app/*
+  X-Robots-Tag: noindex, nofollow
   ! Referrer-Policy
   Referrer-Policy: no-referrer
   ! X-Frame-Options
