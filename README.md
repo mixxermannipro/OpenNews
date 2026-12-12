@@ -133,6 +133,7 @@ Alle Details zu Funktionen, API-Routen, Umgebungsvariablen, Datenschutz und Rele
 | [docs/platform/android-release.md](docs/platform/android-release.md) | Play-Store-Signierung, Android Vitals, 30/60-Min.-Intervall & Checkliste |
 | [docs/platform/android-widget.md](docs/platform/android-widget.md) | Einrichtung und Größen des Android-Widgets |
 | [docs/platform/ios-widget.md](docs/platform/ios-widget.md) | Hinweis zum nicht verfügbaren iOS-Status & Xcode-Referenz |
+| [docs/platform/ios-entscheidung.md](docs/platform/ios-entscheidung.md) | iOS-Entscheidungsregel, Wege ohne Mac/Abo, Kosten im ersten Jahr (#278) |
 | [docs/operations/web-deployment.md](docs/operations/web-deployment.md) | Einheitliche Versionierung (`version.properties`), `/version.json`, Pages-Deployment & PWA-Updates |
 | [docs/design/design-hig.md](docs/design/design-hig.md) | Apple-HIG-Checkliste zu Motion, Liquid Glass, Tap-Zielen, Safe-Areas & Haptik |
 | [docs/design/icon.md](docs/design/icon.md) | App-Symbol (`#2A2A2A` / `#F6F5F2`), Adaptive/Monochrome Android, iOS 18 & Vorschau |

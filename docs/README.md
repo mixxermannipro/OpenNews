@@ -44,6 +44,7 @@ Struktur im Überblick: `src/` App-Code · `apps/website/` Produktwebsite · `fu
 - [Android-Release](platform/android-release.md) – Signierung, Play-Store-Vorbereitung und Release-Checkliste
 - [Android-Widget](platform/android-widget.md) – Einrichtung, Größen und Verhalten
 - [iOS-Widget](platform/ios-widget.md) – aktueller Hinweis: nicht gebaut und nicht verfügbar
+- [iOS-Entscheidung](platform/ios-entscheidung.md) – Entscheidungsregel, Wege ohne Mac/Abo und Kosten (Issue #278, nur Recherche)
 - [Web-Deployment](operations/web-deployment.md) – Versionierung, `/version.json`, Cloudflare Pages und PWA-Updates
 - [Performance-Baseline](operations/performance-baseline.md) – Bundle-Größen, Web Vitals und Stabilitätsmaßnahmen
 - [API-Limits](operations/api-limits.md) – Rate-Limits, Fallbacks und Cloudflare-Bindings
