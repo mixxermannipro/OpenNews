@@ -1,0 +1,15 @@
+web:
+  - changed-files:
+      - any-glob-to-any-file: ["src/**", "index.html", "vite.config.*"]
+android:
+  - changed-files:
+      - any-glob-to-any-file: ["android/**", "capacitor.config.*"]
+website:
+  - changed-files:
+      - any-glob-to-any-file: ["apps/website/**"]
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["**/*.md", "docs/**"]
+workflows:
+  - changed-files:
+      - any-glob-to-any-file: [".github/**"]
