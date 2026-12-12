@@ -1059,8 +1059,12 @@ export function LandingPage() {
 
               <nav aria-label="Footer-Links" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[var(--text-secondary)]">
                 <a href="https://opennews-app.pages.dev/app/" className="hover:text-[var(--text-primary)] transition-colors">Web-App</a>
+                <a href="/features/" className="hover:text-[var(--text-primary)] transition-colors">Funktionen</a>
+                <a href="/privatsphaere/" className="hover:text-[var(--text-primary)] transition-colors">Privatsphäre</a>
+                <a href="/faq/" className="hover:text-[var(--text-primary)] transition-colors">FAQ</a>
                 <a href="https://github.com/mixxermannipro/OpenNews" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--text-primary)] transition-colors">GitHub</a>
-                <a href="https://github.com/mixxermannipro/OpenNews/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--text-primary)] transition-colors">Changelog</a>
+                <a href="/changelog/" className="hover:text-[var(--text-primary)] transition-colors">Changelog</a>
+                <a href="/en/" className="hover:text-[var(--text-primary)] transition-colors">English</a>
                 <a href="/datenschutz/" className="hover:text-[var(--text-primary)] transition-colors">Datenschutz</a>
                 <a href="/impressum/" className="hover:text-[var(--text-primary)] transition-colors">Impressum</a>
                 <a href="/kontakt/" className="hover:text-[var(--text-primary)] transition-colors">Kontakt</a>
