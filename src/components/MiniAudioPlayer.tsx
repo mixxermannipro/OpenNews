@@ -107,6 +107,12 @@ export function MiniAudioPlayer({
   const [currentTime, setCurrentTime] = useState(isLive ? 0 : initialSeconds);
   const [duration, setDuration] = useState(isLive ? 0 : (track.media.durationSec || track.article.durationSec || 0));
   const [speedIndex, setSpeedIndex] = useState(loadSavedSpeedIndex);
+  // Tempo aus Profil-Import / Geräte-Abgleich übernehmen, ohne neu zu laden
+  useEffect(() => {
+    const onExternalSpeed = () => setSpeedIndex(loadSavedSpeedIndex());
+    window.addEventListener('opennews:audio-speed', onExternalSpeed);
+    return () => window.removeEventListener('opennews:audio-speed', onExternalSpeed);
+  }, []);
   const [sleepChoice, setSleepChoice] = useState<SleepTimerChoice>(null);
   const [sleepRemainingMin, setSleepRemainingMin] = useState<number | null>(null);
   const sleepEndsAtRef = useRef<number | null>(null);

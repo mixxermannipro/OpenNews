@@ -3,18 +3,45 @@ import { createDefaultProfile } from './personalization';
 import { DEFAULT_PREFERENCES, resolveHomeTab, resolveRetention, type AppPreferences } from './preferences';
 import { resolveContentLanguages, resolvePreferredFormats, resolveUserRegion } from './regionFormat';
 import type {
+  AIProviderConfig,
   AppLanguage,
   FeedFormat,
   MediaAttachment,
   NewsArticle,
   NewsCategory,
   NewsSource,
+  NotificationSettings,
   PersonalizationProfile,
+  ReaderFontFamily,
+  ThemeMode,
+  TTSProviderConfig,
 } from '../types/news';
 import type { MutedKeywordRule } from './keywordFilter';
 import type { ArticleHighlight, AudioPositionEntry, ReadingProgressEntry } from './readerExtras';
 import { sanitizeSmartFeeds, type SmartFeed } from './smartFeeds';
 import { sanitizeBookmarkCollections, type BookmarkCollectionsState } from './bookmarkCollections';
+import type { AndroidAutoSettings } from './androidAuto';
+import type { DailyBriefingSettings } from './dailyBriefing';
+
+/** Profilmarker: Ein fremder Export ohne diese Angaben wird als kaputt abgelehnt. */
+export const PROFILE_BACKUP_APP = 'OpenNews';
+export const PROFILE_BACKUP_KIND = 'opennews-profile';
+
+/** Abonnement-Stand je Quelle (Katalog-ID oder URL), damit „alles wie vorher" gilt. */
+export interface SourceSubscriptionState {
+  id?: string;
+  url: string;
+  subscribed: boolean;
+}
+
+/** Reader-Einstellungen (Schrift + Zeitungsmodus), früher nicht im Backup enthalten. */
+export interface ReaderBackupSettings {
+  fontFamily: ReaderFontFamily;
+  newspaperMode: boolean;
+}
+
+export type AiBackupSettings = Omit<AIProviderConfig, 'apiKey'>;
+export type TtsBackupSettings = Omit<TTSProviderConfig, 'apiKey'>;
 
 const LIMIT_BYTES = 5_000_000;
 const reactionKeys = ['likedIds', 'dislikedIds', 'bookmarkedIds'] as const;
@@ -37,11 +64,28 @@ export interface DeviceBackupExtras {
   audioPositions?: Record<string, AudioPositionEntry>;
   smartFeeds?: SmartFeed[];
   bookmarkCollections?: BookmarkCollectionsState;
+  // --- v3: alles, was v2 ausgelassen hat (Reader, Theme, Benachrichtigungen, KI/Vorlesen …) ---
+  readerSettings?: ReaderBackupSettings;
+  theme?: ThemeMode;
+  onboarded?: boolean;
+  autoTranslate?: boolean;
+  backgroundPlayback?: boolean;
+  audioSpeed?: number;
+  notifications?: NotificationSettings;
+  briefing?: DailyBriefingSettings;
+  androidAuto?: AndroidAutoSettings;
+  radioPlayCounts?: Record<string, number>;
+  /** Nur Anbieter/Modell usw. – der API-Schlüssel wird NIE exportiert (wird hier zusätzlich gestrippt). */
+  aiSettings?: AiBackupSettings;
+  ttsSettings?: TtsBackupSettings;
+  /** Verlauf („Zuletzt gelesen") als Artikel-Snapshots, wie die Lesezeichen. */
+  readArticles?: NewsArticle[];
 }
 
 export interface ParsedDeviceBackup {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   sources: NewsSource[];
+  sourceStates: SourceSubscriptionState[];
   reactions: Reactions;
   profile: PersonalizationProfile;
   bookmarks: NewsArticle[];
@@ -55,6 +99,19 @@ export interface ParsedDeviceBackup {
   audioPositions: Record<string, AudioPositionEntry>;
   smartFeeds: SmartFeed[];
   bookmarkCollections?: BookmarkCollectionsState;
+  readerSettings?: ReaderBackupSettings;
+  theme?: ThemeMode;
+  onboarded?: boolean;
+  autoTranslate?: boolean;
+  backgroundPlayback?: boolean;
+  audioSpeed?: number;
+  notifications?: NotificationSettings;
+  briefing?: DailyBriefingSettings;
+  androidAuto?: AndroidAutoSettings;
+  radioPlayCounts: Record<string, number>;
+  aiSettings?: AiBackupSettings;
+  ttsSettings?: TtsBackupSettings;
+  readArticles: NewsArticle[];
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -83,7 +140,7 @@ function sanitizeStringArray(value: unknown, maxLen = 1000, maxItems = 2000): st
   return result;
 }
 
-function sanitizeNumberMap(value: unknown, maxEntries = 2000): Record<string, number> {
+export function sanitizeNumberMap(value: unknown, maxEntries = 2000): Record<string, number> {
   if (!isObject(value)) return {};
   const result: Record<string, number> = {};
   let count = 0;
@@ -96,7 +153,7 @@ function sanitizeNumberMap(value: unknown, maxEntries = 2000): Record<string, nu
   return result;
 }
 
-function sanitizeBookmark(item: unknown): NewsArticle {
+export function sanitizeBookmark(item: unknown): NewsArticle {
   if (!isObject(item) || typeof item.id !== 'string' || typeof item.link !== 'string' || typeof item.title !== 'string' || typeof item.sourceName !== 'string' || !isHttpUrl(item.link)) {
     throw new Error('Ungültige Lesezeichen.');
   }
@@ -199,7 +256,7 @@ function sanitizeCustomSourceMeta(raw: unknown): NewsSource[] {
   return list;
 }
 
-function sanitizePreferences(raw: unknown): AppPreferences | undefined {
+export function sanitizePreferences(raw: unknown): AppPreferences | undefined {
   if (!isObject(raw)) return undefined;
   const textScale = new Set(['small', 'normal', 'large']);
   const motion = new Set(['system', 'reduced']);
@@ -247,7 +304,7 @@ function sanitizePreferences(raw: unknown): AppPreferences | undefined {
   };
 }
 
-function sanitizeHighlights(raw: unknown): ArticleHighlight[] {
+export function sanitizeHighlights(raw: unknown): ArticleHighlight[] {
   if (!Array.isArray(raw)) return [];
   const result: ArticleHighlight[] = [];
   for (const item of raw) {
@@ -279,7 +336,7 @@ function sanitizeHighlights(raw: unknown): ArticleHighlight[] {
   return result;
 }
 
-function sanitizeMutedKeywords(raw: unknown): MutedKeywordRule[] {
+export function sanitizeMutedKeywords(raw: unknown): MutedKeywordRule[] {
   if (!Array.isArray(raw)) return [];
   const result: MutedKeywordRule[] = [];
   for (const item of raw) {
@@ -303,7 +360,7 @@ function sanitizeMutedKeywords(raw: unknown): MutedKeywordRule[] {
   return result;
 }
 
-function sanitizeReadingProgress(raw: unknown): Record<string, ReadingProgressEntry> {
+export function sanitizeReadingProgress(raw: unknown): Record<string, ReadingProgressEntry> {
   if (!isObject(raw)) return {};
   const result: Record<string, ReadingProgressEntry> = {};
   for (const [key, entry] of Object.entries(raw)) {
@@ -326,7 +383,7 @@ function sanitizeReadingProgress(raw: unknown): Record<string, ReadingProgressEn
   return result;
 }
 
-function sanitizeAudioPositions(raw: unknown): Record<string, AudioPositionEntry> {
+export function sanitizeAudioPositions(raw: unknown): Record<string, AudioPositionEntry> {
   if (!isObject(raw)) return {};
   const result: Record<string, AudioPositionEntry> = {};
   for (const [key, entry] of Object.entries(raw)) {
@@ -353,6 +410,174 @@ function sanitizeAudioPositions(raw: unknown): Record<string, AudioPositionEntry
   return result;
 }
 
+const VALID_THEME_MODES = new Set<ThemeMode>(['dark', 'light', 'system']);
+const VALID_AI_PROVIDERS = new Set(['google', 'openai', 'anthropic', 'mistral', 'custom', 'device']);
+const VALID_TTS_PROVIDERS = new Set(['system', 'google', 'openai', 'elevenlabs', 'custom']);
+const VALID_SUMMARY_STYLES = new Set(['highlights', 'five-w', 'plain', 'english']);
+const VALID_AUDIO_SPEEDS = [0.85, 1, 1.25, 1.5, 1.75, 2];
+
+export function sanitizeReaderSettings(raw: unknown): ReaderBackupSettings | undefined {
+  if (!isObject(raw)) return undefined;
+  return {
+    fontFamily: raw.fontFamily === 'serif' ? 'serif' : 'sans',
+    newspaperMode: raw.newspaperMode === true,
+  };
+}
+
+export function sanitizeNotifications(raw: unknown): NotificationSettings | undefined {
+  if (!isObject(raw)) return undefined;
+  const timeValue = (value: unknown): string | undefined =>
+    typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : undefined;
+  const interval = raw.intervalMinutes;
+  return {
+    enabled: raw.enabled === true,
+    breakingOnly: raw.breakingOnly === true,
+    topics: sanitizeStringArray(raw.topics, 40, 20).filter((t): t is NewsCategory =>
+      VALID_CATEGORIES.has(t as Exclude<NewsCategory, 'Alle' | 'Für dich'>)),
+    ...(timeValue(raw.from) && { from: timeValue(raw.from) }),
+    ...(timeValue(raw.until) && { until: timeValue(raw.until) }),
+    ...(interval === 15 || interval === 30 || interval === 60 ? { intervalMinutes: interval } : {}),
+  };
+}
+
+export function sanitizeBriefing(raw: unknown): DailyBriefingSettings | undefined {
+  if (!isObject(raw)) return undefined;
+  return {
+    enabled: raw.enabled === true,
+    time: typeof raw.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(raw.time) ? raw.time : '07:30',
+  };
+}
+
+export function sanitizeAndroidAuto(raw: unknown): AndroidAutoSettings | undefined {
+  if (!isObject(raw)) return undefined;
+  return {
+    mode: raw.mode === 'subscribed_only' ? 'subscribed_only' : 'all_audio',
+    autoplayQueue: raw.autoplayQueue !== false,
+    showLiveRadio: raw.showLiveRadio !== false,
+    directFeedRefresh: raw.directFeedRefresh !== false,
+    wifiPrebuffer: raw.wifiPrebuffer !== false,
+  };
+}
+
+function sanitizeEndpoint(raw: unknown): string | undefined {
+  return typeof raw === 'string' && raw.length <= 300 && isHttpUrl(raw) ? raw : undefined;
+}
+
+/** API-Schlüssel werden bewusst nicht übernommen – auch nicht aus einer präparierten Datei. */
+export function sanitizeAiSettings(raw: unknown): AiBackupSettings | undefined {
+  if (!isObject(raw)) return undefined;
+  const provider = VALID_AI_PROVIDERS.has(String(raw.provider)) ? (raw.provider as AiBackupSettings['provider']) : 'google';
+  return {
+    provider,
+    model: typeof raw.model === 'string' && raw.model.trim() ? raw.model.slice(0, 120) : '',
+    ...(sanitizeEndpoint(raw.customEndpoint) && { customEndpoint: sanitizeEndpoint(raw.customEndpoint) }),
+    autoSummarize: raw.autoSummarize !== false,
+    ...(typeof raw.summaryStyle === 'string' && VALID_SUMMARY_STYLES.has(raw.summaryStyle)
+      ? { summaryStyle: raw.summaryStyle as NonNullable<AiBackupSettings['summaryStyle']> }
+      : {}),
+  };
+}
+
+function sanitizeTtsScenario(raw: unknown): TtsBackupSettings['scenarios'][keyof TtsBackupSettings['scenarios']] {
+  if (!isObject(raw)) return {};
+  const speed = typeof raw.speed === 'number' && Number.isFinite(raw.speed) ? Math.min(3, Math.max(0.5, raw.speed)) : undefined;
+  return {
+    ...(typeof raw.model === 'string' && raw.model ? { model: raw.model.slice(0, 120) } : {}),
+    ...(typeof raw.voice === 'string' && raw.voice ? { voice: raw.voice.slice(0, 80) } : {}),
+    ...(speed !== undefined && { speed }),
+    ...(typeof raw.stylePrompt === 'string' && raw.stylePrompt ? { stylePrompt: raw.stylePrompt.slice(0, 500) } : {}),
+  };
+}
+
+export function sanitizeTtsSettings(raw: unknown): TtsBackupSettings | undefined {
+  if (!isObject(raw)) return undefined;
+  const provider = VALID_TTS_PROVIDERS.has(String(raw.provider)) ? (raw.provider as TtsBackupSettings['provider']) : 'system';
+  const scenarios = isObject(raw.scenarios) ? raw.scenarios : {};
+  return {
+    provider,
+    model: typeof raw.model === 'string' && raw.model.trim() ? raw.model.slice(0, 120) : 'system',
+    voice: typeof raw.voice === 'string' && raw.voice ? raw.voice.slice(0, 80) : 'default',
+    ...(sanitizeEndpoint(raw.customEndpoint) && { customEndpoint: sanitizeEndpoint(raw.customEndpoint) }),
+    scenarios: {
+      article: sanitizeTtsScenario(scenarios.article),
+      briefing: sanitizeTtsScenario(scenarios.briefing),
+      focus: sanitizeTtsScenario(scenarios.focus),
+    },
+  };
+}
+
+function sanitizeAudioSpeed(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  return VALID_AUDIO_SPEEDS.includes(raw) ? raw : undefined;
+}
+
+function sanitizeArticleList(raw: unknown, maxItems = 200): NewsArticle[] {
+  if (!Array.isArray(raw)) return [];
+  const result: NewsArticle[] = [];
+  for (const item of raw.slice(0, maxItems)) {
+    try {
+      result.push(sanitizeBookmark(item));
+    } catch {
+      // Einzelne kaputte Einträge überspringen statt den ganzen Import abzubrechen
+    }
+  }
+  return result;
+}
+
+function sanitizeSourceStates(raw: unknown): SourceSubscriptionState[] {
+  if (!Array.isArray(raw)) return [];
+  const result: SourceSubscriptionState[] = [];
+  for (const item of raw) {
+    if (!isObject(item) || typeof item.url !== 'string' || !isHttpUrl(item.url) || typeof item.subscribed !== 'boolean') continue;
+    result.push({
+      ...(typeof item.id === 'string' && item.id ? { id: item.id.slice(0, 200) } : {}),
+      url: item.url,
+      subscribed: item.subscribed,
+    });
+    if (result.length >= 1000) break;
+  }
+  return result;
+}
+
+/**
+ * Stellt den exakten Abonnement-Stand eines v3-Profils wieder her:
+ * bekannte Quellen bekommen ihren gespeicherten Stand, eigene Quellen aus dem
+ * Profil werden ergänzt/aktualisiert. Unbekannte Quellen des Zielgeräts bleiben unangetastet.
+ */
+export function applyImportedSourceStates(
+  previous: NewsSource[],
+  backup: Pick<ParsedDeviceBackup, 'sources' | 'sourceStates'>,
+): NewsSource[] {
+  const byUrl = new Map<string, NewsSource>();
+  for (const source of backup.sources) byUrl.set(source.url, source);
+  const stateByUrl = new Map<string, boolean>();
+  const stateById = new Map<string, boolean>();
+  for (const state of backup.sourceStates) {
+    stateByUrl.set(state.url, state.subscribed);
+    if (state.id) stateById.set(state.id, state.subscribed);
+  }
+  const seenUrls = new Set<string>();
+  const merged = previous.map((source) => {
+    seenUrls.add(source.url);
+    const imported = byUrl.get(source.url);
+    const subscribed = stateByUrl.get(source.url) ?? (source.id ? stateById.get(source.id) : undefined);
+    if (imported?.isCustom) {
+      return {
+        ...imported,
+        subscribed: subscribed ?? imported.subscribed,
+      };
+    }
+    return subscribed !== undefined ? { ...source, subscribed } : source;
+  });
+  for (const source of backup.sources) {
+    if (source.isCustom && !seenUrls.has(source.url)) {
+      seenUrls.add(source.url);
+      merged.push(source);
+    }
+  }
+  return merged;
+}
+
 export function createDeviceBackup(
   sources: NewsSource[],
   profile: PersonalizationProfile,
@@ -360,7 +585,8 @@ export function createDeviceBackup(
   extras: DeviceBackupExtras = {},
 ): string {
   const subscribed = sources.filter(source => source.subscribed);
-  const customSources = subscribed.filter(source => source.isCustom).map(source => ({
+  // v3: ALLE eigenen Quellen mitnehmen (auch abbestellte), sonst ginge beim Gerätewechsel etwas verloren
+  const customSources = sources.filter(source => source.isCustom).map(source => ({
     id: source.id,
     name: source.name,
     url: source.url,
@@ -383,10 +609,20 @@ export function createDeviceBackup(
       return snapshot;
     });
 
+  const sourceStates: SourceSubscriptionState[] = sources.map(source => ({
+    id: source.id,
+    url: source.url,
+    subscribed: source.subscribed,
+  }));
+
   const payload = {
-    version: 2,
+    app: PROFILE_BACKUP_APP,
+    kind: PROFILE_BACKUP_KIND,
+    version: 3,
+    exportedAt: new Date().toISOString(),
     sources: exportOpml(subscribed),
     customSources,
+    sourceStates,
     reactions: Object.fromEntries(reactionKeys.map(key => [key, profile[key]])),
     profile: {
       likedIds: profile.likedIds,
@@ -417,6 +653,20 @@ export function createDeviceBackup(
     audioPositions: extras.audioPositions ?? {},
     ...(extras.smartFeeds?.length ? { smartFeeds: extras.smartFeeds } : {}),
     ...(extras.bookmarkCollections ? { bookmarkCollections: extras.bookmarkCollections } : {}),
+    // --- v3-Zusatzbereiche (alle durch dieselben Sanitize-Funktionen wie beim Import) ---
+    ...(extras.readerSettings && { reader: sanitizeReaderSettings(extras.readerSettings) }),
+    ...(extras.theme && VALID_THEME_MODES.has(extras.theme) && { theme: extras.theme }),
+    ...(extras.onboarded !== undefined && { onboarded: extras.onboarded === true }),
+    ...(extras.autoTranslate !== undefined && { autoTranslate: extras.autoTranslate === true }),
+    ...(extras.backgroundPlayback !== undefined && { backgroundPlayback: extras.backgroundPlayback === true }),
+    ...(sanitizeAudioSpeed(extras.audioSpeed) !== undefined && { audioSpeed: sanitizeAudioSpeed(extras.audioSpeed) }),
+    ...(extras.notifications && { notifications: sanitizeNotifications(extras.notifications) }),
+    ...(extras.briefing && { briefing: sanitizeBriefing(extras.briefing) }),
+    ...(extras.androidAuto && { androidAuto: sanitizeAndroidAuto(extras.androidAuto) }),
+    ...(extras.radioPlayCounts && { radioPlayCounts: sanitizeNumberMap(extras.radioPlayCounts, 500) }),
+    ...(extras.aiSettings && { ai: sanitizeAiSettings(extras.aiSettings) }),
+    ...(extras.ttsSettings && { tts: sanitizeTtsSettings(extras.ttsSettings) }),
+    ...(extras.readArticles?.length && { readArticles: sanitizeArticleList(extras.readArticles) }),
   };
 
   return JSON.stringify(payload, null, 2);
@@ -424,15 +674,23 @@ export function createDeviceBackup(
 
 export function parseDeviceBackup(text: string): ParsedDeviceBackup {
   if (text.length > LIMIT_BYTES) throw new Error('Sicherung ist größer als 5 MB.');
-  const data: unknown = JSON.parse(text);
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('Das ist keine gültige OpenNews-Profil-Datei (kein lesbares JSON).');
+  }
   if (
     !isObject(data) ||
-    (data.version !== 1 && data.version !== 2) ||
+    (data.version !== 1 && data.version !== 2 && data.version !== 3) ||
     typeof data.sources !== 'string' ||
     !isObject(data.reactions) ||
     !Array.isArray(data.bookmarks)
   ) {
-    throw new Error('Unbekanntes Sicherungsformat.');
+    throw new Error('Unbekanntes Sicherungsformat. Bitte wähle eine mit OpenNews exportierte Profil-Datei.');
+  }
+  if (data.version === 3 && (data.app !== PROFILE_BACKUP_APP || data.kind !== PROFILE_BACKUP_KIND)) {
+    throw new Error('Das ist kein OpenNews-Profil. Bitte wähle eine mit OpenNews exportierte Profil-Datei.');
   }
 
   const reactions = {} as Reactions;
@@ -446,8 +704,21 @@ export function parseDeviceBackup(text: string): ParsedDeviceBackup {
 
   const bookmarks = data.bookmarks.map(sanitizeBookmark);
   const opmlSources = importOpml(data.sources);
-  const customMetaByUrl = new Map(sanitizeCustomSourceMeta(data.customSources).map(s => [s.url, s]));
-  const sources = opmlSources.map(source => customMetaByUrl.get(source.url) ?? source);
+  const customMetas = sanitizeCustomSourceMeta(data.customSources);
+  const customMetaByUrl = new Map(customMetas.map(s => [s.url, s]));
+  const sourceStates = sanitizeSourceStates(data.sourceStates);
+  const stateByUrl = new Map(sourceStates.map(s => [s.url, s.subscribed]));
+  const stateById = new Map(sourceStates.filter(s => s.id).map(s => [s.id as string, s.subscribed]));
+  const applyState = (source: NewsSource): NewsSource => {
+    const subscribed = stateByUrl.get(source.url) ?? stateById.get(source.id);
+    return subscribed !== undefined ? { ...source, subscribed } : source;
+  };
+  const sources = opmlSources.map(source => applyState(customMetaByUrl.get(source.url) ?? source));
+  // v3: auch abbestellte eigene Quellen aus dem Profil übernehmen (stehen nicht in der OPML-Liste)
+  const knownUrls = new Set(sources.map(s => s.url));
+  for (const meta of customMetas) {
+    if (!knownUrls.has(meta.url)) sources.push(applyState(meta));
+  }
 
   const rawProfile = isObject(data.profile) ? data.profile : {};
   const baseProfile = createDefaultProfile();
@@ -484,6 +755,7 @@ export function parseDeviceBackup(text: string): ParsedDeviceBackup {
   return {
     version: data.version,
     sources,
+    sourceStates,
     reactions,
     profile,
     bookmarks,
@@ -497,5 +769,18 @@ export function parseDeviceBackup(text: string): ParsedDeviceBackup {
     audioPositions: sanitizeAudioPositions(data.audioPositions),
     smartFeeds: sanitizeSmartFeeds(data.smartFeeds),
     ...(data.bookmarkCollections ? { bookmarkCollections: sanitizeBookmarkCollections(data.bookmarkCollections) } : {}),
+    readerSettings: sanitizeReaderSettings(data.reader),
+    ...(typeof data.theme === 'string' && VALID_THEME_MODES.has(data.theme as ThemeMode) && { theme: data.theme as ThemeMode }),
+    ...(typeof data.onboarded === 'boolean' && { onboarded: data.onboarded }),
+    ...(typeof data.autoTranslate === 'boolean' && { autoTranslate: data.autoTranslate }),
+    ...(typeof data.backgroundPlayback === 'boolean' && { backgroundPlayback: data.backgroundPlayback }),
+    ...(sanitizeAudioSpeed(data.audioSpeed) !== undefined && { audioSpeed: sanitizeAudioSpeed(data.audioSpeed) }),
+    notifications: sanitizeNotifications(data.notifications),
+    briefing: sanitizeBriefing(data.briefing),
+    androidAuto: sanitizeAndroidAuto(data.androidAuto),
+    radioPlayCounts: sanitizeNumberMap(data.radioPlayCounts, 500),
+    aiSettings: sanitizeAiSettings(data.ai),
+    ttsSettings: sanitizeTtsSettings(data.tts),
+    readArticles: sanitizeArticleList(data.readArticles),
   };
 }

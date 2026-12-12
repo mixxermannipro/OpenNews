@@ -11,6 +11,8 @@ const PERMISSIONS = [
   'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
   'android.permission.WAKE_LOCK',
   'android.permission.ACCESS_NETWORK_STATE',
+  // Nur zum Scannen des Sync-QR-Codes (Issue #273); die App fragt die Kamera erst beim Scannen an
+  'android.permission.CAMERA',
 ];
 
 const REQUIRED_COMPONENTS = [
@@ -68,6 +70,12 @@ export function syncManifestXml(rawXml, fragmentsDir = __dirname) {
 
   // Keep Android cloud backups disabled so reading history stays on-device.
   xml = xml.replace(/android:allowBackup="true"/g, 'android:allowBackup="false"');
+
+  // Geräte-Abgleich ohne Cloud (Issue #273): Das Ziel-Gerät im eigenen WLAN wird per
+  // HTTP angesprochen (Token-geschützt). Ohne Clearnet-Erlaubnis würde Android das blockieren.
+  if (!xml.includes('android:usesCleartextTraffic=')) {
+    xml = xml.replace(/<application(?=[\s>])/, '<application android:usesCleartextTraffic="true"');
+  }
 
   // Ensure tools namespace and overrideLibrary for optional GenAI libraries.
   if (!xml.includes('xmlns:tools=')) {

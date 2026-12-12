@@ -24,6 +24,9 @@ import {
   type ArticleExtractLimits,
 } from './src/lib/articleExtractPool.ts';
 import { hasPaywallMarkup, hasRobotsNoArchiveOrNoAi } from './src/lib/publisherPolicy.ts';
+import { syncHostStore } from './src/lib/syncHostStore.ts';
+import { SYNC_MAX_DOCUMENT_BYTES } from './src/lib/deviceSync.ts';
+import { networkInterfaces } from 'node:os';
 import fs from 'node:fs';
 import http from 'node:http';
 import { isIP } from 'node:net';
@@ -164,11 +167,18 @@ export function createApp(options: ServerAppOptions = {}) {
     referrerPolicy: { policy: 'no-referrer' },
   }));
   app.use((_req, res, next) => {
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), interest-cohort=()');
+    // camera=(self) erlaubt nur der eigenen Seite das Scannen von Sync-QR-Codes (Issue #273)
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), interest-cohort=()');
     next();
   });
 
   app.use('/api', (req, res, next) => {
+    // Sync-Endpunkte (Issue #273) sind token-geschützt (Bearer, ohne Cookies) und
+    // werden bewusst von einem anderen Gerät im LAN aufgerufen – Ursprungs-Check entfällt
+    if (req.path.startsWith('/sync/')) {
+      next();
+      return;
+    }
     const fullUrl = `${req.protocol}://${req.get('host') || 'localhost'}${req.originalUrl}`;
     const originError = checkApiOrigin(
       req.headers,
@@ -236,6 +246,76 @@ export function createApp(options: ServerAppOptions = {}) {
       message: { error: 'Zu viele Vorlese-Anfragen. Bitte versuche es gleich erneut.' },
     }));
   }
+
+  // --- Geräte-Abgleich ohne Cloud (Issue #273) -----------------------------------
+  // Nur aktiv, wenn der Nutzer es einschaltet (Token wird per QR-Code geteilt).
+  // Das Dokument bleibt auf diesem Gerät (nur RAM) und wird nie an Dritte weitergegeben.
+  app.post('/api/sync/enable', express.json({ limit: '16kb' }), (req, res) => {
+    const token = (req.body as { token?: unknown } | undefined)?.token;
+    if (typeof token !== 'string' || !syncHostStore.enable(token)) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.status(400).json({ error: 'Ungültiger Sync-Token.' });
+      return;
+    }
+    const lanAddresses = Object.values(networkInterfaces())
+      .flat()
+      .filter(entry => entry && !entry.internal && (entry.family === 'IPv4'))
+      .map(entry => entry!.address);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, lanAddresses, port: PORT });
+  });
+
+  app.post('/api/sync/disable', express.json({ limit: '16kb' }), (req, res) => {
+    const token = (req.body as { token?: unknown } | undefined)?.token;
+    if (typeof token !== 'string' || !syncHostStore.disable(token)) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(403).json({ error: 'Sync war nicht aktiv oder Token falsch.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true });
+  });
+
+  app.get('/api/sync/document', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (!syncHostStore.isEnabled()) {
+      res.status(503).json({ error: 'Sync-Ziel ist auf diesem Gerät nicht eingeschaltet.' });
+      return;
+    }
+    if (!syncHostStore.authorized(req.headers.authorization)) {
+      res.status(401).json({ error: 'Nicht berechtigt.' });
+      return;
+    }
+    res.json(syncHostStore.getDocument() ?? { empty: true });
+  });
+
+  app.put(
+    '/api/sync/document',
+    express.json({ limit: `${SYNC_MAX_DOCUMENT_BYTES}b` }),
+    (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (!syncHostStore.isEnabled()) {
+        res.status(503).json({ error: 'Sync-Ziel ist auf diesem Gerät nicht eingeschaltet.' });
+        return;
+      }
+      if (!syncHostStore.authorized(req.headers.authorization)) {
+        res.status(401).json({ error: 'Nicht berechtigt.' });
+        return;
+      }
+      if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+        res.status(400).json({ error: 'Ungültiges Sync-Dokument.' });
+        return;
+      }
+      const ok = syncHostStore.putDocument(JSON.stringify(req.body));
+      if (!ok) {
+        res.status(400).json({ error: 'Ungültiges oder zu großes Sync-Dokument.' });
+        return;
+      }
+      res.json({ ok: true });
+    },
+  );
 
   app.use(express.json({ limit: '128kb' }));
   app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {

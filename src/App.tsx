@@ -53,6 +53,12 @@ import { useSources } from './hooks/useSources';
 import { useAIConfig } from './hooks/useAIConfig';
 import { useReaderSettings } from './hooks/useReaderSettings';
 import { useNotifications } from './hooks/useNotifications';
+import { useDeviceSync } from './hooks/useDeviceSync';
+import { safeStorageGetRaw, safeStorageSetRaw } from './lib/storage';
+
+const SyncSettingsSection = lazy(() =>
+  import('./components/settings/SyncSettingsSection').then(m => ({ default: m.SyncSettingsSection })),
+);
 import type { ArticleHighlight } from './lib/readerExtras';
 import { ViewStatus } from './components/ViewStatus';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -473,6 +479,7 @@ export default function App() {
 
   const {
     notifications,
+    setNotifications,
     pushStatus,
     pushPermissionDenied,
     requestingPushPermission,
@@ -497,6 +504,58 @@ export default function App() {
   );
 
   const normalizedProfile = useMemo(() => decayProfileWeights(normalizeProfile(profile), feedClock), [profile, feedClock]);
+
+  // Geräte-Abgleich ohne Cloud (Issue #273): standardmäßig aus, läuft nur nach explizitem Einschalten
+  const deviceSync = useDeviceSync({
+    preferences,
+    fontFamily,
+    newspaperMode,
+    theme,
+    notifications,
+    briefingSettings,
+    androidAutoSettings,
+    aiConfig,
+    ttsConfig,
+    autoTranslate,
+    backgroundPlayback,
+    bookmarkCollections,
+    sources,
+    savedArticles,
+    profile: normalizedProfile,
+    highlights,
+    smartFeeds,
+    mutedKeywords,
+    trackedKeywords,
+    readingQueueIds,
+    radioFavorites,
+    readingProgress,
+    audioPositions,
+    radioPlayCounts,
+    setPreferences,
+    setFontFamily,
+    setNewspaperMode,
+    setTheme,
+    setNotifications,
+    setBriefingSettings,
+    setAndroidAutoSettings,
+    updateAIConfig,
+    updateTTSConfig,
+    setAutoTranslate,
+    setBackgroundPlayback,
+    setBookmarkCollections,
+    setSources,
+    setSavedArticles,
+    setProfile,
+    setHighlights,
+    setSmartFeeds,
+    setMutedKeywords,
+    setTrackedKeywords,
+    setReadingQueueIds,
+    setRadioFavorites,
+    setReadingProgress,
+    setAudioPositions,
+    setRadioPlayCounts,
+  });
 
   const staleSources = useMemo(
     () => getStaleSubscribedSources(sources, normalizedProfile, { nowMs: feedClock }),
@@ -1656,6 +1715,9 @@ export default function App() {
   const [backupStatus, setBackupStatus] = useState('');
   const exportBackup = async () => {
     const { createDeviceBackup } = await import('./lib/deviceBackup');
+    const { apiKey: _exportAiKey, ...aiSettings } = aiConfig;
+    const { apiKey: _exportTtsKey, ...ttsSettings } = ttsConfig;
+    const savedSpeed = Number(safeStorageGetRaw('opennews_audio_speed'));
     const backup = createDeviceBackup(sources, normalizedProfile, savedArticles, {
       highlights,
       readingQueueIds,
@@ -1667,6 +1729,19 @@ export default function App() {
       audioPositions,
       smartFeeds,
       bookmarkCollections,
+      readerSettings: { fontFamily, newspaperMode },
+      theme,
+      onboarded,
+      autoTranslate,
+      backgroundPlayback,
+      audioSpeed: Number.isFinite(savedSpeed) ? savedSpeed : undefined,
+      notifications,
+      briefing: briefingSettings,
+      androidAuto: androidAutoSettings,
+      radioPlayCounts,
+      aiSettings,
+      ttsSettings,
+      readArticles,
     });
     const url = URL.createObjectURL(new Blob([backup], { type: 'application/json' }));
     const download = document.createElement('a');
@@ -1677,10 +1752,15 @@ export default function App() {
   };
   const importBackup = async (file: File) => {
     try {
-      if (file.size > 5_000_000) throw new Error('Datei zu groß');
-      const { parseDeviceBackup } = await import('./lib/deviceBackup');
+      if (file.size > 5_000_000) throw new Error('Die Profil-Datei ist größer als 5 MB. Bitte eine kleinere OpenNews-Sicherung wählen.');
+      const { parseDeviceBackup, applyImportedSourceStates } = await import('./lib/deviceBackup');
+      // Erst vollständig prüfen – bei einem Fehler ändert sich nichts auf diesem Gerät
       const backup = parseDeviceBackup(await file.text());
-      setSources(previous => mergeImportedSources(previous, backup.sources));
+      if (backup.version === 3 && backup.sourceStates.length) {
+        setSources(previous => applyImportedSourceStates(previous, backup));
+      } else {
+        setSources(previous => mergeImportedSources(previous, backup.sources));
+      }
       setProfile(previous => {
         const mergeWeights = (cur: Record<string, number>, inc: Record<string, number>) => {
           const out = { ...cur };
@@ -1764,9 +1844,51 @@ export default function App() {
           });
         });
       }
+      // --- v3-Zusatzbereiche: Reader, Design, Benachrichtigungen, KI/Vorlesen, Verlauf ---
+      if (backup.readerSettings) {
+        setFontFamily(backup.readerSettings.fontFamily);
+        setNewspaperMode(backup.readerSettings.newspaperMode);
+      }
+      if (backup.theme) setTheme(backup.theme);
+      if (backup.autoTranslate !== undefined) setAutoTranslate(backup.autoTranslate);
+      if (backup.backgroundPlayback !== undefined) setBackgroundPlayback(backup.backgroundPlayback);
+      if (backup.audioSpeed !== undefined) {
+        safeStorageSetRaw('opennews_audio_speed', String(backup.audioSpeed));
+        window.dispatchEvent(new CustomEvent('opennews:audio-speed'));
+      }
+      if (backup.notifications) setNotifications(backup.notifications);
+      if (backup.briefing) setBriefingSettings(backup.briefing);
+      if (backup.androidAuto) setAndroidAutoSettings(backup.androidAuto);
+      if (Object.keys(backup.radioPlayCounts).length) {
+        setRadioPlayCounts(previous => {
+          const next = { ...previous };
+          for (const [station, count] of Object.entries(backup.radioPlayCounts)) {
+            next[station] = Math.max(next[station] ?? 0, count);
+          }
+          return next;
+        });
+      }
+      // KI-/Vorlese-Einstellungen ohne Schlüssel übernehmen – ein vorhandener Schlüssel auf diesem Gerät bleibt erhalten
+      if (backup.aiSettings) updateAIConfig({ ...backup.aiSettings, apiKey: aiConfig.apiKey });
+      if (backup.ttsSettings) updateTTSConfig({ ...backup.ttsSettings, apiKey: ttsConfig.apiKey });
+      if (backup.readArticles.length) {
+        setReadArticles(previous => {
+          const known = new Set(previous.map(article => article.id));
+          const merged = [...previous];
+          for (const article of backup.readArticles) {
+            if (!known.has(article.id)) merged.push(article);
+          }
+          return merged.slice(0, 400);
+        });
+      }
+      // Importiertes Profil gilt als „schon eingerichtet" – kein Onboarding auf dem neuen Gerät
+      setOnboarded(true);
       setBackupStatus(t('backupImported'));
-    } catch {
-      setBackupStatus(t('backupImportError'));
+    } catch (error) {
+      const message = error instanceof Error && /MB|Format|Profil|JSON|Ungültig|großer/i.test(error.message)
+        ? error.message
+        : t('backupImportError');
+      setBackupStatus(message);
     }
   };
 
@@ -2264,6 +2386,9 @@ export default function App() {
                     </div>
                     <p role="status">{backupStatus}</p>
                     <button className="choice-pill min-h-[44px]" type="button" data-testid="reset-radio-usage" onClick={() => setRadioPlayCounts({})}>{t('settingsRadioUsageReset')}</button>
+                    <Suspense fallback={null}>
+                      <SyncSettingsSection sync={deviceSync} />
+                    </Suspense>
                   </div>
                 }
                 autoTranslate={autoTranslate} onAutoTranslate={setAutoTranslate}

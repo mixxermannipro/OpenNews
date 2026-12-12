@@ -20,7 +20,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | **Optionale KI & Briefings** | Lokale Artikeltyp-Erkennung, Clickbait-Filter, Story-Radar, Tagesüberblick ohne API-Key; 2–3 sichtbare KI-Einstiege (**Zusammenfassen**, **Fragen** im Reader, **Wochenrückblick** unter *Gespeichert*), restliche KI-Werkzeuge gebündelt im Reader-Menü *Weitere KI-Werkzeuge* |
 | **Einstellungen & Suche** | Vereinfachte Gruppen (*Inhalte & Sprache*, *Quellen*, *Audio & Sprache*, *Benachrichtigungen*, *Aussehen & Lesen*, *KI (optional)*, *Daten & Datenschutz*, *Über*), mehrsprachige Einstellungs-Suche (`src/lib/settingsSearch.ts`), einzelner *Kompaktmodus*-Schalter, einzelner *Medien ausblenden*-Schalter, automatisches Offline-Nachladen & Verwaltung stummgeschalteter Quellen, themengefilterte Eilmeldungen (im Web inkl. Service Worker `public/sw-breaking.js` & Periodic Background Sync wo unterstützt), Android Auto nur bei tatsächlicher Nutzung sichtbar, und eingeklappte *Entwickler-Optionen* für eigene Endpunkte, dauerhafte Web-Schlüssel & Diagnose (`docs/product/settings-map.md`) |
 | **Android & Widget** | Capacitor-8-WebView, `SecureSecrets` (Android Keystore AES-256-GCM), `OpenNewsHaptics` (systemnahe Haptik für Umschalter, Speichern & Tab-Wechsel, abschaltbar), scrollbares Homescreen-Widget mit LRU-Thumbnail-Cache, Android Auto (`OpenNewsAutoMediaService`) und stromsparender Push-Monitor (`30`/`60` Min.) |
-| **Speicher & Sicherung** | Speicher-Schema `5` / Backup-Schema `2` (`storageMigrations.ts`, `deviceBackup.ts`): Quota-Bereinigung (`storage.ts`), automatische Entfernung toter Einstellungen sowie JSON-Export/-Import bis 5 MB inkl. Profilgewichten, Lesezeichen-Ordnern & Tags, Smart-Feeds, stummgeschalteten Quellen, Highlights, Leseliste & Einstellungen (streng ohne API-Schlüssel) |
+| **Speicher, Sicherung & Geräte-Abgleich** | Speicher-Schema `5` / Profil-Schema `3` (`storageMigrations.ts`, `deviceBackup.ts`): Quota-Bereinigung (`storage.ts`), automatische Entfernung toter Einstellungen sowie vollständiger JSON-Profil-Export/-Import bis 5 MB (alle Einstellungen, Quellen-Abos, Lesezeichen, Verlauf, Interessen; streng ohne API-Schlüssel). **Geräte-Abgleich ohne Cloud** (`deviceSync.ts`, Standard aus): nach QR-Kopplung Abgleich der eigenen Geräte im selben WLAN über ein selbst betriebenes Ziel-Gerät (Token, nur RAM) oder per Datei; neuere Änderung gewinnt, Löschungen bleiben 90 Tage markiert |
 
 **Aufbewahrung:** 2, 4, 7, 14, 30 oder 90 Tage (Standard **14**), maximal **420** Beiträge im Speicher.
 
@@ -48,8 +48,12 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | `POST` | `/api/ai/proxy` | `{ provider, apiKey, model, prompt, customEndpoint?, expectJson? }` | `{ text }` oder `{ error }` |
 | `POST` | `/api/tts/proxy` | `{ provider, apiKey, model, voice, text, stylePrompt?, speed?, language?, customEndpoint? }` | Binär-Audio oder `{ error }` |
 | `GET` / `POST` | `/api/diagnostics` | `{ event }` | `{ enabled }` bzw. `204` (nur aktiv mit `OPENNEWS_DIAGNOSTICS=1`) |
+| `POST` | `/api/sync/enable` | `{ token }` | `{ ok, lanAddresses, port }` – schaltet das Sync-Ziel auf diesem Gerät ein (nur RAM, Issue #273) |
+| `POST` | `/api/sync/disable` | `{ token }` | `{ ok }` – beendet das Sync-Ziel und löscht das Dokument |
+| `GET` | `/api/sync/document` | `Authorization: Bearer <token>` | SyncDocument oder `{ empty: true }` |
+| `PUT` | `/api/sync/document` | `Authorization: Bearer <token>`, SyncDocument (max. 10 MB) | `{ ok }` (wird streng validiert, ohne API-Schlüssel) |
 
-**Schutzgrenzen:** Beide Serverpfade (`src/lib/apiCore.ts`) erzwingen `Origin`-/`Sec-Fetch-Site: same-origin`-Prüfungen (außer `/api/health`; Hinweis zur Skript-Grenze in [docs/operations/api-limits.md](operations/api-limits.md)), Rate-Limiting (`65` API-, `6` `force: true`-Feed-, `10` KI-, `20` TTS-Anfragen/Min.; strengerer Fallback `30`/`3`/`5`/`10` ohne Pages-Bindings), `404`-JSON für unbekannte `/api/*`-Pfade, SSRF-/Privat-IP-Blockierung, Redirect-Header-Bereinigung und Secret-Redaction in Fehlermeldungen. Express ergänzt DNS-Pinning (`src/lib/publicHttp.ts`).
+**Schutzgrenzen:** Beide Serverpfade (`src/lib/apiCore.ts`) erzwingen `Origin`-/`Sec-Fetch-Site: same-origin`-Prüfungen (außer `/api/health` und den Bearer-token-geschützten `/api/sync/*` für den Geräte-Abgleich im eigenen LAN; Hinweis zur Skript-Grenze in [docs/operations/api-limits.md](operations/api-limits.md)), Rate-Limiting (`65` API-, `6` `force: true`-Feed-, `10` KI-, `20` TTS-Anfragen/Min.; strengerer Fallback `30`/`3`/`5`/`10` ohne Pages-Bindings), `404`-JSON für unbekannte `/api/*`-Pfade, SSRF-/Privat-IP-Blockierung, Redirect-Header-Bereinigung und Secret-Redaction in Fehlermeldungen. Express ergänzt DNS-Pinning (`src/lib/publicHttp.ts`).
 
 ## Umgebungsvariablen
 
@@ -86,7 +90,16 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | `opennews_cached_articles`, `opennews_saved_articles`, `opennews_read_articles` | Feed-Cache (max. 420), Offline-Kopien, Leseverlauf |
 | `opennews_notifications`, `opennews_feed_health` | Push-Regeln (`15`/`30`/`60` Min., Themenfilter), Feed-Status |
 | `opennews_highlights`, `opennews_reading_queue`, `opennews_reading_progress`, `opennews_audio_positions`, `opennews_audio_speed` | Markierungen, Warteschlange, Lesefortschritt, Podcast-Positionen & Wiedergabegeschwindigkeit |
+| `opennews_sync_settings`, `opennews_sync_ledger` | Geräte-Abgleich (Issue #273): nur bei ausdrücklichem Einschalten aktiv (Standard aus). Einstellungen/Gerätenamen/gekopppelte Geräte sowie der lokale Abgleich-Zähler mit Zeitstempeln und Lösch-Markern; **keine** API-Schlüssel. Das Profil-Backup enthält diese Schlüssel nicht |
 | IndexedDB `opennews-offline-reader`, `opennews-ai` | Offline-Artikelpakete (bis 120 manuelle / 60 vorgeladene Volltexte) und befristete lokale KI-Ergebnisse (max. 150 Einträge) |
+
+## Profil-Datei & Geräte-Abgleich (Issue #273)
+
+- **Profil-Export/Import (Backup-Schema `3`, bis 5 MB):** Enthält wirklich alles Persönliche: Abos inkl. Abonnement-Stand jeder Quelle (auch abbestellte eigene Quellen), Einstellungen, Reader (Schrift/Zeitungsmodus), Design-Modus, Benachrichtigungen, Tagesbriefing, Android-Auto, Radio-Favoriten & -Abspielzahlen, Lesezeichen mit Ordnern, Gelesen-Verlauf, Reaktionen, Interessen/Gewichte, Highlights, Leseliste, Lesefortschritt, Audio-Positionen & -Tempo, Smart-Feeds, stummgeschaltete/beobachtete Wörter sowie KI-/Vorlese-**Einstellungen ohne API-Schlüssel** (der Schlüssel wird nie exportiert und bleibt beim Import auf dem Zielgerät erhalten). Der Import prüft die Datei vollständig, bevor etwas verändert wird; fremde oder kaputte Dateien werden verständlich abgelehnt. Ältere Sicherungen (v1/v2) bleiben lesbar.
+- **Abgleich ohne Cloud – so funktioniert’s:** Standardmäßig **aus**. Nach dem Einschalten bietest du ein Gerät (mit OpenNews-Server, z. B. Heim-PC) per QR-Code als Ziel an; das andere Gerät scannt den Code (oder du fügst ihn ein) und gleicht danach im Hintergrund ab, sobald beide im selben WLAN sind (Start, „online“, sichtbare App, alle 5 Minuten). Es gibt kein Konto und keinen fremden Server: Das Dokument bleibt auf deinem Gerät (nur RAM des Ziel-Geräts) und wird per Token geschützt übertragen. Ohne Server-Gerät (z. B. zwei Handys) geht der Abgleich per Datei (Export/Import im selben Bereich) – du entscheidest, wie die Datei ankommt.
+- **Was abgeglichen wird:** Einstellungen (inkl. Reader/Design/Benachrichtigungen/KI- & Vorlese-Einstellungen ohne Schlüssel), Quellen-Abos, Lesezeichen, Gelesen-Status, Likes/Dislikes, Interessen-Gewichte, Radio-Favoriten, Highlights, Smart-Feeds, Lesefortschritt. **Nicht** abgeglichen werden: API-Schlüssel, Feed-/KI-Caches, Diagnose-daten und der lokale Geräte-Zähler selbst.
+- **Konflikte & Löschungen:** Die **neuere Änderung gewinnt** (bei Gleichstand entscheidet die Geräte-ID, auf beiden Geräten gleich). Löschungen werden 90 Tage als Marker mitgeführt, damit Gelöschtes nicht wieder auftaucht; danach werden sie aufgeräumt (ein Gerät, das länger offline war, kann eine alte Löschung dann ggf. wiederherstellen). War ein Gerät wochenlang offline, gilt beim nächsten Abgleich pro Eintrag der Zeitstempel – Änderungen nach der Trennung bleiben erhalten. Alle Entscheidungen des letzten Abgleichs zeigt die App im selben Bereich an.
+- **Grenzen:** Browser können keine LAN-Geräte „finden“ (kein mDNS) – die einmalige Kopplung per QR-Code merkt sich die Adresse, der Abgleich danach läuft automatisch. Geräte auf reinen HTTPS-Seiten (z. B. Cloudflare Pages) können aus Sicherheitsregeln des Browsers keine HTTP-Adresse im LAN ansprechen; dort bleibt der Datei-Weg. iOS ist weiterhin nicht verfügbar (#278).
 
 ## Skripte
 
@@ -98,7 +111,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 | `npm run test:coverage` | Unit-Tests inklusive Node-Coverage-Auswertung |
 | `npm run build` | Produktionsbuild nach `dist/` inklusive PWA |
 | `npm run build:pages` | Website + Web-App für Cloudflare Pages in `dist-pages/` |
-| `node scripts/check-web-budget.mjs` | Prüft initiales JavaScript-Budget (`<= 170 KiB` gzip) |
+| `node scripts/check-web-budget.mjs` | Prüft initiales JavaScript-Budget (`<= 210 KiB` gzip) |
 | `npm run docs:check` | Prüft README-Länge (< 250 Zeilen), Versionsstand, Changelog, Live-Metriken und alle lokalen Markdown-Links |
 | `npm run test:e2e` | Playwright-Browsertests gegen den Produktionsbuild |
 | `npm run android:sync` | Baut Web-Bundle und synchronisiert Capacitor + native Android-Dateien |
