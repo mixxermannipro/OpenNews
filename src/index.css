@@ -475,6 +475,85 @@
   animation: screen-appear var(--motion-press) var(--motion-ease);
 }
 
+/*
+ * Tab content transition (#280): the incoming view glides in from the travel
+ * direction, the outgoing one glides out along the same axis. Only transform
+ * and opacity animate (compositor-friendly, no per-frame layout). Browsers
+ * with the View Transitions API get the two-sided slide via named snapshots;
+ * everywhere else the entry animation below provides the same move.
+ */
+.tab-transition-content {
+  view-transition-name: tab-content;
+}
+
+.tab-transition-enter {
+  animation: tab-content-in var(--tab-enter-duration, 280ms) var(--motion-ease) both;
+  will-change: transform, opacity;
+}
+
+@keyframes tab-content-in {
+  from { opacity: 0; transform: translate3d(var(--tab-enter-x, 0px), 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes tab-vt-out {
+  to { opacity: 0; transform: translate3d(var(--tab-exit-x, 0px), 0, 0); }
+}
+
+@keyframes tab-vt-in {
+  from { opacity: 0; transform: translate3d(var(--tab-enter-x, 0px), 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+:root[data-tab-direction="1"] { --tab-exit-x: -36px; --tab-enter-x: 36px; }
+:root[data-tab-direction="-1"] { --tab-exit-x: 36px; --tab-enter-x: -36px; }
+:root[data-tab-via="tap"][data-tab-direction="1"] { --tab-exit-x: -20px; --tab-enter-x: 20px; }
+:root[data-tab-via="tap"][data-tab-direction="-1"] { --tab-exit-x: 20px; --tab-enter-x: -20px; }
+
+::view-transition-old(tab-content) {
+  animation: tab-vt-out 280ms var(--motion-ease) both;
+}
+
+::view-transition-new(tab-content) {
+  animation: tab-vt-in 280ms var(--motion-ease) both;
+}
+
+:root[data-tab-via="tap"]::view-transition-old(tab-content),
+:root[data-tab-via="tap"]::view-transition-new(tab-content) {
+  animation-duration: 200ms;
+}
+
+/* The dock and header stay put: only the named content area transitions. */
+:root:has(.tab-transition-content)::view-transition-old(root),
+:root:has(.tab-transition-content)::view-transition-new(root) {
+  animation: none;
+}
+
+/* Slight liquid deformation while scrubbing; release springs back via --dock-spring. */
+.mobile-navigation .liquid-glass-dock[data-dragging="true"] .dock-selection {
+  transform: translate3d(calc(var(--dock-x, 0) * 100%), 0, 0) scale(1.08, 0.94);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-transition-enter { animation: none; will-change: auto; }
+  ::view-transition-old(tab-content),
+  ::view-transition-new(tab-content) { animation-duration: 0.01ms !important; }
+  .mobile-navigation .liquid-glass-dock[data-dragging="true"] .dock-selection {
+    transform: translate3d(calc(var(--dock-x, 0) * 100%), 0, 0) scale(1);
+  }
+}
+
+[data-motion="reduced"] .tab-transition-enter { animation: none; will-change: auto; }
+
+[data-motion="reduced"] ::view-transition-old(tab-content),
+[data-motion="reduced"] ::view-transition-new(tab-content) {
+  animation-duration: 0.01ms !important;
+}
+
+[data-motion="reduced"] .mobile-navigation .liquid-glass-dock[data-dragging="true"] .dock-selection {
+  transform: translate3d(calc(var(--dock-x, 0) * 100%), 0, 0) scale(1);
+}
+
 @keyframes screen-appear {
   from { opacity: .86; translate: 0 6px; }
   to { opacity: 1; translate: none; }
