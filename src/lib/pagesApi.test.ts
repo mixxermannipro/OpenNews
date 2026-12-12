@@ -579,6 +579,39 @@ describe('handlePagesApiRequest', () => {
     clearPagesFeedCache();
   });
 
+  it('retries a 403-blocked feed once with a browser user agent (Issue #260, Les Échos)', async () => {
+    const { clearPagesFeedCache } = await import('./pagesApi.ts');
+    clearPagesFeedCache();
+    const sampleRss = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><item><title>Nach 403</title><link>https://blocked.example/1</link></item></channel></rss>`;
+    const feed = { id: 'lesechos', name: 'Les Échos', url: 'https://blocked.example/rss.xml', format: 'rss', category: 'Wirtschaft' };
+    const seenAgents: Array<string | null> = [];
+    const res = await handlePagesApiRequest(
+      new Request('https://opennews-app.pages.dev/api/feeds/fetch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...SAME_ORIGIN },
+        body: JSON.stringify({ feeds: [feed], force: true }),
+      }),
+      {},
+      {
+        ...TEST_DEPS,
+        fetchImpl: async (_url, init) => {
+          const h = new Headers(init?.headers);
+          seenAgents.push(h.get('user-agent'));
+          if (seenAgents.length === 1) return new Response('Forbidden', { status: 403 });
+          return new Response(sampleRss, { status: 200, headers: { 'Content-Type': 'application/rss+xml' } });
+        },
+      },
+    );
+    assert.equal(res.status, 200);
+    const data = (await res.json()) as { articles: Array<{ title: string }>; feedStatuses: Array<{ ok: boolean }> };
+    assert.equal(data.feedStatuses[0].ok, true);
+    assert.equal(data.articles[0].title, 'Nach 403');
+    assert.equal(seenAgents.length, 2);
+    assert.match(seenAgents[0] ?? '', /^OpenNews\//);
+    assert.match(seenAgents[1] ?? '', /^Mozilla\/5\.0/);
+    clearPagesFeedCache();
+  });
+
   it('warns once without bindings, enforces stricter fallback limits, and enforces separate force:true limit', async () => {
     resetRateLimitStateForTests();
     const warnings: string[] = [];
