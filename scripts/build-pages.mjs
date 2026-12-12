@@ -34,7 +34,7 @@ const baseHeaders = hasRootCsp
       '  Referrer-Policy: strict-origin-when-cross-origin',
       '  Cross-Origin-Opener-Policy: same-origin',
       '  Strict-Transport-Security: max-age=31536000; includeSubDomains',
-      '  Permissions-Policy: camera=(), microphone=(), geolocation=()',
+      '  Permissions-Policy: camera=(self), microphone=(), geolocation=()',
       "  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
       existingHeaders ? `\n${existingHeaders}` : '',
     ]
@@ -43,6 +43,7 @@ const baseHeaders = hasRootCsp
 
 const appHeaders = `
 /app/*
+  X-Robots-Tag: noindex, nofollow
   ! Referrer-Policy
   Referrer-Policy: no-referrer
   ! X-Frame-Options

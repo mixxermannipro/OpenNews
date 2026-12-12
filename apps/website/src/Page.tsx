@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import { LandingPage } from './LandingPage.tsx';
+import { EnglishPage } from './EnglishPage.tsx';
 import type { Route } from './content/meta.ts';
+import { faqEntriesDe } from './content/faq.ts';
+import { changelogEntries } from './content/changelog.ts';
 import { isPreview, site } from './content/site.ts';
 
 const LINK_RE = /((?:https:\/\/)?(?:cloudflare\.com|policies\.google\.com|developers\.google\.com|lda\.bayern\.de|opennews-app\.pages\.dev)[^\s),]*[a-zA-Z0-9/#?=_-])/g;
@@ -62,18 +65,18 @@ function Legal({ path }: { path: Exclude<Route, '/'> }) {
   } else if (path === '/datenschutz/') {
     title = 'Datenschutz';
     content = <>
-      <p className="legal-meta">Package ID: <code>io.opennews.app</code> · Stand / Effective Date: 2026-11-19</p>
+      <p className="legal-meta">Package ID: <code>io.opennews.app</code> · Stand / Effective Date: 2026-12-12 · Version 1.0 – dieselbe Fassung wie <code>docs/legal/datenschutz.md</code> im Projektarchiv</p>
       <h2>Diese Website</h2>
       {isPreview ? <>
         <p>Diese Vorschau speichert deine manuell gewählte Darstellung im Browser. Mit der Auswahl „System“ entfernst du diese Einstellung wieder.</p>
         <h3>Verantwortlicher</h3>
-        <p><strong>TODO(Manuel)</strong> Name und Anschrift des Verantwortlichen ergänzen.</p>
+        <p>Verantwortlich für Website und App ist Manuel Blasaditsch, Betreiber des OpenNews-Projekts. Ladungsfähige Anschrift und Kontakt stehen im <a href="/impressum/">Impressum</a>.</p>
         <h3>Hosting bei Cloudflare Pages</h3>
-        <p>Beim Aufruf stellt Cloudflare Pages die Website bereit. Cloudflare verarbeitet dabei technische Daten wie deine IP-Adresse. Der Hoster kann Zugriffe in Server-Protokollen erfassen, etwa mit der aufgerufenen Seite und dem Zeitpunkt.</p>
-        <p><strong>TODO(Manuel)</strong> Tatsächliche Protokollierung, Speicherdauer, Rechtsgrundlage und mögliche Übermittlung in andere Länder vor der Veröffentlichung klären.</p>
+        <p>Beim Aufruf stellt Cloudflare Pages die Website bereit (Cloudflare, Inc., USA; weltweites Edge-Netz, auch in der EU). Cloudflare verarbeitet dabei technische Verbindungsdaten wie deine IP-Adresse, Uhrzeit und aufgerufene Adresse für den sicheren Betrieb (Art. 6 Abs. 1 lit. f DSGVO); sie werden in der Regel nach wenigen Tagen bis Wochen gelöscht.</p>
+        <p>Unsere Server-Anwendung führt keine Zugriffsprotokolle und setzt keine Tracking-Cookies. Cloudflare verarbeitet Verbindungsdaten (IP-Adresse, Uhrzeit, aufgerufene Adresse) für den sicheren Betrieb (Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO) und löscht sie in der Regel nach wenigen Tagen bis Wochen. Cloudflare, Inc. sitzt in den USA und betreibt ein weltweites Netz, auch in der EU.</p>
         <h3>Kontaktaufnahme per E-Mail</h3>
         <p>Wenn du uns schreibst, verwenden wir deine E-Mail-Adresse und den Inhalt deiner Nachricht, um dein Anliegen zu bearbeiten und dir zu antworten. Wir speichern die Nachricht, bis dein Anliegen erledigt ist, soweit keine gesetzlichen Aufbewahrungspflichten gelten.</p>
-        <p><strong>TODO(Manuel)</strong> Öffentliche E-Mail-Adresse und Rechtsgrundlage für die Bearbeitung von Anfragen ergänzen.</p>
+        <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (Bearbeitung deiner Anfrage). GitHub Issues werden bei GitHub (USA) verarbeitet.</p>
         <h3>Deine Rechte</h3>
         <p>Du kannst Auskunft über deine personenbezogenen Daten verlangen und falsche Daten berichtigen lassen. Unter den gesetzlichen Voraussetzungen kannst du die Löschung oder Einschränkung der Verarbeitung verlangen, deine Daten übertragen lassen oder der Verarbeitung widersprechen. Eine erteilte Einwilligung kannst du für die Zukunft widerrufen.</p>
         <h3>Beschwerde bei einer Aufsichtsbehörde</h3>
@@ -85,13 +88,13 @@ function Legal({ path }: { path: Exclude<Route, '/'> }) {
       </>}
       <h2>Die OpenNews-App</h2>
       <p>Quellen, Interessen, Leseverlauf, Lesezeichen und Einstellungen sind auf deinem Gerät gespeichert. Du kannst die Interessen zurücksetzen und die Daten im Browser oder in den Android-Einstellungen löschen.</p>
-      <p>Android ruft Feeds direkt ab. Die Web-App nutzt dafür einen OpenNews-Server. Quellen und externe Medien können beim Aufruf technische Verbindungsdaten erhalten. Optionale Dienste wie externe KI oder Android-Übersetzung haben eigene Datenflüsse.</p>
+      <p>Android ruft Feeds direkt ab. Die Web-App nutzt dafür einen OpenNews-Server – er sieht dabei IP-Adresse und abonnierte Quellen, speichert aber keine Zugriffsprotokolle; fällt er aus, lädt die App nicht automatisch direkt nach (Direkt-Abruf nur mit deiner ausdrücklichen Bestätigung in den Datenschutz-Einstellungen). Quellen und externe Medien können beim Aufruf technische Verbindungsdaten erhalten. Optionale Dienste wie externe KI oder Android-Übersetzung haben eigene Datenflüsse. Im Transparenz-Log (Profil → Datenschutz) siehst du lokal, wann zuletzt was wohin ging. Die vollständige Fassung steht in <code>docs/legal/datenschutz.md</code> (Version 1.0, Stand 2026-12-12).</p>
       <h2>Datenschutzkontakt</h2><p>{email ? <>Fragen zur Website oder App kannst du an {email} richten.</> : emailPending}</p>
       <h2>English – Privacy Policy</h2>
       <p><strong>OpenNews</strong> (<code>io.opennews.app</code>) is built around local-first news reading. It requires no user account, displays no advertising, and does not sell or track your reading habits.</p>
       <ul>
         <li><strong>On-device storage:</strong> Selected feeds, bookmarks, reactions, reading history, personalisation weights, widget state and optional diagnostic logs stay locally on your device. Android cloud backups are disabled; manual backups are user-initiated exports.</li>
-        <li><strong>Feed &amp; media connections:</strong> On Android, RSS feeds, preview images, full-text articles and linked transcripts are fetched directly by your device. Opening links or playing embedded media connects directly to the respective provider under their privacy policy.</li>
+        <li><strong>Feed &amp; media connections:</strong> On Android, RSS feeds, preview images, full-text articles and linked transcripts are fetched directly by your device. In the web app, our OpenNews server fetches feeds for you – it sees your IP address and subscribed source URLs, but stores no access logs (optional diagnostics: event type + hour only, max. 30 days). If the server is down, the web app does not fetch directly on its own; a direct fetch only happens if you explicitly enabled it in Privacy settings. Opening links or playing embedded media connects directly to the respective provider under their privacy policy. Version 1.0, effective 2026-12-12 – identical to <code>docs/legal/datenschutz.md</code> in the project repository.</li>
         <li><strong>Optional on-device &amp; external AI:</strong> On-device Android translation and local summarisation use Google ML Kit (which may download language models and send installation-scoped technical diagnostics to Google). External AI providers (such as Google Gemini, OpenAI, Anthropic, Mistral AI, OpenRouter or custom endpoints) are only contacted when you explicitly configure and trigger them.</li>
         <li><strong>Deletion &amp; contact:</strong> Reset interests or clear reading history inside OpenNews settings, or remove all app data via Android system settings. Privacy &amp; GDPR inquiries: {email ?? emailPending} (Operator details in <a href="/impressum/">Imprint</a>).</li>
       </ul>
@@ -104,6 +107,52 @@ function Legal({ path }: { path: Exclude<Route, '/'> }) {
       <p>Wenn du einen Fehler meldest, helfen das Gerät, die App-Version und eine kurze Beschreibung, wie der Fehler auftritt.</p>
       <p>Informationen zum Betreiber findest du im <a href="/impressum/">Impressum</a>, Hinweise zur Datenverarbeitung im <a href="/datenschutz/">Datenschutz</a>.</p>
     </>;
+  } else if (path === '/features/') {
+    title = 'Funktionen';
+    content = <>
+      <p className="legal-meta">Kostenlos · Open Source (AGPL-3.0) · Ohne Konto · Ohne Tracking · Ohne Werbung</p>
+      <h2>Deine Quellen, gebündelte Perspektiven</h2>
+      <p>OpenNews startet mit 164 kuratierten Feeds in 6 Sprachen. Verwandte Meldungen erscheinen gebündelt nebeneinander, sodass du Perspektiven vergleichen kannst, statt dich von einem einzigen Algorithmus füttern zu lassen. Eigene RSS- und Atom-Feeds fügst du hinzu, per OPML importierst und exportierst du sie – und Quellen, die nicht passen, schaltest du einfach stumm.</p>
+      <h2>Radio, Clips und Tagesüberblick</h2>
+      <p>Über 72 Live-Radiosender, kurze Video-Clips und ein täglicher Audio-Überblick sind direkt eingebaut – inklusive Synchronisation mit Android Auto fürs Autofahren.</p>
+      <h2>Immer griffbereit</h2>
+      <p>Das Android-Homescreen-Widget zeigt deine wichtigsten Meldungen, ohne die App zu öffnen. Mit dem Offline-Paket lädst du bis zu 25 Artikel zum Mitnehmen herunter und liest sie ohne Netz.</p>
+      <h2>Ein Reader, der Verlage respektiert</h2>
+      <p>Der optionale Lesemodus bereitet frei zugängliche Artikel sauber auf und verlinkt immer direkt zum ursprünglichen Verlag. Bezahlschranken werden niemals umgangen.</p>
+      <h2>Privat von Grund auf</h2>
+      <p>Kein Tracking, keine Werbung, kein Benutzerkonto. Quellen, Leseverlauf und Einstellungen bleiben auf deinem Gerät. Wie das funktioniert, liest du auf der <a href="/privatsphaere/">Privatsphäre-Seite</a>, Antworten auf häufige Fragen im <a href="/faq/">FAQ</a> – und was sich wann geändert hat, im <a href="/changelog/">Changelog</a>.</p>
+    </>;
+  } else if (path === '/privatsphaere/') {
+    title = 'Privatsphäre';
+    content = <>
+      <p className="legal-meta">0 Tracker · Kein Konto · Keine Werbung · Alle Daten lokal</p>
+      <h2>Was OpenNews nicht tut</h2>
+      <p>OpenNews enthält kein Nutzer-Tracking, keine Werbenetzwerke und keine Analytics-Dienste. Es gibt kein Benutzerkonto und keine Cloud-Ablage deiner Lesegewohnheiten. Empfehlungen entstehen lokal auf deinem Gerät aus deinen eigenen Quellen – nicht aus einem zentralen Profil.</p>
+      <h2>Was lokal auf deinem Gerät bleibt</h2>
+      <p>Quellenwahl, Interessen, Leseverlauf, Lesezeichen, Reaktionen und Einstellungen werden auf deinem Gerät gespeichert. Du kannst Interessen zurücksetzen, den Verlauf löschen und jederzeit ein Backup exportieren. Die vollständigen Hinweise stehen in der <a href="/datenschutz/">Datenschutzerklärung</a>.</p>
+      <h2>Feed-Abrufe und optionale Dienste</h2>
+      <p>Android lädt Feeds direkt von den jeweiligen Quellen. Die Web-App nutzt dafür einen OpenNews-Server; welche Verbindung dabei entsteht, entscheidet die Quelle, nicht ein Tracker. Zusätzliche Dienste wie externe KI-Funktionen oder Übersetzungen laufen ausschließlich, wenn du sie selbst einrichtest und aktivierst.</p>
+      <h2>Nachprüfbar, nicht nur versprochen</h2>
+      <p>OpenNews ist Open Source (AGPL-3.0-or-later). Der komplette Quellcode ist auf <a href={site.sourceUrl} target="_blank" rel="noopener noreferrer">GitHub</a> einsehbar – inklusive dieser Website und der Datenschutzhinweise.</p>
+    </>;
+  } else if (path === '/faq/') {
+    title = 'Häufige Fragen';
+    content = <>
+      {faqEntriesDe.map((item) => <section className="notice-section" key={item.question}>
+        <h3>{item.question}</h3>
+        <p>{item.answer}</p>
+      </section>)}
+      <p>Etwas fehlt? Schreib uns über die <a href="/kontakt/">Kontaktseite</a> – oder schau in den <a href="/changelog/">Changelog</a> für alle Neuerungen.</p>
+    </>;
+  } else if (path === '/changelog/') {
+    title = 'Changelog';
+    content = <>
+      <p>Alle wesentlichen Änderungen an OpenNews – nur unsere eigenen Release-Notizen, keine fremden Schlagzeilen. Den Changelog kannst du auch als <a href="/changelog.xml">Atom-Feed</a> abonnieren. Die vollständige technische Fassung liegt im <a href={`${site.sourceUrl}/blob/main/CHANGELOG.md`} target="_blank" rel="noopener noreferrer">Repository (CHANGELOG.md)</a>.</p>
+      {changelogEntries.map((entry) => <section className="notice-section" key={entry.version}>
+        <h2>Version {entry.version} – {entry.date}</h2>
+        <p><strong>{entry.title}.</strong> {entry.summary}</p>
+      </section>)}
+    </>;
   } else {
     title = 'Seite nicht gefunden';
     content = <p>Hier gibt es keine Seite. Auf der <a href="/">Startseite</a> findest du den App-Einblick und den aktuellen Download-Status.</p>;
@@ -113,12 +162,13 @@ function Legal({ path }: { path: Exclude<Route, '/'> }) {
 
 export function Page({ path }: { path: Route }) {
   if (path === '/') return <LandingPage />;
+  if (path === '/en/' || path === '/en/features/') return <EnglishPage path={path} />;
   return <>
     <a href="#inhalt" className="skip">Zum Inhalt springen</a>
     <header className="header"><div className="wrap header-inner">
       <Brand />
       <nav aria-label="Hauptnavigation">
-        <a href="/#funktionen">Funktionen</a><a href="/#datenschutz">Datenschutz</a><a href="/#faq">FAQ</a>
+        <a href="/features/">Funktionen</a><a href="/privatsphaere/">Privatsphäre</a><a href="/faq/">FAQ</a><a href="/changelog/">Changelog</a><a href="/en/">English</a>
       </nav>
       {site.webAppUrl ? (
         <a className="button nav-action" href={site.webAppUrl}>Web-App <Arrow /></a>
@@ -130,8 +180,9 @@ export function Page({ path }: { path: Route }) {
     <footer className="wrap footer">
       <div><Brand /><p>Nachrichten aus deinen Quellen.</p></div>
       <nav aria-label="Weitere Links">
+        <a href="/features/">Funktionen</a><a href="/privatsphaere/">Privatsphäre</a><a href="/faq/">FAQ</a><a href="/changelog/">Changelog</a>
         <a href="/kontakt/">Kontakt</a><a href="/datenschutz/">Datenschutz</a><a href="/impressum/">Impressum</a>
-        <a href="/#installieren">App-Status</a><a href={site.sourceUrl} target="_blank" rel="noopener noreferrer">Quellcode</a>
+        <a href="/en/">English</a><a href={site.sourceUrl} target="_blank" rel="noopener noreferrer">Quellcode</a>
       </nav>
       <label hidden>Darstellung <select id="theme"><option value="system">System</option><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
     </footer>

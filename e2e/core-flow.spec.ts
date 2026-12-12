@@ -93,7 +93,7 @@ test('completes core flow: onboarding, feed, reader summary + opt-in full text, 
     reactions?: { bookmarkedIds?: string[] };
     bookmarks?: Array<{ id: string; title: string }>;
   };
-  expect(parsed.version).toBe(2);
+  expect(parsed.version).toBe(3);
   expect(parsed.sources ?? '').toContain('<opml');
   expect((parsed.reactions?.bookmarkedIds ?? []).length).toBe(1);
   expect((parsed.bookmarks ?? []).length).toBe(1);

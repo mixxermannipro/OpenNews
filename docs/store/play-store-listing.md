@@ -45,6 +45,28 @@ HIGHLIGHTS
 PRIVACY FIRST
 Your selected sources, bookmarks, reading history and personalisation stay on your device. No account is required to start reading.
 
+## Datensicherheit (Play Console) – ausgefüllte Angaben (Issue #274)
+
+Stand: 12. Dezember 2026. Grundlage ist die Datenschutzerklärung (Version 1.0, `docs/legal/datenschutz.md`). Nur angeben, was die App/die eingebundenen SDKs wirklich tun:
+
+| Play-Kategorie | Erfasst? | Details (wahrheitsgemäß ausfüllen) |
+| --- | --- | --- |
+| Persönliche Daten (Name, Adresse, E-Mail, Telefon) | **Nein** | Kein Konto, keine Registrierung. Support läuft nur über vom Nutzer selbst gesendete Nachrichten außerhalb des Formulars. |
+| Standort | **Nein** | Kein GPS/Standortzugriff. Die Region ist eine manuelle Einstellung und bleibt auf dem Gerät. |
+| Finanzielle Daten | **Nein** | Keine Zahlungsdaten. Vom Nutzer hinterlegte KI-Schlüssel sind dessen eigene Anbieter-Schlüssel, werden verschlüsselt auf dem Gerät gespeichert und nie an OpenNews gesendet (im Web nur kurz durch den eigenen Server des Nutzers gereicht, nicht gespeichert). |
+| Gesundheit, Nachrichten* (Inhalte) | **Nein** (als Erfassung) | Gelesene Artikel, Verlauf und Interessen bleiben auf dem Gerät (lokale Personalisierung). Sie werden nicht an OpenNews übertragen. (*Google-Kategorien „Web browsing"/„App activity" werden dadurch nicht erfasst, solange nichts off-device geht.) |
+| Fotos/Videos/Dateien | **Nein** (außer Nutzer-Aktionen) | Keine Erfassung. Nutzer gewählte Backup-/OPML-Dateien bleiben lokal bzw. gehen nur an den vom Nutzer gewählten Ort. |
+| Audio-Dateien / Sprachdaten | **Geteilt, nutzerinitiiert** | Nur wenn der Nutzer Cloud-Vorlesen mit eigenem Schlüssel einrichtet und abspielt: Der vorzulesende Text geht an den gewählten TTS-Anbieter (Google/OpenAI/ElevenLabs/eigener Endpunkt) bzw. im Web kurz über den OpenNews-Server (keine Speicherung). Zweck: App-Funktionalität. Verschlüsselt übertragen (HTTPS, außer nutzergewählter HTTP-Endpunkt). |
+| Nachrichten / Nutzerinhalte (KI) | **Geteilt, nutzerinitiiert** | Nur mit Einrichtung eines KI-Anbieters: Artikeltext-Auszüge (bis ca. 6.000 Zeichen, „Frage an den Artikel" bis ca. 12.000) plus ggf. die Nutzerfrage gehen an den gewählten Anbieter (Google/OpenAI/Anthropic/Mistral/OpenRouter/eigener Endpunkt) bzw. im Web kurz über den OpenNews-Server (keine Speicherung). Zweck: App-Funktionalität. |
+| Geräte- oder andere IDs | **Durch Google-SDK möglich** | Google ML Kit (optionale Übersetzung/On-Device-Zusammenfassung) kann installationsbezogene Kennungen und technische Diagnosedaten an Google übermitteln, wenn die optionalen Funktionen genutzt werden (s. ML-Kit-Offenlegung). Firebase Messaging ist im Auslieferungsstand deaktiviert (kein Auto-Init, keine Sammlung, kein `google-services.json`, keine Analytics/ADID/SSAID) – keine Erfassung darüber. |
+| Diagnose | **Optional, nutzerinitiiert** | Nur wenn der Nutzer die freiwillige Fehlerdiagnose aktiviert und sendet: Fehlerart + auf Stunden gerundete Zeit (keine IP, keine URL, keine Inhalte). Server-seitig höchstens 30 Tage. ML-Kit-Diagnose siehe oben. |
+| Internet-Aktivität (Feed-Abruf) | **Technisch sichtbar für Empfänger** | Auf Android ruft das Gerät Feeds/Medien direkt beim jeweiligen Anbieter ab – der Anbieter sieht die IP-Adresse (normale HTTP-Anfrage, kein OpenNews-Tracking). Im Web übernimmt das der OpenNews-Server des Nutzers/Betreibers (sieht IP + Quellen-URLs, speichert sie nicht). |
+| Datenverschlüsselung bei Übertragung | **Ja** (HTTPS), außer nutzergewählte HTTP-Quellen/Endpunkte | Feed-Quellen können vom Nutzer als HTTP eingetragen sein; das ist Nutzerentscheidung. |
+| Löschung von Daten | **Ja** | Alle Nutzerdaten liegen lokal und sind in der App bzw. den Android-Einstellungen löschbar. Server-seitig speichert OpenNews keine Nutzerdaten außer optionalen Diagnose-Zählern (max. 30 Tage). |
+| Unabhängige Sicherheitsprüfung | **Nein** | Keine externe Prüfung behauptet. |
+
+Hinweis fürs Formular: „Geteilt" bedeutet hier immer: nur an den vom Nutzer gewählten/vom Nutzer aufgerufenen Empfänger, nie zu Werbung, nie Verkauf, nie Tracking. Die Erklärung „Daten werden nicht zu Tracking-Zwecken gesammelt" ist zutreffend.
+
 ## Grafik und Telefon-Screenshots
 
 - App-Symbol: [bestehendes OpenNews-Symbol](../../public/pwa-512x512.png) in

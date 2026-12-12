@@ -17,6 +17,8 @@ coverage-summary.txt
 /test-results/
 
 /android/
+# Lokale Agenten-Tracking-Dateien (Issue-Notizen, nicht Teil des Repos)
+/ai-studio/
 *.aab
 *.jks
 *.keystore

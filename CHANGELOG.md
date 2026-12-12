@@ -5,10 +5,13 @@ Alle wesentlichen Änderungen an **OpenNews** werden in dieser Datei dokumentier
 ## [Unreleased]
 
 ### Hinzugefügt
+- **Profil vollständig + Geräte-Abgleich ohne Cloud (#273):** Profil-Export/Import (Schema v3) enthält jetzt alle Bereiche (Reader, Design, Benachrichtigungen, KI-/Vorlese-Einstellungen ohne Schlüssel, Verlauf, Quellen-Stände). Neuer opt-in Mehrgeräte-Abgleich im selben WLAN per QR-Kopplung (kein Konto, keine Cloud); neuere Änderung gewinnt, Löschungen bleiben 90 Tage markiert.
+- **Datenschutz final + Transparenz (#274):** Datenschutzerklärung Version 1.0 ohne Platzhalter (Verantwortlicher, Hosting, Logs höchstens 30 Tage, Rechtsgrundlagen/Empfänger/Länder) – dieselbe Fassung in Repo, App, Website und Store-Angaben. Ehrlicher Feed-Abruf (Web über eigenen Server, Android direkt; Direkt-Fallback nur mit ausdrücklicher Bestätigung), Klartext-Warnung für dauerhafte Web-Schlüssel, optionale Passphrase-Verschlüsselung des Backups und lokales Transparenz-Log ohne Inhalte.
 - **Volltextsuche, Smart-Feeds, Offline-Paket & Explore (#284):** Volltextsuche über alle Artikel (Titel, Vorschau, Absätze, Offline-Volltexte) mit Treffer-Hervorhebung; Smart-Feeds (eigene benannte Ansichten); Offline-Paket zum Mitnehmen (bis zu 25 Artikel, automatisches Nachladen); Lesezeichen mit Ordnern & Tags; erklärende Feed-Hinweise mit Quellen-Stummschaltung; visuelle Explore-Ansicht; Standard-Aufbewahrung auf 14 Tage (Schema v5).
 - **Web-Eilmeldungen (#284):** Echte Breaking-News-Alerts per Service-Worker (`sw-breaking.js`) mit Periodic Background Sync, auch bei geschlossener App.
 
 ### Geändert
+- **Feed-/Stream-Gesundheit (#260):** Les-Échos-Abruf mit Browser-Kennungs-Fallback bei 403; Health-Check robuster (HEAD-5xx-Fallback, Stream-Wiederholungsprüfung); abgeschalteten RTVE-Feed durch El Español ersetzt.
 - **Heute & Reader (#282):** Überarbeiteter Einstieg, lesbarer Aufmacher, neues Ranking und mehr Reader-Transparenz. Für freie Quellen wird der Volltext jetzt standardmäßig geladen (statt bislang reines Opt-in).
 - **Einstellungen vereinfacht & vereinheitlicht (#283):** Sprache, Schrift/Aussehen und Themen jeweils nur noch an einer Stelle; Redaktionsprofil und Feed-Format-Schalter entfernt; sieben Feature-Flags durch einen einzelnen „Medien ausblenden"-Schalter ersetzt; Entwickler-Optionen gebündelt; Android-Auto-Einstellungen nur bei tatsächlicher Nutzung; Migration v4.
 - **AppVersion-Konstanten auf 0.3.2/13 angleichen (#285).**

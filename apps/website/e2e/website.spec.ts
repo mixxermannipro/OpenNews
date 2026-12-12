@@ -90,6 +90,26 @@ test('Inhalte rendern auch ohne JavaScript statisch', async ({ browser }) => {
   await page.close();
 });
 
+test('Neue Seiten (#281) sind eigene Seiten mit Inhalt, englische Seiten inklusive', async ({ page }) => {
+  await page.goto('/features/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Funktionen' })).toBeVisible();
+  await page.goto('/privatsphaere/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Privatsphäre' })).toBeVisible();
+  await page.goto('/faq/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Häufige Fragen' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Kostet OpenNews etwas oder brauche ich ein Konto?' })).toBeVisible();
+  await page.goto('/changelog/');
+  await expect(page.getByText(/Version 0\.3\.2/)).toBeVisible();
+  const feedText = await page.evaluate(async () => (await fetch('/changelog.xml')).text());
+  expect(feedText).toContain('<feed');
+  expect(feedText).toContain('Version 0.3.2');
+  await page.goto('/en/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Your news. Your sources. Your overview.' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
+  await page.goto('/en/features/');
+  await expect(page.getByRole('heading', { level: 1, name: 'OpenNews features' })).toBeVisible();
+});
+
 test('Rechtliche Seiten bleiben eigene Seiten mit Skip-Link und Theme-Auswahl', async ({ page }) => {
   await page.goto('/');
   const footer = page.getByRole('navigation', { name: 'Footer-Links' });

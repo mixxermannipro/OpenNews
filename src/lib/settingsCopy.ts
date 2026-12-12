@@ -41,7 +41,7 @@ const COPY: Record<AppLanguage, SettingsCopy> = {
     ttsProviderPlaying: name => `${name} spielt Beispiel ab.`,
     ttsTestFailed: 'Stimm-Test fehlgeschlagen.',
     webKeysPersistLabel: 'API-Schlüssel dauerhaft im Browser speichern (weniger sicher)',
-    webKeysPersistHelp: 'Standardmäßig merkt sich OpenNews Web-Schlüssel nur für diese Sitzung (sessionStorage). Dauerhaftes Speichern erlaubt es Browser-Erweiterungen oder eingeschleusten Skripten auf dieser Seite, den Schlüssel auszulesen.',
+    webKeysPersistHelp: 'Achtung, Klartext: Standardmäßig bleiben Web-Schlüssel nur in der Sitzung (sessionStorage). Dauerhaft gespeichert liegen sie im Klartext im Browser-Speicher (localStorage) – jede Browser-Erweiterung, jedes Skript auf dieser Seite und jeder mit Zugriff auf dieses Gerät kann sie lesen. Nur auf deinem eigenen Gerät einschalten.',
     webKeysSessionActive: 'Aktuell nur für diese Browser-Sitzung gespeichert.',
   },
   en: {
@@ -65,7 +65,7 @@ const COPY: Record<AppLanguage, SettingsCopy> = {
     ttsProviderPlaying: name => `${name} is playing a sample.`,
     ttsTestFailed: 'Voice test failed.',
     webKeysPersistLabel: 'Persist API keys across browser restarts (less secure)',
-    webKeysPersistHelp: 'By default, web API keys are kept in sessionStorage for this tab session only. Persisting them allows browser extensions or injected scripts on this origin to read them later.',
+    webKeysPersistHelp: 'Warning, plaintext: by default web keys stay in session only (sessionStorage). If persisted, they lie in plaintext in browser storage (localStorage) – any browser extension, any script on this page, and anyone with access to this device can read them. Only enable on your own device.',
     webKeysSessionActive: 'Currently kept for this browser session only.',
   },
   fr: {
@@ -89,7 +89,7 @@ const COPY: Record<AppLanguage, SettingsCopy> = {
     ttsProviderPlaying: name => `Lecture d’un extrait avec ${name}.`,
     ttsTestFailed: 'Le test vocal a échoué.',
     webKeysPersistLabel: 'Conserver les clés API dans le navigateur (moins sûr)',
-    webKeysPersistHelp: 'Par défaut, les clés web restent uniquement dans sessionStorage pour cette session. Un stockage durable expose les clés aux extensions ou scripts sur cette origine.',
+    webKeysPersistHelp: 'Attention, en clair : par défaut les clés web restent dans la session seulement (sessionStorage). Si elles sont stockées durablement, elles reposent en clair dans le stockage du navigateur (localStorage) – toute extension, tout script sur cette page et toute personne ayant accès à cet appareil peuvent les lire. À activer uniquement sur votre propre appareil.',
     webKeysSessionActive: 'Actuellement conservées uniquement pour cette session.',
   },
   es: {
@@ -113,7 +113,7 @@ const COPY: Record<AppLanguage, SettingsCopy> = {
     ttsProviderPlaying: name => `Reproduciendo muestra con ${name}.`,
     ttsTestFailed: 'Error en la prueba de voz.',
     webKeysPersistLabel: 'Guardar claves API de forma permanente en el navegador (menos seguro)',
-    webKeysPersistHelp: 'Por defecto, las claves web solo se guardan en sessionStorage para esta sesión. Guardarlas de forma permanente permite que extensiones o scripts en este sitio puedan leerlas.',
+    webKeysPersistHelp: 'Atención, texto plano: por defecto las claves web solo quedan en la sesión (sessionStorage). Si se guardan permanentemente, quedan en texto plano en el almacenamiento del navegador (localStorage): cualquier extensión, cualquier script en esta página y cualquiera con acceso a este dispositivo puede leerlas. Actívalo solo en tu propio dispositivo.',
     webKeysSessionActive: 'Actualmente guardadas solo para esta sesión.',
   },
   it: {
@@ -137,7 +137,7 @@ const COPY: Record<AppLanguage, SettingsCopy> = {
     ttsProviderPlaying: name => `Riproduzione esempio con ${name}.`,
     ttsTestFailed: 'Test vocale non riuscito.',
     webKeysPersistLabel: 'Salva le chiavi API in modo permanente nel browser (meno sicuro)',
-    webKeysPersistHelp: 'Per impostazione predefinita, le chiavi web restano solo in sessionStorage per questa sessione. Il salvataggio permanente le rende leggibili da estensioni o script su questa pagina.',
+    webKeysPersistHelp: 'Attenzione, testo in chiaro: per impostazione predefinita le chiavi web restano solo nella sessione (sessionStorage). Se salvate in modo permanente, giacciono in chiaro nella memoria del browser (localStorage): qualsiasi estensione, qualsiasi script su questa pagina e chiunque abbia accesso a questo dispositivo può leggerle. Attiva solo sul tuo dispositivo.',
     webKeysSessionActive: 'Attualmente salvate solo per questa sessione.',
   },
   pt: {
@@ -161,7 +161,7 @@ const COPY: Record<AppLanguage, SettingsCopy> = {
     ttsProviderPlaying: name => `Reproduzindo amostra com ${name}.`,
     ttsTestFailed: 'O teste de voz falhou.',
     webKeysPersistLabel: 'Salvar chaves de API permanentemente no navegador (menos seguro)',
-    webKeysPersistHelp: 'Por padrão, as chaves da web ficam apenas no sessionStorage desta sessão. O armazenamento permanente permite que extensões ou scripts nesta página leiam as chaves.',
+    webKeysPersistHelp: 'Aviso, texto simples: por padrão, as chaves da web ficam apenas na sessão (sessionStorage). Se guardadas permanentemente, ficam em texto simples no armazenamento do navegador (localStorage) – qualquer extensão, qualquer script nesta página e qualquer pessoa com acesso a este dispositivo pode lê-las. Ativar apenas no seu próprio dispositivo.',
     webKeysSessionActive: 'Atualmente mantidas apenas para esta sessão.',
   },
 };

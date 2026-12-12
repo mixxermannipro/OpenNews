@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { buildGroundedPrompt, parseArticleAnswer, parseBriefingText, parseSourcedReport, parseSummaryBullets } from './aiResponse';
 import { isReasoningModel } from './aiConfig';
 import type { AIProviderConfig, AIProviderId, AISummaryResult, AppLanguage, NewsArticle, SummaryStyle } from '../types/news';
+import { recordTransfer } from './transparencyLog';
 export { DEFAULT_AI_CONFIG, isReasoningModel, migrateAIConfig } from './aiConfig';
 
 export interface AIProviderMeta {
@@ -178,6 +179,16 @@ async function requestAI(
   if (!model) throw new Error('Bitte gib eine Modell-ID ein.');
 
   const { signal, cleanup } = combineAbortSignal(25_000, externalSignal);
+  // Transparenz-Log (Issue #274): nur Empfänger + Weg merken, nie den Prompt selbst
+  let transferPath: 'server' | 'direct' | null = null;
+  const transferRecipient =
+    config.provider === 'google' ? 'Google Gemini'
+      : config.provider === 'openai' ? 'OpenAI'
+        : config.provider === 'anthropic' ? 'Anthropic'
+          : config.provider === 'mistral' ? 'Mistral'
+            : config.provider === 'custom'
+              ? (() => { try { return new URL(config.customEndpoint || '').hostname || 'Eigener KI-Endpunkt'; } catch { return 'Eigener KI-Endpunkt'; } })()
+              : config.provider;
 
   try {
     // The Node server exists only in web/dev mode; installed APKs use native HTTP.
@@ -185,6 +196,7 @@ async function requestAI(
     // Keyless custom endpoints can only be contacted directly from the device.
     if (!Capacitor.isNativePlatform() && (config.provider !== 'custom' || config.apiKey.trim())) {
       try {
+        transferPath = 'server';
         const proxyResp = await fetch('/api/ai/proxy', {
           method: 'POST',
           signal,
@@ -200,6 +212,7 @@ async function requestAI(
         });
 
         if (proxyResp.ok) {
+          transferPath = 'server';
           const data = (await proxyResp.json()) as { text?: string; error?: string };
           if (data.text) {
             return data.text;
@@ -220,6 +233,7 @@ async function requestAI(
     }
 
     // Direct fallback (works in Capacitor Android/iOS or standalone static PWA)
+    transferPath = 'direct';
     if (config.provider === 'google') {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const res = await fetch(url, {
@@ -292,6 +306,9 @@ async function requestAI(
     return text;
   } finally {
     cleanup();
+    if (transferPath) {
+      recordTransfer({ category: 'ai', recipient: transferRecipient, path: transferPath });
+    }
   }
 }
 

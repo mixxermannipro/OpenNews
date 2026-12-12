@@ -224,7 +224,7 @@ describe('storage, migrations, and backups', () => {
     assert.equal(/apiKey|ai_api_key|tts_api_key|AIzaSy/i.test(backup), false);
 
     const parsed = parseDeviceBackup(backup);
-    assert.equal(parsed.version, 2);
+    assert.equal(parsed.version, 3);
     assert.equal(parsed.sources[0].category, 'Wissenschaft');
     assert.equal(parsed.sources[0].language, 'en');
     assert.equal(parsed.sources[0].region, 'UK');
@@ -255,6 +255,89 @@ describe('storage, migrations, and backups', () => {
     assert.equal(v1Parsed.version, 1);
     assert.deepEqual(v1Parsed.profile.likedIds, ['x1']);
     assert.deepEqual(v1Parsed.highlights, []);
+  });
+
+  it('round-trips every v3 section (Reader, Theme, Benachrichtigungen, KI/Vorlesen ohne Schlüssel) and rejects foreign files', () => {
+    const backup = createDeviceBackup(
+      [{
+        id: 'custom-1',
+        name: 'Mein Feed',
+        url: 'https://feed.example.org/rss.xml',
+        format: 'rss',
+        category: 'Technologie',
+        description: 'Eigener Feed',
+        language: 'de',
+        shortCode: 'MF',
+        accentColor: '#336699',
+        subscribed: false,
+        isCustom: true,
+      }],
+      {
+        likedIds: ['a1'], dislikedIds: [], bookmarkedIds: [], readIds: ['a1'],
+        topicWeights: {}, sourceWeights: {}, keywordWeights: {},
+        readingSecondsByTopic: {}, readingSecondsBySource: {}, totalReadingSeconds: 0,
+      },
+      {},
+      {
+        readerSettings: { fontFamily: 'serif', newspaperMode: true },
+        theme: 'dark',
+        onboarded: true,
+        autoTranslate: true,
+        backgroundPlayback: true,
+        audioSpeed: 1.25,
+        notifications: { enabled: true, breakingOnly: false, topics: ['Politik'], from: '07:00', until: '22:00', intervalMinutes: 30 },
+        briefing: { enabled: true, time: '06:45' },
+        androidAuto: { mode: 'subscribed_only', autoplayQueue: false, showLiveRadio: true, directFeedRefresh: false, wifiPrebuffer: false },
+        radioPlayCounts: { dlf: 12 },
+        aiSettings: { provider: 'openai', model: 'gpt-6-luna', autoSummarize: false, summaryStyle: 'plain' },
+        ttsSettings: {
+          provider: 'system', model: 'system', voice: 'Anna',
+          scenarios: { article: { model: 'system', voice: 'Anna', speed: 1.1 }, briefing: { model: 'system', voice: 'default', speed: 1 }, focus: { model: 'system', voice: 'default', speed: 0.9 } },
+        },
+        readArticles: [{
+          id: 'h1', sourceId: 'x', sourceName: 'X', sourceShortCode: 'X', sourceColor: '#111111',
+          title: 'Verlauf', summary: '', paragraphs: [], link: 'https://x.example.org/1',
+          category: 'Gesellschaft', publishedAt: '2026-11-26T10:00:00Z', readingTimeMin: 3, keywords: [],
+        }],
+      },
+    );
+
+    // Keine Schlüssel im Export – nicht einmal das Wort dafür
+    assert.equal(/apiKey|AIzaSy|sk-/i.test(backup), false);
+    const parsed = parseDeviceBackup(backup);
+    assert.equal(parsed.version, 3);
+    assert.deepEqual(parsed.readerSettings, { fontFamily: 'serif', newspaperMode: true });
+    assert.equal(parsed.theme, 'dark');
+    assert.equal(parsed.onboarded, true);
+    assert.equal(parsed.autoTranslate, true);
+    assert.equal(parsed.backgroundPlayback, true);
+    assert.equal(parsed.audioSpeed, 1.25);
+    assert.equal(parsed.notifications?.enabled, true);
+    assert.equal(parsed.notifications?.intervalMinutes, 30);
+    assert.deepEqual(parsed.briefing, { enabled: true, time: '06:45' });
+    assert.equal(parsed.androidAuto?.mode, 'subscribed_only');
+    assert.equal(parsed.radioPlayCounts.dlf, 12);
+    assert.equal(parsed.aiSettings?.provider, 'openai');
+    assert.equal(parsed.aiSettings?.model, 'gpt-6-luna');
+    assert.equal('apiKey' in (parsed.aiSettings ?? {}), false);
+    assert.equal(parsed.ttsSettings?.voice, 'Anna');
+    assert.equal(parsed.readArticles[0]?.title, 'Verlauf');
+    // Abbestellte eigene Quelle bleibt erhalten und abbestellt
+    assert.equal(parsed.sources.length, 1);
+    assert.equal(parsed.sources[0].subscribed, false);
+    assert.deepEqual(parsed.sourceStates, [{ id: 'custom-1', url: 'https://feed.example.org/rss.xml', subscribed: false }]);
+
+    // Fremde/kaputte Datei wird verständlich abgelehnt, ohne Teil-Import
+    assert.throws(() => parseDeviceBackup('{"version":3,"sources":"<x/>","reactions":{},"bookmarks":[]}'), /kein OpenNews-Profil/);
+    assert.throws(() => parseDeviceBackup('{"hello":"world"}'), /Unbekanntes Sicherungsformat/);
+    assert.throws(() => parseDeviceBackup('kein json'), /lesbares JSON/);
+
+    // Ein präparierter Export mit Schlüssel wird bereinigt, nicht übernommen
+    const tampered = JSON.parse(backup) as Record<string, unknown>;
+    tampered.ai = { provider: 'openai', model: 'gpt-6-luna', apiKey: 'sk-secret-123' };
+    const tamperedParsed = parseDeviceBackup(JSON.stringify(tampered));
+    assert.equal('apiKey' in (tamperedParsed.aiSettings ?? {}), false);
+    assert.equal(JSON.stringify(tamperedParsed.aiSettings).includes('sk-secret'), false);
   });
 
   it('strips dead settings when importing legacy v2 backups and derives compactMode', () => {

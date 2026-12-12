@@ -2,6 +2,24 @@
 
 Hier liegt die vertiefende Dokumentation. Die Kurzfassung für den Einstieg steht in der [README](../README.md), die Versionshistorie im [CHANGELOG](../CHANGELOG.md).
 
+## Schnell orientieren (für neue Entwickler und Agenten)
+
+| Ich suche … | Dort liegt es |
+| --- | --- |
+| Web-App (React/TypeScript) | `src/` – Einstieg `src/App.tsx`, Hooks in `src/hooks/`, Fachlogik in `src/lib/` |
+| Einstellungen & Personalisierung | `src/components/Preferences.tsx`, `src/hooks/usePreferences.ts`, `src/lib/preferences.ts`; Übersicht: [Einstellungen](product/settings-map.md) |
+| Quellen-Katalog (Feeds) | `src/lib/catalog.ts` (164 Feeds) |
+| Radio-Sender | `src/lib/radioCatalog.ts` (72 Streams); Pflege: [Radio-Katalog](features/radio-catalog.md) |
+| Server (Web/Dev) | `server.ts` (Express) + `src/lib/apiCore.ts`; Cloudflare: `functions/api/` |
+| Produktwebsite | `apps/website/` (eigenes npm-Projekt, `npm run verify` dort) |
+| Android-App | `native/android/` (Quell-Plugins; `android/` wird generiert und ist gitignored) – Build: [Android-Release](platform/android-release.md) |
+| Datenschutzerklärung | [legal/datenschutz.md](legal/datenschutz.md) (Version 1.0 – Repo, App-Verlinkung, Website und Store-Angaben sind dieselbe Fassung) |
+| Store-Eintrag & Play-Angaben | [store/play-store-listing.md](store/play-store-listing.md) (inkl. Data-Safety-Angaben) |
+| Tests | Unit: `src/lib/*.test.ts` (`npm test`) · Komponenten: `src/components/__tests__/` (`npm run test:components`) · Browser: `e2e/` (`npm run test:e2e`) · Android: `native/android/test/` |
+| Prüfen vor einem PR | `npm run lint && npm test && npm run test:components && npm run build && npm run docs:check && git diff --check` (Details im [Haupt-README](../README.md)) |
+
+Struktur im Überblick: `src/` App-Code · `apps/website/` Produktwebsite · `functions/` Cloudflare-Endpunkte · `native/` Android/iOS-Entwürfe · `scripts/` Prüf- und Build-Skripte · `e2e/` Browser-Tests · `docs/` diese Dokumentation (nach Themen sortiert) · `public/` PWA-Assets & Icons. Generierte Ordner (`dist/`, `dist-pages/`, `android/`, `build/`, `test-results/`) sind gitignored und werden nie committed.
+
 ## Funktionen und Architektur
 
 - [Funktionen, Architektur und Konfiguration](funktionen.md) – vollständige Funktionsreferenz, API-Routen, Umgebungsvariablen und Speicher-Schlüssel
@@ -26,6 +44,7 @@ Hier liegt die vertiefende Dokumentation. Die Kurzfassung für den Einstieg steh
 - [Android-Release](platform/android-release.md) – Signierung, Play-Store-Vorbereitung und Release-Checkliste
 - [Android-Widget](platform/android-widget.md) – Einrichtung, Größen und Verhalten
 - [iOS-Widget](platform/ios-widget.md) – aktueller Hinweis: nicht gebaut und nicht verfügbar
+- [iOS-Entscheidung](platform/ios-entscheidung.md) – Entscheidungsregel, Wege ohne Mac/Abo und Kosten (Issue #278, nur Recherche)
 - [Web-Deployment](operations/web-deployment.md) – Versionierung, `/version.json`, Cloudflare Pages und PWA-Updates
 - [Performance-Baseline](operations/performance-baseline.md) – Bundle-Größen, Web Vitals und Stabilitätsmaßnahmen
 - [API-Limits](operations/api-limits.md) – Rate-Limits, Fallbacks und Cloudflare-Bindings
