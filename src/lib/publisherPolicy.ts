@@ -167,7 +167,6 @@ export const DEFAULT_FREE_FULL_TEXT_SOURCE_IDS: readonly string[] = [
   'franceinfo',
   'rfi-fr',
   'rts-info',
-  'rtve',
   'bbc-mundo',
   'france24-es',
   'dw-es',

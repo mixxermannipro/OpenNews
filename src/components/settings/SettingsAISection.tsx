@@ -226,6 +226,9 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
             </div>
           </div>
         )}
+        <p className="text-xs leading-relaxed text-[var(--muted)] border-t border-[var(--line)] pt-3">
+          {t('aiPrivacyNote')}
+        </p>
       </div>
     </>
   );

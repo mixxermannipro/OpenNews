@@ -311,6 +311,9 @@ export const SettingsTTSSection: React.FC<SettingsTTSSectionProps> = ({
             </>
           )}
         </div>
+        <p className="text-xs leading-relaxed text-[var(--muted)] border-t border-[var(--line)] pt-3">
+          {t('ttsPrivacyNote')}
+        </p>
       </details>
     </div>
   );
