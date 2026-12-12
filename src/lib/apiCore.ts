@@ -20,6 +20,10 @@ import { parseFeedPayload, repairTruncatedFeedXml } from './rssParser.ts';
 import { ensureWavBytes, isOpenAIChatAudioModel } from './ttsClient.ts';
 import type { NewsArticle, NewsSource } from '../types/news.ts';
 
+/** Browser-Kennung nur für den einmaligen 403-Fallback beim Feed-Abruf (Issue #260). */
+export const BROWSER_RETRY_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
 export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 export const DEFAULT_ARTICLE_MAX_BYTES = 1 * 1024 * 1024;
 export const MAX_TRANSCRIPT_BYTES = 512 * 1024;
@@ -550,10 +554,20 @@ export async function handleFeedsFetch(
         if (ifNoneMatch) headers['If-None-Match'] = ifNoneMatch;
         if (ifModifiedSince) headers['If-Modified-Since'] = ifModifiedSince;
 
-        const response = await deps.fetchPublic(source.url, {
+        let response = await deps.fetchPublic(source.url, {
           signal: controller.signal,
           headers,
         });
+        // Issue #260: Manche Verlage (z. B. Les Échos) blockieren unsere eigene
+        // Kennung mit 403, antworten aber auf eine Browser-Kennung. Einmal mit
+        // Browser-Kennung wiederholen, bevor die Quelle als ausgefallen gilt.
+        if (response.status === 403) {
+          await response.body?.cancel().catch(() => {});
+          response = await deps.fetchPublic(source.url, {
+            signal: controller.signal,
+            headers: { ...headers, 'User-Agent': BROWSER_RETRY_USER_AGENT },
+          });
+        }
         if (response.status === 304) {
           await response.body?.cancel();
           options.onNotModified?.(normalizedUrl);

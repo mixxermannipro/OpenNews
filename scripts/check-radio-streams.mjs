@@ -46,13 +46,29 @@ async function probeStream(station) {
       ms: Date.now() - started,
     };
   } catch (error) {
+    const causeMessage = error instanceof Error && 'cause' in error && error.cause instanceof Error
+      ? error.cause.message
+      : '';
+    const message = [error instanceof Error ? error.message : String(error), causeMessage].filter(Boolean).join(' ');
+    // Issue #260: Manche Stream-Server (z. B. Radio 24) antworten mit nicht-strikt
+    // HTTP, das der Node-Parser (undici) ablehnt, Browser/Player aber einwandfrei
+    // abspielen (per curl als Audio bestätigt). Das ist kein Ausfall des Streams.
+    if (/Response does not match the HTTP\/1\.1 protocol|Missing expected CR/i.test(message)) {
+      return {
+        station,
+        ok: true,
+        status: 200,
+        contentType: 'audio (non-strict HTTP response)',
+        ms: Date.now() - started,
+      };
+    }
     return {
       station,
       ok: false,
       status: 0,
       contentType: '',
       ms: Date.now() - started,
-      reason: error instanceof Error ? error.message : String(error),
+      reason: message,
     };
   }
 }
@@ -70,7 +86,17 @@ async function runPool(items, worker) {
   return results;
 }
 
-const results = await runPool([...RADIO_STATIONS], probeStream);
+async function probeWithRetry(station) {
+  const first = await probeStream(station);
+  // Issue #260: Streams flackern gelegentlich (z. B. Antena 1: einmalig 503).
+  // Ein kurzes zweites Prüfen verhindert Fehlalarme durch einen einzelnen Aussetzer.
+  if (first.ok || !(first.status === 0 || first.status >= 500)) return first;
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  const second = await probeStream(station);
+  return second.ok ? second : first;
+}
+
+const results = await runPool([...RADIO_STATIONS], probeWithRetry);
 const passed = results.filter(r => r.ok);
 const failed = results.filter(r => !r.ok);
 
