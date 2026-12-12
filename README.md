@@ -106,7 +106,7 @@ npm run android:release -- 10
 
 ## Tests & Qualitätssicherung
 
-- **Web-Unit-Tests:** 353 Tests in 59 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
+- **Web-Unit-Tests:** 354 Tests in 59 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
 - **Web-Komponenten-Tests:** 17 Tests in 6 Dateien (`npm run test:components`, Vitest + Testing Library)
 - **Android-JUnit-Tests:** 26 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
 - **Playwright E2E:** 31 Browsertests in 9 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `mobile-dock-scrub.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`, `personalization-onboarding.spec.ts`, `settings-overhaul.spec.ts`, `offline-and-resilience.spec.ts`)

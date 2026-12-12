@@ -335,7 +335,7 @@ const REGION_TEXT_SEEDS: Readonly<Record<UserRegion, readonly string[]>> = {
   UK: ['bbc', 'guardian', 'euronews-en', 'nature', 'arstechnica'],
   US: ['npr', 'nytimes-world', 'cnbc', 'arstechnica', 'nasa'],
   FR: ['lemonde', 'france24-fr', 'franceinfo', 'lesechos', 'numerama'],
-  ES: ['elpais', 'eldiario', 'rtve', 'xataka', 'bbc-mundo'],
+  ES: ['elpais', 'eldiario', 'elespanol', 'xataka', 'bbc-mundo'],
   IT: ['ansa', 'repubblica', 'corriere', 'ilpost', 'wired-it'],
   PT: ['publico', 'observador', 'rtp-noticias', 'bbc-brasil'],
   BR: ['folha', 'g1', 'bbc-brasil', 'tecnoblog'],
