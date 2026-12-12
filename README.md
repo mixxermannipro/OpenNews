@@ -25,7 +25,7 @@ Datenschutzfreundliche Nachrichten-App für RSS-, Atom-, JSON- und Podcast-Feeds
 
 OpenNews bündelt Nachrichten, Videos, Podcasts und Live-Radio aus frei wählbaren Quellen in einer ruhigen Oberfläche:
 
-- **Kein Konto, keine Cloud-Pflicht:** Quellenwahl, Reaktionen, Lesezeichen (mit Ordnern & Tags), Smart-Feeds, Gewichte und Einstellungen liegen lokal auf dem Gerät (Schema v5, 14 Tage Standard-Aufbewahrung, Quota-Schutz und JSON-Sicherung bis 5 MB).
+- **Kein Konto, keine Cloud-Pflicht:** Quellenwahl, Reaktionen, Lesezeichen (mit Ordnern & Tags), Smart-Feeds, Gewichte und Einstellungen liegen lokal auf dem Gerät (Schema v5, 14 Tage Standard-Aufbewahrung, Quota-Schutz und vollständige JSON-Profil-Datei bis 5 MB – alle Einstellungen, Abos, Lesezeichen, Verlauf und Interessen, nie API-Schlüssel). **Geräte-Abgleich ohne Cloud** (optional, Standard aus, Issue #273): eigene Geräte im selben WLAN gleichen sich nach QR-Kopplung im Hintergrund ab – ohne Konto, ohne fremden Server, neuere Änderung gewinnt.
 - **Quellen & Sprachen:** 164 vorkonfigurierte Feeds in 6 Sprachen (`de`, `en`, `fr`, `es`, `it`, `pt`), 13 Starterpakete, 72 HTTPS-Radiosender (nach Hörerzahlen 2026, Details in [`docs/features/radio-catalog.md`](docs/features/radio-catalog.md)), OPML-Import/-Export und beliebig viele eigene Feeds.
 - **Suche, Offline & Eilmeldungen:** Schnelle Artikel-Volltextsuche über Titel, Vorschau, Textabsätze und offline gespeicherte Volltexte mit Treffer-Hervorhebung, **Offline-Paket zum Mitnehmen** („Für unterwegs laden“ + optionales automatisches Nachladen), **Smart-Feeds**, transparente Feed-Erklärungen samt direktem Quellen-Stummschalten sowie themengefilterte Web-Eilmeldungen über den Service Worker (`public/sw-breaking.js`).
 - **Nachvollziehbarer Reader:** Volltext standardmäßig für freie/öffentlich-rechtliche Quellen aktiv (Opt-out pro Quelle jederzeit möglich), ehrliche Paywall-Kennzeichnung mit freien Alternativen, Lesefortschritt, Zeitungsmodus, Vorlesen (Systemstimme + optionales BYOK-TTS) und echte lokale Zusammenfassungen bzw. Vorschau.
@@ -106,11 +106,11 @@ npm run android:release -- 10
 
 ## Tests & Qualitätssicherung
 
-- **Web-Unit-Tests:** 354 Tests in 59 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
-- **Web-Komponenten-Tests:** 17 Tests in 6 Dateien (`npm run test:components`, Vitest + Testing Library)
+- **Web-Unit-Tests:** 363 Tests in 60 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
+- **Web-Komponenten-Tests:** 22 Tests in 8 Dateien (`npm run test:components`, Vitest + Testing Library)
 - **Android-JUnit-Tests:** 26 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
 - **Playwright E2E:** 31 Browsertests in 9 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `mobile-dock-scrub.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`, `personalization-onboarding.spec.ts`, `settings-overhaul.spec.ts`, `offline-and-resilience.spec.ts`)
-- **CI & Sicherheit:** Web-Budget-Limit (`170 KiB` gzip) & Performance-Audit (`scripts/perf-audit.mjs --enforce`, `lighthouserc.json`), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrik- und Linkprüfung
+- **CI & Sicherheit:** Web-Budget-Limit (`210 KiB` gzip) & Performance-Audit (`scripts/perf-audit.mjs --enforce`, `lighthouserc.json`), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrik- und Linkprüfung
 
 ## Dokumentation
 

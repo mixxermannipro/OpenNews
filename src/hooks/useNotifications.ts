@@ -260,6 +260,7 @@ export function useNotifications({
 
   return {
     notifications,
+    setNotifications,
     pushStatus,
     pushPermissionDenied,
     requestingPushPermission,
