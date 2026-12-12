@@ -83,10 +83,13 @@ test('mobile dock supports tap, continuous scrub from tab 1 to tab 3, cancel res
   const slotCenterX = (idx: number) => box.x + 5 + ((box.width - 10) / 4) * (idx + 0.5);
   const centerY = box.y + box.height / 2;
 
-  // 1. Tap switches tab cleanly and updates --dock-x
+  // 1. Tap switches tab cleanly, updates --dock-x and glides content in travel direction (#280)
   await tabEntdecken.click();
   await expect(tabEntdecken).toHaveAttribute('aria-current', 'page');
   await expect.poll(() => dock.evaluate(el => (el as HTMLElement).style.getPropertyValue('--dock-x'))).toBe('1');
+  const tabContent = page.locator('.tab-transition-content');
+  await expect(tabContent).toHaveAttribute('data-tab-direction', '1');
+  await expect(tabContent).toHaveClass(/tab-transition-enter/);
 
   // Return to Tab 1 (Heute)
   await tabHeute.click();
@@ -103,6 +106,14 @@ test('mobile dock supports tap, continuous scrub from tab 1 to tab 3, cancel res
   const midDockX = await dock.evaluate(el => Number((el as HTMLElement).style.getPropertyValue('--dock-x')));
   expect(midDockX).toBeGreaterThan(0.5);
   expect(midDockX).toBeLessThan(1.5);
+  // #280: the pill deforms slightly while scrubbing (wider/flatter), glass look unchanged
+  const pillMatrix = await dock.evaluate(el => {
+    const selection = el.querySelector('.dock-selection') as HTMLElement;
+    return getComputedStyle(selection).transform;
+  });
+  const [scaleX, , , scaleY] = pillMatrix.match(/matrix\(([^)]+)\)/)?.[1].split(',').map(Number) ?? [];
+  expect(scaleX).toBeCloseTo(1.08, 2);
+  expect(scaleY).toBeCloseTo(0.94, 2);
 
   // Scrolling while scrubbing must NOT hide the dock
   await page.evaluate(() => window.scrollTo(0, 400));
@@ -112,6 +123,9 @@ test('mobile dock supports tap, continuous scrub from tab 1 to tab 3, cancel res
   await dispatchDockPointer(page, 'pointerup', slotCenterX(2), centerY);
   await expect(nav).toHaveAttribute('data-scrubbing', 'false');
   await expect(tabMedien).toHaveAttribute('aria-current', 'page');
+  // #280: swipe commit uses the longer (max 280 ms) directional transition, direct to target
+  await expect(tabContent).toHaveAttribute('data-tab-direction', '1');
+  await expect.poll(() => tabContent.evaluate(el => (el as HTMLElement).style.getPropertyValue('--tab-enter-duration'))).toBe('280ms');
 
   // Return to Tab 1 for cancellation tests
   await tabHeute.click();

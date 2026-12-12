@@ -2,7 +2,7 @@ import type { AndroidAutoSettings } from './lib/androidAuto';
 import type { WidgetLaunch } from './lib/newsWidget';
 import type { DailyBriefingSettings } from './lib/dailyBriefing';
 import { clusterStories } from './lib/storyClusters';
-import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { Bell, Compass, Home, Clapperboard, Keyboard, Search, User, X } from 'lucide-react';
 import { shouldHandleGlobalShortcut } from './lib/keyboardShortcuts';
@@ -70,9 +70,10 @@ import { runStorageMigrations } from './lib/storageMigrations';
 import type { SettingsSectionTab } from './components/SettingsView';
 
 import { OfflineIndicator, PWAUpdateBanner } from './components/PWAInstallButton';
-import { MobileDock } from './components/MobileDock';
+import { MobileDock, type DockActionMeta } from './components/MobileDock';
 import { triggerHaptic } from './lib/haptics';
 import { runViewTransition } from './lib/viewTransition';
+import { resolveTabTransition, resolveTabTransitionVia, type TabTransitionMotion, type TabTransitionVia } from './lib/tabTransition';
 
 import { resolveHomeTab, type AppPreferences, type HomeTab } from './lib/preferences';
 import { clearAIResults, pruneAIResults } from './lib/aiCache';
@@ -1936,6 +1937,30 @@ export default function App() {
 
   const reducedMotion = preferences.motion === 'reduced' || osReducedMotion;
   const scrollToTop = () => window.scrollTo({ top: 0, behavior: reducedMotion ? 'instant' : 'smooth' });
+
+  // Tab content transition (#280): the dock gesture itself is unchanged; only
+  // the commit (release / tap / keyboard) records how the switch happened so
+  // the incoming view can glide in from the travel direction.
+  const pendingTabMotionRef = useRef<{ via: TabTransitionVia; fromIndex: number } | null>(null);
+  const dockIndexForTab = (tab: string) => (
+    tab === 'home' ? 0
+    : tab === 'discover' ? 1
+    : tab === 'media' && !preferences.hideMedia ? 2
+    : preferences.hideMedia ? 2 : 3
+  );
+  const beginTabMotion = (via: TabTransitionVia, toTab: string) => {
+    const fromIndex = dockIndexForTab(activeTab);
+    pendingTabMotionRef.current = { via, fromIndex };
+    const motion = resolveTabTransition({ fromIndex, toIndex: dockIndexForTab(toTab), via, reducedMotion });
+    const root = document.documentElement;
+    if (motion.animate && motion.direction !== 0) {
+      root.dataset.tabDirection = String(motion.direction);
+      root.dataset.tabVia = via;
+    } else {
+      delete root.dataset.tabDirection;
+      delete root.dataset.tabVia;
+    }
+  };
   const handleApplyPending = () => {
     setReaderFeedSnapshot(null);
     scrollToTop();
@@ -1947,8 +1972,9 @@ export default function App() {
       label: t('navHome'),
       shortLabel: t('navHome'),
       icon: Home,
-      action: () => {
+      action: (meta?: DockActionMeta) => {
         if (activeTab === 'home') { scrollToTop(); return; }
+        beginTabMotion(resolveTabTransitionVia(meta), 'home');
         triggerHaptic('selection');
         navigate({ tab: 'home' });
       },
@@ -1958,8 +1984,9 @@ export default function App() {
       label: t('navDiscover'),
       shortLabel: t('navDiscover'),
       icon: Compass,
-      action: () => {
+      action: (meta?: DockActionMeta) => {
         if (activeTab === 'discover') { scrollToTop(); return; }
+        beginTabMotion(resolveTabTransitionVia(meta), 'discover');
         triggerHaptic('selection');
         navigate({ tab: 'discover' });
       },
@@ -1969,8 +1996,9 @@ export default function App() {
       label: t('navMedia'),
       shortLabel: t('navMediaShort'),
       icon: Clapperboard,
-      action: () => {
+      action: (meta?: DockActionMeta) => {
         if (activeTab === 'media') { scrollToTop(); return; }
+        beginTabMotion(resolveTabTransitionVia(meta), 'media');
         triggerHaptic('selection');
         navigate({ tab: 'media' });
       },
@@ -1980,8 +2008,9 @@ export default function App() {
       label: t('navProfile'),
       shortLabel: t('navProfile'),
       icon: User,
-      action: () => {
+      action: (meta?: DockActionMeta) => {
         if (activeTab === 'profile' && profilePage === 'profile') { scrollToTop(); return; }
+        beginTabMotion(resolveTabTransitionVia(meta), 'profile');
         triggerHaptic('selection');
         openProfile();
       },
@@ -1996,6 +2025,38 @@ export default function App() {
 
   const navIsActive = (id: string) => activeTab === id || (id === 'profile' && ['settings', 'saved'].includes(activeTab));
   const activeNavIndex = Math.max(0, navItems.findIndex(item => navIsActive(item.id)));
+
+  // Freeze the resolved motion per tab switch so re-renders during the
+  // animation cannot cancel it halfway (same render-ref pattern as above).
+  const tabMotionSnapshotRef = useRef<{ key: string; motion: TabTransitionMotion }>({
+    key: `${activeTab}:${activeNavIndex}`,
+    motion: { direction: 0, animate: false, durationMs: 0, enterXPx: 0 },
+  });
+  const prevTabNavRef = useRef<{ tab: string; navIndex: number }>({ tab: activeTab, navIndex: activeNavIndex });
+  const tabMotionKey = `${activeTab}:${activeNavIndex}`;
+  if (tabMotionSnapshotRef.current.key !== tabMotionKey) {
+    const pending = pendingTabMotionRef.current;
+    tabMotionSnapshotRef.current = {
+      key: tabMotionKey,
+      motion: resolveTabTransition({
+        fromIndex: pending?.fromIndex ?? prevTabNavRef.current.navIndex,
+        toIndex: activeNavIndex,
+        via: pending?.via ?? 'tap',
+        reducedMotion,
+      }),
+    };
+  }
+  const tabMotion = tabMotionSnapshotRef.current.motion;
+  useLayoutEffect(() => {
+    prevTabNavRef.current = { tab: activeTab, navIndex: activeNavIndex };
+    pendingTabMotionRef.current = null;
+    if (!document.documentElement.dataset.tabDirection) return;
+    const timer = window.setTimeout(() => {
+      delete document.documentElement.dataset.tabDirection;
+      delete document.documentElement.dataset.tabVia;
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, activeNavIndex]);
   const appearance = { theme, onTheme: setTheme, preferences, onPreferences: updatePreferences };
   const profileStats = useMemo(() => ({
     sources: activeSources.length,
@@ -2145,7 +2206,7 @@ export default function App() {
                   key={item.id}
                   type="button"
                   className="desktop-nav-link"
-                  onClick={item.action}
+                  onClick={() => item.action()}
                   aria-current={active ? 'page' : undefined}
                 >
                   {item.label}
@@ -2201,6 +2262,15 @@ export default function App() {
             {t('rateLimitBanner')}
           </p>
         )}
+        <div
+          key={activeTab}
+          className={`tab-transition-content${tabMotion.animate ? ' tab-transition-enter' : ''}`}
+          data-tab-direction={tabMotion.animate ? String(tabMotion.direction) : undefined}
+          style={tabMotion.animate ? {
+            '--tab-enter-x': `${tabMotion.enterXPx}px`,
+            '--tab-enter-duration': `${tabMotion.durationMs}ms`,
+          } as CSSProperties : undefined}
+        >
         {activeTab === 'home' && (
           <ErrorBoundary inline resetKey={`home:${homeCategory}`}>
             <HomeView
@@ -2511,6 +2581,7 @@ export default function App() {
             </Suspense>
           </ErrorBoundary>
         )}
+        </div>
       </main>
 
       <MobileDock

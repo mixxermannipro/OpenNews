@@ -7,12 +7,17 @@ import {
   type DockMetrics,
 } from '../lib/dockScrub';
 
+/** How a dock switch was triggered; drives the content transition length. */
+export interface DockActionMeta {
+  via?: 'swipe' | 'tap';
+}
+
 export interface MobileDockItem {
   readonly id: string;
   readonly label: string;
   readonly shortLabel: string;
   readonly icon: ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean | 'true' | 'false' }>;
-  readonly action: () => void;
+  readonly action: (meta?: DockActionMeta) => void;
 }
 
 interface GestureState {
@@ -203,14 +208,14 @@ export function MobileDock({
 
     if (wasDragging) {
       if (index !== initialIndex) {
-        items[index]?.action();
+        items[index]?.action({ via: 'swipe' });
       } else {
         dockEl?.style.setProperty('--dock-x', String(initialIndex));
       }
       return;
     }
 
-    items[index]?.action();
+    items[index]?.action({ via: 'tap' });
   };
 
   const handlePointerCancel = (event: PointerEvent<HTMLDivElement>) => {
@@ -261,7 +266,7 @@ export function MobileDock({
                   gestureRef.current.suppressNextClick = false;
                   return;
                 }
-                action();
+                action({ via: 'tap' });
               }}
               aria-current={active ? 'page' : undefined}
               aria-label={label}
