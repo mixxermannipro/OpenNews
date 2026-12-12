@@ -47,6 +47,7 @@ import { computeHomeSectionsAsync } from './lib/feedComputeClient';
 import { trackNavigationScroll } from './lib/scrollNavigation';
 import { useArticleStorage } from './hooks/useArticleStorage';
 import { useLocalStorage } from './hooks/useLocalStorage';
+import { recordTransfer } from './lib/transparencyLog';
 import { RADIO_PLAY_COUNTS_STORAGE_KEY, recordRadioPlay } from './lib/radioUsage';
 import { usePreferences } from './hooks/usePreferences';
 import { useSources } from './hooks/useSources';
@@ -348,6 +349,8 @@ export default function App() {
     }
   });
   const [radioFavorites, setRadioFavorites] = useLocalStorage<string[]>('opennews_radio_favorites', []);
+  // Issue #274: Direkt-Abruf der Feeds im Web nur mit ausdrücklicher Bestätigung (Standard: aus)
+  const [allowDirectFetch, setAllowDirectFetch] = useLocalStorage<boolean>('opennews_allow_direct_fetch', false);
   const [radioPlayCounts, setRadioPlayCounts] = useLocalStorage<Record<string, number>>(RADIO_PLAY_COUNTS_STORAGE_KEY, {});
   const [androidAutoSettings, setAndroidAutoSettings] = useLocalStorage<AndroidAutoSettings>(
     'opennews_android_auto',
@@ -618,6 +621,7 @@ export default function App() {
         const { fetchNativeFeeds } = await import('./lib/nativeFeed');
         await fetchNativeFeeds(activeSources, applyArticles, controller.signal, undefined, result => recordResults([result]));
         anySuccess = true;
+        recordTransfer({ category: 'feed-direct', recipient: 'Direkter Abruf bei den Quellen (Android)', path: 'direct' });
       } else {
         const batches = planFeedBatches(activeSources);
         const rateLimitedRef = { current: false };
@@ -646,6 +650,16 @@ export default function App() {
         if (batches.length > 1 && !controller.signal.aborted && !rateLimitedRef.current) {
           await runWithConcurrency(batches.slice(1), 2, batch => fetchBatch(batch, rateLimitedRef));
         }
+        if (anySuccess) {
+          recordTransfer({ category: 'feed', recipient: 'OpenNews-Server', path: 'server' });
+        } else if (allowDirectFetch && activeSources.length > 0 && !controller.signal.aborted) {
+          // Issue #274: Nur mit ausdrücklicher Bestätigung des Nutzers direkt laden –
+          // sonst bleibt es leer, statt heimlich direkt bei den Quellen abzurufen.
+          const { fetchNativeFeeds } = await import('./lib/nativeFeed');
+          await fetchNativeFeeds(activeSources, applyArticles, controller.signal, undefined, result => recordResults([result]));
+          anySuccess = true;
+          recordTransfer({ category: 'feed-direct', recipient: 'Direkter Abruf bei den Quellen (vom Nutzer erlaubt)', path: 'direct' });
+        }
       }
       if (anySuccess && !controller.signal.aborted) {
         setLastUpdatedAt(Date.now());
@@ -659,7 +673,7 @@ export default function App() {
         setIsLoadingFeeds(false);
       }
     }
-  }, [activeSources, activeTab, cachedStorageReady, checkForAlert, setCachedLiveArticles, setFeedHealth, setReadArticles, setSavedArticles]);
+  }, [activeSources, activeTab, allowDirectFetch, cachedStorageReady, checkForAlert, setCachedLiveArticles, setFeedHealth, setReadArticles, setSavedArticles]);
 
   const fetchLatest = useRef(fetchLiveFeeds);
   useEffect(() => { fetchLatest.current = fetchLiveFeeds; }, [fetchLiveFeeds]);
@@ -1654,32 +1668,52 @@ export default function App() {
   );
 
   const [backupStatus, setBackupStatus] = useState('');
+  const [backupPassphrase, setBackupPassphrase] = useState('');
   const exportBackup = async () => {
-    const { createDeviceBackup } = await import('./lib/deviceBackup');
-    const backup = createDeviceBackup(sources, normalizedProfile, savedArticles, {
-      highlights,
-      readingQueueIds,
-      mutedKeywords,
-      trackedKeywords,
-      preferences,
-      radioFavorites,
-      readingProgress,
-      audioPositions,
-      smartFeeds,
-      bookmarkCollections,
-    });
-    const url = URL.createObjectURL(new Blob([backup], { type: 'application/json' }));
-    const download = document.createElement('a');
-    download.href = url;
-    download.download = 'opennews-sicherung.json';
-    download.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      const { createDeviceBackup } = await import('./lib/deviceBackup');
+      const plainBackup = createDeviceBackup(sources, normalizedProfile, savedArticles, {
+        highlights,
+        readingQueueIds,
+        mutedKeywords,
+        trackedKeywords,
+        preferences,
+        radioFavorites,
+        readingProgress,
+        audioPositions,
+        smartFeeds,
+        bookmarkCollections,
+      });
+      // Optional (Issue #274): Backup mit Passphrase verschlüsseln, wenn der Nutzer eine eingegeben hat
+      let backup = plainBackup;
+      let filename = 'opennews-sicherung.json';
+      if (backupPassphrase) {
+        const { encryptBackupText } = await import('./lib/backupCrypto');
+        backup = await encryptBackupText(plainBackup, backupPassphrase);
+        filename = 'opennews-sicherung-verschluesselt.json';
+      }
+      const url = URL.createObjectURL(new Blob([backup], { type: 'application/json' }));
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = filename;
+      download.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setBackupStatus(error instanceof Error ? error.message : t('backupImportError'));
+    }
   };
   const importBackup = async (file: File) => {
     try {
-      if (file.size > 5_000_000) throw new Error('Datei zu groß');
       const { parseDeviceBackup } = await import('./lib/deviceBackup');
-      const backup = parseDeviceBackup(await file.text());
+      const { isEncryptedBackupText, decryptBackupText } = await import('./lib/backupCrypto');
+      const rawText = await file.text();
+      let backupText = rawText;
+      if (isEncryptedBackupText(rawText)) {
+        backupText = await decryptBackupText(rawText, backupPassphrase);
+      } else if (file.size > 5_000_000) {
+        throw new Error('Die Datei ist größer als 5 MB. Bitte eine Sicherung bis 5 MB wählen.');
+      }
+      const backup = parseDeviceBackup(backupText);
       setSources(previous => mergeImportedSources(previous, backup.sources));
       setProfile(previous => {
         const mergeWeights = (cur: Record<string, number>, inc: Record<string, number>) => {
@@ -1765,8 +1799,11 @@ export default function App() {
         });
       }
       setBackupStatus(t('backupImported'));
-    } catch {
-      setBackupStatus(t('backupImportError'));
+    } catch (error) {
+      const message = error instanceof Error && /Passphrase|MB|Format|JSON|Profil|Ungültig|verschlüsselt|größer/i.test(error.message)
+        ? error.message
+        : t('backupImportError');
+      setBackupStatus(message);
     }
   };
 
@@ -2262,13 +2299,25 @@ export default function App() {
                         }} />
                       </label>
                     </div>
+                    <label className="block text-xs text-[var(--muted)]" htmlFor="backup-passphrase">{t('backupPassphraseLabel')}</label>
+                    <input
+                      id="backup-passphrase"
+                      type="password"
+                      autoComplete="new-password"
+                      className="choice-pill min-h-[44px] w-full"
+                      value={backupPassphrase}
+                      onChange={event => setBackupPassphrase(event.target.value)}
+                      placeholder={t('backupPassphrasePlaceholder')}
+                    />
+                    <p className="text-xs text-[var(--muted)]">{t('backupPassphraseHelp')}</p>
                     <p role="status">{backupStatus}</p>
                     <button className="choice-pill min-h-[44px]" type="button" data-testid="reset-radio-usage" onClick={() => setRadioPlayCounts({})}>{t('settingsRadioUsageReset')}</button>
                   </div>
                 }
                 autoTranslate={autoTranslate} onAutoTranslate={setAutoTranslate}
                 fontFamily={fontFamily} onFontFamily={setFontFamily}
-                newspaperMode={newspaperMode} onNewspaperMode={setNewspaperMode} />
+                newspaperMode={newspaperMode} onNewspaperMode={setNewspaperMode}
+                allowDirectFetch={allowDirectFetch} onAllowDirectFetch={setAllowDirectFetch} />
             </Suspense>
           </ErrorBoundary>
         )}

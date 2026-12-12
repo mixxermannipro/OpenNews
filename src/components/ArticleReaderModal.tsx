@@ -11,6 +11,7 @@ import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator'
 import { splitTextWithHighlights } from '../lib/readerHighlights';
 import { isOfflineStorageSupported, readOfflineArticle, removeOfflineArticle, storeOfflineArticle } from '../lib/offlineArticle';
 import { extractNativeArticle } from '../lib/nativeFeed';
+import { recipientHostOf, recordTransfer } from '../lib/transparencyLog';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -876,6 +877,9 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
           }
         })();
         if (cancelled) return;
+        recordTransfer(Capacitor.isNativePlatform()
+          ? { category: 'extract', recipient: recipientHostOf(article.link), path: 'direct' }
+          : { category: 'extract', recipient: 'OpenNews-Server', path: 'server' });
         if (data?.optOut) setPublisherOptOut(true);
         if (data?.blockedWall) setBlockedWall(true);
         const contentLength = (items: string[]) => items.join(' ').length;

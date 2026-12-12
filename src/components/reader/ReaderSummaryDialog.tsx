@@ -166,6 +166,11 @@ export function ReaderSummaryDialog({
                     {isPreviewOnly ? copy.summaryPreviewNote : copy.summaryLocalNote}
                   </p>
                 )}
+                {aiResult.mode === 'ai' && (
+                  <p className="text-xs leading-relaxed text-[var(--muted)]">
+                    {t('readerAiSentNote')}
+                  </p>
+                )}
               </div>
             )}
           </>
