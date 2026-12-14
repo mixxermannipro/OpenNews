@@ -34,6 +34,7 @@ export interface AppPreferences {
   preferredFormats?: ContentFormat[];
   compactMode: boolean;
   hideMedia?: boolean;
+  hidePaywalled?: boolean;
   autoOfflinePreload?: boolean;
   mutedSourceIds?: string[];
   textScale: TextScale;
@@ -63,6 +64,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   preferredFormats: [...DEFAULT_CONTENT_FORMATS],
   compactMode: false,
   hideMedia: false,
+  hidePaywalled: false,
   autoOfflinePreload: false,
   mutedSourceIds: [],
   textScale: 'normal',

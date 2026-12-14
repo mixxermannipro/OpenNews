@@ -23,6 +23,7 @@ export function AudioBriefing({
   ttsConfig,
   open,
   stopSignal = 0,
+  autoPlayRequest = 0,
   onOpen,
   onClose,
   onOpenArticle,
@@ -34,6 +35,7 @@ export function AudioBriefing({
   ttsConfig: TTSProviderConfig;
   open: boolean;
   stopSignal?: number;
+  autoPlayRequest?: number;
   onOpen: () => void;
   onClose: () => void;
   onOpenArticle?: (article: NewsArticle, contextList?: readonly NewsArticle[]) => void;
@@ -128,6 +130,16 @@ export function AudioBriefing({
       target.focus({ preventScroll: true });
     }
   }, []);
+
+  const lastAutoPlayRef = useRef(0);
+  useEffect(() => {
+    if (open && autoPlayRequest > 0 && autoPlayRequest !== lastAutoPlayRef.current) {
+      lastAutoPlayRef.current = autoPlayRequest;
+      if (speech.state === 'idle' && segments.length > 0) {
+        speech.speakFromIndex(0);
+      }
+    }
+  }, [open, autoPlayRequest, speech.state, segments.length, speech.speakFromIndex]);
 
   useLayoutEffect(() => {
     const element = dialog.current;

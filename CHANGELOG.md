@@ -4,7 +4,13 @@ Alle wesentlichen Änderungen an **OpenNews** werden in dieser Datei dokumentier
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-12
+## [0.4.0] - 2026-12-14
+
+### Hinzugefügt
+- **2-Minuten-Tagesbriefing auf `Heute`:** Inline-Briefing direkt über dem Feed (rein lokal via `synthesizeLocalBriefing`), mit direktem Start der Audio-Wiedergabe und „Erledigt“-Status für den Tag.
+- **Zero-API-Perspektivenvergleich & 1-Klick-Folgen im Reader:** Zeigt bei Mehrfachberichten direkt im Artikel-Reader ohne API-Schlüssel, wie andere Quellen berichten (inkl. Frei-lesbar-Status, Länder-Badge und Fokus-Stichwörtern), plus direktem Folgen-Button im Reader-Kopf.
+- **Tracking-freie Share-Links & Teilbare Bild-Karten (PNG):** Entfernt beim Teilen automatisch bekannte Tracking-Parameter (`utm_*`, `fbclid`, `gclid`, `si` etc.) und erzeugt lokal per Canvas (lazy-loaded) teilbare Zitat- und Artikel-Karten im Hell-/Dunkel-Design.
+- **Alltags-Entschlackung & Paywall-frei-Filter:** Artikelkarten auf drei ruhige Aktionen reduziert (`Gefällt mir`, `Merken`, `···`-Menü); wiederholte Standard-Hinweise im Feed entfernt; 1-Klick-Filter **„Frei lesbar“** auf der Startseite und in den Einstellungen (zieht bei Mehrfachberichten automatisch freie Alternativen nach vorne); dynamischer Regionsfilter passend zum gewählten Land statt hartcodiertem „Bayern“; schmale Lesezeichen-Organisationspille im Reader; direkter **„Sofort loslegen“**-Schnellstart beim ersten Start.
 
 ### Hinzugefügt
 - **Profil vollständig + Geräte-Abgleich ohne Cloud (#273):** Profil-Export/Import (Schema v3) enthält jetzt alle Bereiche (Reader, Design, Benachrichtigungen, KI-/Vorlese-Einstellungen ohne Schlüssel, Verlauf, Quellen-Stände). Neuer opt-in Mehrgeräte-Abgleich im selben WLAN per QR-Kopplung (kein Konto, keine Cloud); neuere Änderung gewinnt, Löschungen bleiben 90 Tage markiert.

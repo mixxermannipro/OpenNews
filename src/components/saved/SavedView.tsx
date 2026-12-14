@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Folder,
@@ -10,6 +10,7 @@ import {
 import { hasCloudAI } from '../../lib/ai/aiClient';
 import { distinctArticles } from '../../lib/feeds/newsFeed';
 import { useI18n } from '../../lib/i18n/i18n';
+import type { ShareCardInput } from '../../lib/platform/shareCard';
 import {
   exportHighlightsMarkdown,
   type ArticleHighlight,
@@ -25,6 +26,10 @@ import {
 } from '../../lib/storage/bookmarkCollections';
 import { TOPICS } from '../../lib/storage/preferences';
 import type { AIProviderConfig, NewsArticle, NewsCategory, NewsSource, PersonalizationProfile } from '../../types/news';
+
+const LazyShareCardModal = lazy(() =>
+  import('../reader/ShareCardModal').then(module => ({ default: module.ShareCardModal })),
+);
 import { CompactArticleCard } from '../home/ArticleCards';
 import { ViewStatus } from '../shell/ViewStatus';
 import { SavedAlgorithmTab } from './SavedAlgorithmTab';
@@ -120,6 +125,7 @@ export const SavedView: React.FC<SavedViewProps> = ({
   const [newFolderName, setNewFolderName] = useState('');
   const [organizingArticleId, setOrganizingArticleId] = useState<string | null>(null);
   const [tagDraft, setTagDraft] = useState('');
+  const [shareCardInput, setShareCardInput] = useState<ShareCardInput | null>(null);
   const copyTimerRef = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(copyTimerRef.current), []);
 
@@ -582,6 +588,7 @@ export const SavedView: React.FC<SavedViewProps> = ({
             copiedQuotes={copiedQuotes}
             onCopyMarkdown={handleCopyMarkdown}
             onOpenQuoteArticle={openQuoteArticle}
+            onShareCard={setShareCardInput}
             onUpdateHighlightNote={onUpdateHighlightNote}
             onRemoveHighlight={onRemoveHighlight}
           />
@@ -722,6 +729,14 @@ export const SavedView: React.FC<SavedViewProps> = ({
           </div>
         )}
       </div>
+      {shareCardInput && (
+        <Suspense fallback={null}>
+          <LazyShareCardModal
+            input={shareCardInput}
+            onClose={() => setShareCardInput(null)}
+          />
+        </Suspense>
+      )}
     </section>
   );
 };

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, Check, CheckCheck, CheckCircle2, Download, Filter, Headphones, Layers, LoaderCircle, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
 import type { NewsArticle, NewsCategory, NewsSource, PersonalizationProfile } from '../../types/news';
-import { matchesHomeRegionFilter, type HomeStory } from '../../lib/feeds/newsFeed';
+import { filterFreeStories, matchesUserRegionFilter, type HomeStory } from '../../lib/feeds/newsFeed';
+import { getRegionName, type UserRegion } from '../../lib/i18n/regionFormat';
 import { HOME_TABS, TOPICS, type HomeTab } from '../../lib/storage/preferences';
 import { featuredStoryIds } from '../../lib/search/featuredStories';
 import { computeNextFocusedIndex, shouldHandleGlobalShortcut } from '../../lib/ui/keyboardShortcuts';
@@ -19,16 +20,27 @@ import { ViewStatus } from '../shell/ViewStatus';
 import { ArticleImage } from './ArticleImage';
 import { SourceIcon } from '../sources/SourceIcon';
 import { CATEGORY_TEXT_STYLES, CompactArticleCard, HeadlineArticleCard, SwipeableArticleCard } from './ArticleCards';
+import { DailyBriefingCard } from './DailyBriefingCard';
 import { HomeSkeleton } from './HomeSkeleton';
-import { HomeTopicRail, REGION_FILTERS, type HomeTopicFilter } from './HomeTopicRail';
+import { HomeTopicRail, type HomeTopicFilter } from './HomeTopicRail';
 import { SmartFeedModal } from './SmartFeedModal';
 import { StoryClusterDisclosure, uniqueSourcesOf } from './StoryClusterDisclosure';
+
+const LANG_DEFAULT_REGION: Record<string, UserRegion> = {
+  de: 'DE',
+  en: 'UK',
+  fr: 'FR',
+  es: 'ES',
+  it: 'IT',
+  pt: 'PT',
+};
 
 interface HomeViewProps {
   stories: HomeStory[];
   hasActiveSources: boolean;
   showHero: boolean;
   onOpenBriefing?: () => void;
+  onPlayBriefing?: () => void;
   briefingPlaying?: boolean;
   selectedCategory: HomeTab;
   onSelectCategory: (cat: HomeTab) => void;
@@ -68,6 +80,9 @@ interface HomeViewProps {
   onCancelOfflinePack?: () => void;
   mutedSourceIds?: ReadonlySet<string>;
   onMuteSource?: (sourceId: string, sourceName: string) => void;
+  userRegion?: UserRegion;
+  hidePaywalled?: boolean;
+  onToggleHidePaywalled?: () => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
@@ -75,6 +90,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   hasActiveSources,
   showHero,
   onOpenBriefing,
+  onPlayBriefing,
   briefingPlaying = false,
   selectedCategory,
   onSelectCategory,
@@ -114,6 +130,9 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   onCancelOfflinePack,
   mutedSourceIds,
   onMuteSource,
+  userRegion,
+  hidePaywalled = false,
+  onToggleHidePaywalled,
 }: HomeViewProps) {
   const { lang, t, homeTabLabel, categoryLabel, formatHeaderDate, formatRelative, formatTimelineDate, formatTime } = useI18n();
   const gesture = useRef<{ x: number; y: number; distance: number } | null>(null);
@@ -201,11 +220,18 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
       .sort((a, b) => (profile.topicWeights[b] ?? 0) - (profile.topicWeights[a] ?? 0));
   }, [isToday, activeStories, profile.topicWeights]);
 
-  const isRegionFilter = (value: HomeTopicFilter): value is (typeof REGION_FILTERS)[number] =>
-    value === 'Deutschland' || value === 'Bayern';
+  const sourcesById = useMemo(
+    () => new Map(sources.map(source => [source.id, source])),
+    [sources],
+  );
+
+  const activeUserRegion: UserRegion = useMemo(() => {
+    if (userRegion && userRegion !== 'INT') return userRegion;
+    return LANG_DEFAULT_REGION[lang] ?? 'DE';
+  }, [userRegion, lang]);
 
   const activeTopic: HomeTopicFilter = isToday && topicFilter !== 'Alle' && (
-    isRegionFilter(topicFilter) || availableTopics.includes(topicFilter)
+    topicFilter === 'region' || availableTopics.includes(topicFilter)
   )
     ? topicFilter
     : 'Alle';
@@ -213,7 +239,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   const visibleTopics = useMemo(() => {
     if (topicsExpanded || availableTopics.length <= 5) return availableTopics;
     const top = availableTopics.slice(0, 5);
-    if (activeTopic !== 'Alle' && !isRegionFilter(activeTopic) && !top.includes(activeTopic)) {
+    if (activeTopic !== 'Alle' && activeTopic !== 'region' && !top.includes(activeTopic)) {
       return [...top.slice(0, 4), activeTopic];
     }
     return top;
@@ -223,18 +249,31 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
 
   const topicStories = useMemo(() => {
     if (!isToday || activeTopic === 'Alle') return activeStories;
-    if (isRegionFilter(activeTopic)) {
-      return activeStories.filter(story => story.reports.some(report => matchesHomeRegionFilter(report, activeTopic)));
+    if (activeTopic === 'region') {
+      return activeStories.filter(story =>
+        story.reports.some(report =>
+          matchesUserRegionFilter(report, activeUserRegion, sourcesById.get(report.sourceId)?.region),
+        ),
+      );
     }
     return activeStories.filter(story => story.lead.category === activeTopic);
-  }, [isToday, activeTopic, activeStories]);
+  }, [isToday, activeTopic, activeStories, activeUserRegion, sourcesById]);
 
   const filterChipLabel = (filter: HomeTopicFilter) => {
     if (filter === 'Alle') return t('all');
-    if (filter === 'Deutschland') return t('regionFilterGermany');
-    if (filter === 'Bayern') return t('regionFilterBavaria');
+    if (filter === 'region') return getRegionName(activeUserRegion, lang);
     return categoryLabel(filter);
   };
+
+  const hasPaywalledInScope = useMemo(
+    () => topicStories.some(story => isLikelyPaywalledArticle(story.lead)),
+    [topicStories],
+  );
+
+  const paywallFilteredStories = useMemo(
+    () => (hidePaywalled ? filterFreeStories(topicStories) : topicStories),
+    [hidePaywalled, topicStories],
+  );
 
   const isStoryRead = useCallback(
     (story: HomeStory) => story.reports.some(report => readSet.has(report.id)),
@@ -242,17 +281,17 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   );
 
   const readCountInScope = useMemo(
-    () => topicStories.reduce((count, story) => count + (isStoryRead(story) ? 1 : 0), 0),
-    [topicStories, isStoryRead],
+    () => paywallFilteredStories.reduce((count, story) => count + (isStoryRead(story) ? 1 : 0), 0),
+    [paywallFilteredStories, isStoryRead],
   );
-  const unreadCountInScope = topicStories.length - readCountInScope;
+  const unreadCountInScope = paywallFilteredStories.length - readCountInScope;
 
   const filteredStories = useMemo(
-    () => filterUnreadStories(topicStories, readSet, unreadOnly),
-    [topicStories, readSet, unreadOnly],
+    () => filterUnreadStories(paywallFilteredStories, readSet, unreadOnly),
+    [paywallFilteredStories, readSet, unreadOnly],
   );
 
-  const batchKey = `${activeSmartFeed ? `smart:${activeSmartFeed.id}` : selectedCategory}:${activeTopic}:${unreadOnly ? 'unread' : 'all'}`;
+  const batchKey = `${activeSmartFeed ? `smart:${activeSmartFeed.id}` : selectedCategory}:${activeTopic}:${unreadOnly ? 'unread' : 'all'}:${hidePaywalled ? 'free' : 'any'}`;
   const [batch, setBatch] = useState({ key: batchKey, limit: 14 });
   const visibleLimit = batch.key === batchKey ? batch.limit : 14;
   const visibleArticles = filteredStories.slice(0, visibleLimit);
@@ -792,6 +831,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                 ) : isToday ? (
                   <HomeTopicRail
                     activeTopic={activeTopic}
+                    activeUserRegion={activeUserRegion}
                     visibleTopics={visibleTopics}
                     availableTopicsCount={availableTopics.length}
                     hiddenTopicCount={hiddenTopicCount}
@@ -800,11 +840,14 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                     unreadCountInScope={unreadCountInScope}
                     readCountInScope={readCountInScope}
                     hasMarkAllRead={Boolean(onMarkAllRead)}
+                    hidePaywalled={hidePaywalled}
+                    showFreeOnlyToggle={hasPaywalledInScope || hidePaywalled}
                     filterChipLabel={filterChipLabel}
                     onSelectTopic={setTopicFilter}
                     onToggleTopicsExpanded={() => setTopicsExpanded(prev => !prev)}
                     onMarkAllRead={() => onMarkAllRead?.(filteredStories.flatMap(story => story.reports.map(r => r.id)))}
                     onToggleUnreadOnly={() => setUnreadOnly(prev => !prev)}
+                    onToggleHidePaywalled={onToggleHidePaywalled}
                   />
                 ) : (
                   <div className="space-y-3">
@@ -817,6 +860,20 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                           : viewDescription}
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5">
+                        {onToggleHidePaywalled && (hasPaywalledInScope || hidePaywalled) && (
+                          <button
+                            type="button"
+                            data-testid="free-only-toggle"
+                            aria-pressed={hidePaywalled}
+                            onClick={() => {
+                              triggerHaptic('selection');
+                              onToggleHidePaywalled();
+                            }}
+                            className="choice-pill shrink-0 whitespace-nowrap text-xs"
+                          >
+                            {t('homeFreeOnly')}
+                          </button>
+                        )}
                         {onMarkAllRead && unreadCountInScope > 0 && (
                           <button
                             type="button"
@@ -879,6 +936,15 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                     <p role="status" className="sr-only">{t('loadingArticles')}</p>
                     <HomeSkeleton showHero={isToday && showHero} />
                   </div>
+                ) : (hidePaywalled && topicStories.length > 0 && paywallFilteredStories.length === 0) ? (
+                  <ViewStatus
+                    title={t('homeNoToday')}
+                    action={onToggleHidePaywalled && (
+                      <button type="button" className="choice-pill" onClick={onToggleHidePaywalled}>
+                        {t('homeShowAll')}
+                      </button>
+                    )}
+                  />
                 ) : unreadOnly && topicStories.length > 0 ? (
                   <ViewStatus
                     title={t('homeAllReadTitle')}
@@ -927,6 +993,13 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                 <div className="feed-content space-y-6" key={batchKey}>
                   {isToday ? (
                     <>
+                      {activeTopic === 'Alle' && !unreadOnly && visibleArticles.length >= 3 && (
+                        <DailyBriefingCard
+                          articles={allArticles.length > 0 ? allArticles : stories.map(s => s.lead)}
+                          onOpenArticle={openFromFeed}
+                          onPlayBriefing={onPlayBriefing}
+                        />
+                      )}
                       {lead && (
                         <div className={hasFocusColumn ? 'grid gap-5 lg:grid-cols-12 lg:items-start' : undefined}>
                           <div className={hasFocusColumn ? 'min-w-0 lg:col-span-7 xl:col-span-7' : 'min-w-0'}>
@@ -1038,12 +1111,17 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                                               </span>
                                             )}
                                           </div>
-                                          <p
-                                            data-testid="feed-reason"
-                                            className="mt-1 truncate text-[11px] font-medium text-[var(--muted)]/85"
-                                          >
-                                            {explainStory(story)}
-                                          </p>
+                                          {(() => {
+                                            const reason = explainStory(story);
+                                            return reason ? (
+                                              <p
+                                                data-testid="feed-reason"
+                                                className="mt-1 truncate text-[11px] font-medium text-[var(--muted)]/85"
+                                              >
+                                                {reason}
+                                              </p>
+                                            ) : null;
+                                          })()}
                                         </div>
                                         {article.imageUrl && (
                                           <div className="article-thumbnail h-[66px] w-[84px] shrink-0 overflow-hidden rounded-[10px] bg-[var(--control)]">

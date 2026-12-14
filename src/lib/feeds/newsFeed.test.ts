@@ -260,7 +260,7 @@ test('backfills Heute with recent overnight stories right after midnight when fe
 });
 
 test('excludes broadcaster self-promo, ranks hard news ahead of curiosities/far-future previews, and avoids paywalled lead on Heute', async () => {
-  const { isBroadcasterSelfPromo, matchesHomeRegionFilter } = await import('./newsFeed');
+  const { filterFreeStories, isBroadcasterSelfPromo, matchesHomeRegionFilter, matchesUserRegionFilter } = await import('./newsFeed');
   const now = new Date(2026, 10, 25, 15, 0).getTime();
 
   const selfPromo: NewsArticle = {
@@ -348,4 +348,26 @@ test('excludes broadcaster self-promo, ranks hard news ahead of curiosities/far-
   assert.equal(matchesHomeRegionFilter(bavariaArticle, 'Deutschland'), true);
   assert.equal(matchesHomeRegionFilter(freeHardNews, 'Deutschland'), true);
   assert.equal(matchesHomeRegionFilter(freeHardNews, 'Bayern'), false);
+
+  // Dynamic user-region filter matches source metadata and country keywords
+  const austriaArticle: NewsArticle = {
+    ...article,
+    id: 'at-1',
+    sourceId: 'orf',
+    title: 'Nationalrat in Wien berät über Energiepaket',
+    link: 'https://orf.at/stories/123',
+  };
+  assert.equal(matchesUserRegionFilter(austriaArticle, 'AT', 'AT'), true);
+  assert.equal(matchesUserRegionFilter(austriaArticle, 'AT'), true);
+  assert.equal(matchesUserRegionFilter(freeHardNews, 'AT', 'DE'), false);
+
+  // filterFreeStories drops standalone paywalled stories and promotes free alternatives in clusters
+  const paywallOnlyStory = { lead: paywalledLead, reports: [paywalledLead] };
+  const mixedClusterStory = {
+    lead: paywalledLead,
+    reports: [paywalledLead, freeHardNews],
+  };
+  const freeOnly = filterFreeStories([paywallOnlyStory, mixedClusterStory]);
+  assert.equal(freeOnly.length, 1);
+  assert.equal(freeOnly[0].lead.id, 'free-hard');
 });

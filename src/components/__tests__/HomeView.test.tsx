@@ -64,10 +64,10 @@ describe('HomeView', () => {
       </I18nProvider>,
     );
 
-    expect(screen.getByText('Leitartikel zur Europawahl')).toBeInTheDocument();
-    expect(screen.getByText('Durchbruch bei Batterietechnik')).toBeInTheDocument();
+    expect(screen.getAllByText('Leitartikel zur Europawahl').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Durchbruch bei Batterietechnik').length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByText('Leitartikel zur Europawahl'));
+    fireEvent.click(screen.getAllByText('Leitartikel zur Europawahl')[0]);
     expect(onOpenArticle).toHaveBeenCalledTimes(1);
     expect(onOpenArticle.mock.calls[0][0].id).toBe('s1');
 
@@ -100,10 +100,10 @@ describe('HomeView', () => {
     expect(screen.getByText('Wähle deine Nachrichtenquellen')).toBeInTheDocument();
   });
 
-  it('shows 01 lead numbering, visible Deutschland & Bayern filters, and clean Für dich feed without inline topic picker', () => {
+  it('shows 01 lead numbering, dynamic user-region filter, and clean Für dich feed without inline topic picker', () => {
     const stories: HomeStory[] = [
       makeStory('s1', 'Bundestag beschließt Gesetz für Deutschland', 'Politik'),
-      makeStory('s2', 'Landtag in München tagt zu Kliniken in Bayern', 'Politik'),
+      makeStory('s2', 'Nationalrat in Wien berät über neues Budget', 'Politik'),
       makeStory('s3', 'EU-Kommission legt neuen Wirtschaftsbericht vor', 'Wirtschaft'),
       makeStory('s4', 'Forschungsteam meldet Fortschritt bei Solartechnik', 'Wissenschaft'),
     ];
@@ -124,17 +124,18 @@ describe('HomeView', () => {
           onOpenArticle={vi.fn()}
           onToggleBookmark={vi.fn()}
           onToggleLike={vi.fn()}
+          userRegion="AT"
         />
       </I18nProvider>,
     );
 
-    expect(screen.getByText('01')).toBeInTheDocument();
+    expect(screen.getByTestId('lead-story-index')).toHaveTextContent('01');
     expect(screen.getByText('02')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Deutschland' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bayern' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Österreich' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bayern' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bayern' }));
-    expect(screen.getByText('Landtag in München tagt zu Kliniken in Bayern')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Österreich' }));
+    expect(screen.getByText('Nationalrat in Wien berät über neues Budget')).toBeInTheDocument();
     expect(screen.queryByText('Bundestag beschließt Gesetz für Deutschland')).not.toBeInTheDocument();
 
     rerender(
@@ -161,5 +162,72 @@ describe('HomeView', () => {
     expect(screen.queryByTestId('for-you-onboarding-card')).not.toBeInTheDocument();
     expect(screen.queryByTestId('for-you-interests-bar')).not.toBeInTheDocument();
     expect(screen.getByText('Bundestag beschließt Gesetz für Deutschland')).toBeInTheDocument();
+  });
+
+  it('provides 1-click Frei lesbar toggle when paywalled articles are present and filters them when active', () => {
+    const freeStory = makeStory('free-1', 'Freier Bericht zu Infrastruktur', 'Politik');
+    const paywallArticle: NewsArticle = {
+      ...makeArticle('pay-1', '(S+) Exklusiv-Analyse zur Haushaltslage', 'Wirtschaft'),
+      sourceId: 'spiegel',
+      sourceName: 'DER SPIEGEL',
+      link: 'https://www.spiegel.de/wirtschaft/plus-haushalt.html',
+    };
+    const paywallStory: HomeStory = { lead: paywallArticle, reports: [paywallArticle] };
+    const onToggleHidePaywalled = vi.fn();
+
+    const { rerender } = render(
+      <I18nProvider lang="de">
+        <HomeView
+          stories={[freeStory, paywallStory]}
+          hasActiveSources={true}
+          showHero={true}
+          selectedCategory="Heute"
+          onSelectCategory={vi.fn()}
+          profile={createDefaultProfile()}
+          isLoading={false}
+          onRefresh={async () => {}}
+          onOpenSources={vi.fn()}
+          onApplyStarterPack={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onToggleBookmark={vi.fn()}
+          onToggleLike={vi.fn()}
+          hidePaywalled={false}
+          onToggleHidePaywalled={onToggleHidePaywalled}
+        />
+      </I18nProvider>,
+    );
+
+    const freeToggle = screen.getByTestId('free-only-toggle');
+    expect(freeToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('(S+) Exklusiv-Analyse zur Haushaltslage')).toBeInTheDocument();
+
+    fireEvent.click(freeToggle);
+    expect(onToggleHidePaywalled).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <I18nProvider lang="de">
+        <HomeView
+          stories={[freeStory, paywallStory]}
+          hasActiveSources={true}
+          showHero={true}
+          selectedCategory="Heute"
+          onSelectCategory={vi.fn()}
+          profile={createDefaultProfile()}
+          isLoading={false}
+          onRefresh={async () => {}}
+          onOpenSources={vi.fn()}
+          onApplyStarterPack={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onToggleBookmark={vi.fn()}
+          onToggleLike={vi.fn()}
+          hidePaywalled={true}
+          onToggleHidePaywalled={onToggleHidePaywalled}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByTestId('free-only-toggle')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('(S+) Exklusiv-Analyse zur Haushaltslage')).not.toBeInTheDocument();
+    expect(screen.getByText('Freier Bericht zu Infrastruktur')).toBeInTheDocument();
   });
 });

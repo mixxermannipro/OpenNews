@@ -35,6 +35,7 @@ export function AppOverlays({
   offlinePack,
   shortcuts,
   reducedMotion,
+  briefingAutoPlayRequest,
   setPendingClipUrl,
   updatePreferences,
   handleOpenArticle,
@@ -51,6 +52,7 @@ export function AppOverlays({
   offlinePack: ReturnType<typeof useOfflinePack>;
   shortcuts: ReturnType<typeof useGlobalShortcuts>;
   reducedMotion: boolean;
+  briefingAutoPlayRequest: number;
   setPendingClipUrl: Dispatch<SetStateAction<string | undefined>>;
   updatePreferences: (next: AppPreferences) => void;
   handleOpenArticle: (article: NewsArticle, contextList?: readonly NewsArticle[]) => void;
@@ -66,6 +68,7 @@ export function AppOverlays({
             ttsConfig={ai.ttsConfig}
             open={Boolean(nav.location.briefing)}
             stopSignal={audio.briefingStopSignal}
+            autoPlayRequest={briefingAutoPlayRequest}
             onOpen={() => nav.navigate({ briefing: true })}
             onClose={nav.goBack}
             onOpenArticle={handleOpenArticle}
@@ -175,6 +178,9 @@ export function AppOverlays({
             onSetBookmarkFolder={collections.handleSetBookmarkFolder}
             onAddBookmarkTag={collections.handleAddBookmarkTag}
             onRemoveBookmarkTag={collections.handleRemoveBookmarkTag}
+            sources={src.sources}
+            isSourceSubscribed={Boolean(nav.activeArticle.sourceId && src.sources.find(s => s.id === nav.activeArticle?.sourceId)?.subscribed)}
+            onToggleSubscribeSource={src.toggleSubscribe}
           />
         </Suspense></ErrorBoundary>
       )}

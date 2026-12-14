@@ -221,6 +221,14 @@ export function ContentRegionPage({
           onChange={checked => onPreferences({ ...preferences, autoOfflinePreload: checked })}
         />
         <ToggleSwitch
+          label={t('settingsHidePaywalled')}
+          testId="settings-hide-paywalled-toggle"
+          checked={Boolean(preferences.hidePaywalled)}
+          helpText={t('settingsHidePaywalledDesc')}
+          helpId="hide-paywalled-setting-help"
+          onChange={checked => onPreferences({ ...preferences, hidePaywalled: checked })}
+        />
+        <ToggleSwitch
           label={t('settingsHideMedia')}
           testId="settings-hide-media-toggle"
           checked={Boolean(preferences.hideMedia)}

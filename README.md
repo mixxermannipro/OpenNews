@@ -27,8 +27,8 @@ OpenNews bündelt Nachrichten, Videos, Podcasts und Live-Radio aus frei wählbar
 
 - **Kein Konto, keine Cloud-Pflicht:** Quellenwahl, Reaktionen, Lesezeichen (mit Ordnern & Tags), Smart-Feeds, Gewichte und Einstellungen liegen lokal auf dem Gerät (Schema v5, 14 Tage Standard-Aufbewahrung, Quota-Schutz und vollständige JSON-Profil-Datei bis 5 MB – alle Einstellungen, Abos, Lesezeichen, Verlauf und Interessen, nie API-Schlüssel). **Geräte-Abgleich ohne Cloud** (optional, Standard aus, Issue #273): eigene Geräte im selben WLAN gleichen sich nach QR-Kopplung im Hintergrund ab – ohne Konto, ohne fremden Server, neuere Änderung gewinnt.
 - **Quellen & Sprachen:** 164 vorkonfigurierte Feeds in 6 Sprachen (`de`, `en`, `fr`, `es`, `it`, `pt`), 13 Starterpakete, 72 HTTPS-Radiosender (nach Hörerzahlen 2026, Details in [`docs/features/radio-catalog.md`](docs/features/radio-catalog.md)), OPML-Import/-Export und beliebig viele eigene Feeds.
-- **Suche, Offline & Eilmeldungen:** Schnelle Artikel-Volltextsuche über Titel, Vorschau, Textabsätze und offline gespeicherte Volltexte mit Treffer-Hervorhebung, **Offline-Paket zum Mitnehmen** („Für unterwegs laden“ + optionales automatisches Nachladen), **Smart-Feeds**, transparente Feed-Erklärungen samt direktem Quellen-Stummschalten sowie themengefilterte Web-Eilmeldungen über den Service Worker (`public/sw-breaking.js`).
-- **Nachvollziehbarer Reader:** Volltext standardmäßig für freie/öffentlich-rechtliche Quellen aktiv (Opt-out pro Quelle jederzeit möglich), ehrliche Paywall-Kennzeichnung mit freien Alternativen, Lesefortschritt, Zeitungsmodus, Vorlesen (Systemstimme + optionales BYOK-TTS) und echte lokale Zusammenfassungen bzw. Vorschau.
+- **Suche, Offline & Eilmeldungen:** Schnelle Artikel-Volltextsuche über Titel, Vorschau, Textabsätze und offline gespeicherte Volltexte, **2-Minuten-Tagesbriefing** direkt auf *Heute*, **„Frei lesbar“**-Filter gegen Paywalls, **Offline-Paket zum Mitnehmen**, **Smart-Feeds**, direktes Quellen-Stummschalten sowie Web-Eilmeldungen (`public/sw-breaking.js`).
+- **Nachvollziehbarer Reader & Teilen:** Volltext für freie/öffentlich-rechtliche Quellen aktiv, Paywall-Kennzeichnung mit freien Alternativen, **Zero-API-Perspektivenvergleich („So berichten N Quellen“)**, Zeitungsmodus, Vorlesen, **Tracking-freie Links** und teilbare **Zitat-/Artikel-Karten (PNG)**.
 - **Sicherheit & Datenschutz by Design:** Strenge Origin-/Same-Origin-, Rate-Limit- und SSRF-Prüfungen in Web & Cloudflare Functions (`src/lib/api/`). **Ehrlich zur Datenlage:** Im Web lädt unser OpenNews-Server die Feeds (er sieht IP-Adresse und abonnierte Quellen, speichert aber keine Zugriffsprotokolle; Direkt-Abruf nur mit deiner ausdrücklichen Bestätigung); auf Android lädt die App direkt. KI- und Vorlese-Texte gehen nur an den von dir gewählten Anbieter (bis ca. 6.000/2.800 Zeichen) – im Web kurz über `/api/ai/proxy` bzw. `/api/tts/proxy` (zustandslos, `Cache-Control: no-store`, Schlüssel/Text werden nicht gespeichert oder protokolliert), auf Android direkt an den Anbieter. **Transparenz-Log:** Die App zeigt dir lokal (Profil → Datenschutz), wann zuletzt was wohin ging – ohne Inhalte. Web-Schlüssel bleiben standardmäßig in `sessionStorage` (dauerhaft nur im Klartext im localStorage – mit deutlicher Warnung), auf Android im Keystore (`SecureSecrets`); Android-Push nutzt lokal `JobScheduler` bei explizit deaktivierten Firebase-Collection-/Analytics-Flags im Manifest. Details: [`docs/legal/datenschutz.md`](docs/legal/datenschutz.md) (Version 1.0, Stand 2026-12-12).
 
 ## Screenshots
@@ -104,8 +104,8 @@ npm run android:release -- 10
 
 ## Tests & Qualitätssicherung
 
-- **Web-Unit-Tests:** 375 Tests in 62 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
-- **Web-Komponenten-Tests:** 22 Tests in 8 Dateien (`npm run test:components`, Vitest + Testing Library)
+- **Web-Unit-Tests:** 380 Tests in 65 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
+- **Web-Komponenten-Tests:** 25 Tests in 9 Dateien (`npm run test:components`, Vitest + Testing Library)
 - **Android-JUnit-Tests:** 26 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
 - **Playwright E2E:** 31 Browsertests in 9 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `mobile-dock-scrub.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`, `personalization-onboarding.spec.ts`, `settings-overhaul.spec.ts`, `offline-and-resilience.spec.ts`)
 - **CI & Sicherheit:** Web-Budget-Limit (`210 KiB` gzip) & Performance-Audit (`scripts/perf-audit.mjs --enforce`), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrik- und Linkprüfung
@@ -118,7 +118,7 @@ Alle Details zu Funktionen, API-Routen, Umgebungsvariablen, Datenschutz und Rele
 | --- | --- |
 | [docs/README.md](docs/README.md) | Dokumentationsindex nach Themen (Funktionen, Design, Plattform, Recht, Store) |
 | [docs/funktionen.md](docs/funktionen.md) | Vollständige Funktionsreferenz, Server-API, Env-Variablen & Speicher-Schlüssel |
-| [PRODUCT.md](PRODUCT.md) | Abgrenzung Kernfunktionen (v0.3.2) vs. optionale Feature-Flags & Plattformstatus |
+| [PRODUCT.md](PRODUCT.md) | Abgrenzung Kernfunktionen (v0.4.0) vs. optionale Feature-Flags & Plattformstatus |
 | [CHANGELOG.md](CHANGELOG.md) | Versionshistorie und Änderungen ab `0.2.0` |
 | [docs/legal/datenschutz.md](docs/legal/datenschutz.md) | Datenschutzerklärung für Web und Android |
 | [docs/operations/api-limits.md](docs/operations/api-limits.md) | API-Rate-Limits (Express vs. Pages), Fallback, `force`-Limit & `wrangler.toml.example` |

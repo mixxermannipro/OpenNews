@@ -208,6 +208,7 @@ export function sanitizePreferences(raw: unknown): AppPreferences | undefined {
     ? raw.compactMode
     : raw.cards === 'compact' || raw.hero === false || raw.images === false;
   const hideMedia = typeof raw.hideMedia === 'boolean' ? raw.hideMedia : DEFAULT_PREFERENCES.hideMedia;
+  const hidePaywalled = typeof raw.hidePaywalled === 'boolean' ? raw.hidePaywalled : DEFAULT_PREFERENCES.hidePaywalled;
   const autoOfflinePreload = typeof raw.autoOfflinePreload === 'boolean' ? raw.autoOfflinePreload : DEFAULT_PREFERENCES.autoOfflinePreload;
   const mutedSourceIds = sanitizeStringArray(raw.mutedSourceIds, 200, 300);
 
@@ -218,6 +219,7 @@ export function sanitizePreferences(raw: unknown): AppPreferences | undefined {
     preferredFormats,
     compactMode,
     hideMedia,
+    hidePaywalled,
     autoOfflinePreload,
     mutedSourceIds,
     textScale: textScale.has(String(raw.textScale)) ? (raw.textScale as AppPreferences['textScale']) : DEFAULT_PREFERENCES.textScale,

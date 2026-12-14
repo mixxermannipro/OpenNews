@@ -3,6 +3,7 @@ export { articleIdentity };
 import type { NewsArticle, NewsSource, PersonalizationProfile } from '../../types/news';
 import { diversifyArticles, rankArticlesForYou, type ScoredArticle } from '../search/personalization';
 import { isFreeOpenSource, isLikelyPaywalledArticle } from '../api/publisherPolicy';
+import { normalizeRegionCode, type UserRegion } from '../i18n/regionFormat';
 import { clusterStories } from '../search/storyClusters';
 import type { HomeTab, Retention } from '../storage/preferences';
 
@@ -23,6 +24,19 @@ export type HomeRegionFilter = 'Deutschland' | 'Bayern';
 const BAYERN_MATCH_RE = /\b(?:bayern|bayerisch[\p{L}]*|freistaat|münchen|münchner|muenchen|nürnberg|augsburg|regensburg|würzburg|ingolstadt|erlangen|fürth|bamberg|passau|rosenheim|landshut|kempten|allgäu|franken|oberfranken|mittelfranken|unterfranken|oberbayern|niederbayern|oberpfalz|schwaben|söder|aiwanger|csu|bayerischer landtag|staatsregierung|br24|oktoberfest|wiesn)\b|\/(?:bayern|muenchen|nuernberg|franken)\//iu;
 const DEUTSCHLAND_MATCH_RE = /\b(?:deutschland|deutsch(?:e|er|en|es)|bundestag|bundesrat|bundesregierung|bundeskanzler(?:in|amt)?|bundespräsident|bundeswehr|bundesverfassungsgericht|bundesbank|bundesagentur|bundesländer|berlin|ampel|cdu|csu|spd|grüne|fdp|afd|bsw|linke|merz|scholz|pistorius|klingbeil|habeck|weidel|lindner|baerbock|steinmeier|söder|bürgergeld|deutschlandticket|mindestlohn|rentenpaket|deutsche bahn|nordrhein-westfalen|nrw|baden-württemberg|bayern|hessen|sachsen|niedersachsen|hamburg|bremen|brandenburg|thüringen|rheinland-pfalz|schleswig-holstein|saarland|mecklenburg-vorpommern|sachsen-anhalt|frankfurt|köln|stuttgart|düsseldorf|leipzig|dresden|hannover|münchen)\b|\/(?:inland|deutschland|politik\/deutschland)\//iu;
 
+const REGION_KEYWORD_PATTERNS: Partial<Record<UserRegion, RegExp>> = {
+  DE: DEUTSCHLAND_MATCH_RE,
+  AT: /\b(?:österreich|oesterreich|wien|graz|linz|salzburg|innsbruck|klagenfurt|vorarlberg|tirol|steiermark|kärnten|burgenland|niederösterreich|oberösterreich|nationalrat|hofburg|orf|derstandard)\b|\/oesterreich\//iu,
+  CH: /\b(?:schweiz|schweizer[\p{L}]*|suisse|svizzera|zürich|zuerich|genf|basel|bern|lausanne|luzern|lugano|bundesrat|nationalrat|ständerat|srf|nzz|rts)\b|\/(?:schweiz|suisse)\//iu,
+  UK: /\b(?:britain|british|uk|united kingdom|england|scotland|wales|northern ireland|london|westminster|downing street|nhs|bbc|guardian)\b|\/uk-news\//iu,
+  US: /\b(?:united states|u\.s\.|usa|america|american|washington|white house|congress|senate|pentagon|california|new york|texas|florida|npr|federal reserve)\b|\/us-news\//iu,
+  FR: /\b(?:france|français[\p{L}]*|paris|lyon|marseille|élysée|matignon|assemblée nationale|sénat|macron|lemonde|franceinfo)\b|\/france\//iu,
+  ES: /\b(?:españa|espana|español[\p{L}]*|madrid|barcelona|sevilla|valencia|congreso|moncloa|elpais|eldiario)\b|\/espana\//iu,
+  IT: /\b(?:italia|italian[oaie]|roma|milano|napoli|torino|palazzo chigi|parlamento|ansa|repubblica|corriere)\b|\/italia\//iu,
+  PT: /\b(?:portugal|portugu[eê]s[\p{L}]*|lisboa|porto|coimbra|assembleia da república|publico|rtp)\b|\/portugal\//iu,
+  BR: /\b(?:brasil|brasileir[\p{L}]*|brasília|são paulo|rio de janeiro|congresso|planalto|folha|g1)\b|\/brasil\//iu,
+};
+
 export function matchesHomeRegionFilter(
   article: Pick<NewsArticle, 'title' | 'summary' | 'link' | 'keywords' | 'sourceId' | 'sourceName'>,
   region: HomeRegionFilter,
@@ -33,6 +47,47 @@ export function matchesHomeRegionFilter(
     return BAYERN_MATCH_RE.test(hay);
   }
   return DEUTSCHLAND_MATCH_RE.test(hay);
+}
+
+/**
+ * Matches an article against the user's configured country/region filter.
+ * Combines source metadata (`sourceRegion`) with explicit regional keywords.
+ */
+export function matchesUserRegionFilter(
+  article: Pick<NewsArticle, 'title' | 'summary' | 'link' | 'keywords' | 'sourceId' | 'sourceName'>,
+  region: UserRegion,
+  sourceRegion?: string,
+): boolean {
+  if (region === 'INT') return true;
+  if (normalizeRegionCode(sourceRegion) === region) return true;
+  const pattern = REGION_KEYWORD_PATTERNS[region];
+  if (!pattern) return false;
+  const hay = `${article.title} ${article.summary} ${(article.keywords ?? []).join(' ')} ${article.link}`;
+  return pattern.test(hay);
+}
+
+/**
+ * Filters out paywalled stories while promoting a free/open-access report
+ * from the same cluster to lead whenever available.
+ */
+export function filterFreeStories(stories: readonly HomeStory[]): HomeStory[] {
+  const result: HomeStory[] = [];
+  for (const story of stories) {
+    if (!isLikelyPaywalledArticle(story.lead)) {
+      result.push(story);
+      continue;
+    }
+    const freeAlt = story.reports.find(report => !isLikelyPaywalledArticle(report));
+    if (freeAlt) {
+      const remaining = story.reports.filter(r => r.id !== freeAlt.id && !isLikelyPaywalledArticle(r));
+      result.push({
+        ...story,
+        lead: freeAlt,
+        reports: [freeAlt, ...remaining],
+      });
+    }
+  }
+  return result;
 }
 
 export function isAdvertorial(article: Pick<NewsArticle, 'title' | 'link'>): boolean {

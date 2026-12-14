@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Copy, ExternalLink, MessageSquarePlus, Trash2 } from 'lucide-react';
+import { Copy, ExternalLink, MessageSquarePlus, Share2, Trash2 } from 'lucide-react';
 import { useI18n } from '../../lib/i18n/i18n';
+import type { ShareCardInput } from '../../lib/platform/shareCard';
 import { safeHref } from '../../lib/reader/contentIdentity';
 import type { ArticleHighlight } from '../../lib/reader/readerExtras';
 import { ViewStatus } from '../shell/ViewStatus';
@@ -11,6 +12,7 @@ export function SavedQuotesTab({
   copiedQuotes,
   onCopyMarkdown,
   onOpenQuoteArticle,
+  onShareCard,
   onUpdateHighlightNote,
   onRemoveHighlight,
 }: {
@@ -19,6 +21,7 @@ export function SavedQuotesTab({
   copiedQuotes: boolean;
   onCopyMarkdown: () => Promise<void>;
   onOpenQuoteArticle: (item: ArticleHighlight) => void;
+  onShareCard: (input: ShareCardInput) => void;
   onUpdateHighlightNote?: (id: string, note: string) => void;
   onRemoveHighlight: (id: string) => void;
 }) {
@@ -103,6 +106,23 @@ export function SavedQuotesTab({
                   <span className="font-semibold text-[var(--ink)]">{item.sourceName}</span> · {item.articleTitle}
                 </button>
                 <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    data-testid="saved-quote-card-btn"
+                    onClick={() =>
+                      onShareCard({
+                        quote: item.quote,
+                        title: item.articleTitle,
+                        sourceName: item.sourceName,
+                        categoryLabel: t('savedTabQuotes'),
+                      })
+                    }
+                    aria-label={t('readerShareAsCard')}
+                    title={t('readerShareAsCard')}
+                    className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                  >
+                    <Share2 size={14} aria-hidden="true" />
+                  </button>
                   {onUpdateHighlightNote && (
                     <button
                       type="button"

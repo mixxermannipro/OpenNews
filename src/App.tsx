@@ -280,6 +280,11 @@ function AppContent({ prefs }: { prefs: ReturnType<typeof usePreferences> }) {
   ] as const;
 
   const hasFloatingPlayer = Boolean(audio.activeAudio) || (audio.briefingActive && !nav.location.briefing && !nav.activeArticle);
+  const [briefingAutoPlayRequest, setBriefingAutoPlayRequest] = useState(0);
+  const handlePlayBriefing = useCallback(() => {
+    setBriefingAutoPlayRequest(n => n + 1);
+    nav.navigate({ briefing: true });
+  }, [nav]);
   const profileStats = useMemo(() => ({
     sources: src.activeSources.length, saved: Object.keys(feeds.savedArticles).length, read: feeds.readArticles.length,
   }), [src.activeSources.length, feeds.savedArticles, feeds.readArticles.length]);
@@ -315,15 +320,15 @@ function AppContent({ prefs }: { prefs: ReturnType<typeof usePreferences> }) {
         pendingClipUrl={pendingClipUrl} setPendingClipUrl={setPendingClipUrl}
         updatePreferences={updatePreferences} applyStarterPack={applyStarterPack}
         handleApplyTailoredSetup={handleApplyTailoredSetup} handleLoadDefaultFeed={handleLoadDefaultFeed}
-        handleOpenArticle={handleOpenArticle} profileStats={profileStats} />
+        handleOpenArticle={handleOpenArticle} onPlayBriefing={handlePlayBriefing} profileStats={profileStats} />
 
       <MobileDock navRef={nav.mobileNavRef} ariaLabel={t('navMobileAria')} items={navItems} activeIndex={nav.activeNavIndex}
         inert={Boolean(nav.activeArticle)} motionPreference={prefs.preferences.motion} />
 
       <AppOverlays prefs={prefs} nav={nav} src={src} ai={ai} reader={reader} audio={audio}
         personalization={personalization} collections={collections} feeds={feeds} offlinePack={offlinePack}
-        shortcuts={shortcuts} reducedMotion={reducedMotion} setPendingClipUrl={setPendingClipUrl}
-        updatePreferences={updatePreferences} handleOpenArticle={handleOpenArticle} />
+        shortcuts={shortcuts} reducedMotion={reducedMotion} briefingAutoPlayRequest={briefingAutoPlayRequest}
+        setPendingClipUrl={setPendingClipUrl} updatePreferences={updatePreferences} handleOpenArticle={handleOpenArticle} />
       </>}
     </div>
   );

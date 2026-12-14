@@ -1,15 +1,14 @@
 import { CheckCheck } from 'lucide-react';
-import type { HomeRegionFilter } from '../../lib/feeds/newsFeed';
 import { useI18n } from '../../lib/i18n/i18n';
+import type { UserRegion } from '../../lib/i18n/regionFormat';
 import { triggerHaptic } from '../../lib/platform/haptics';
 import type { NewsArticle } from '../../types/news';
 
-export const REGION_FILTERS: readonly HomeRegionFilter[] = ['Deutschland', 'Bayern'];
-
-export type HomeTopicFilter = NewsArticle['category'] | HomeRegionFilter | 'Alle';
+export type HomeTopicFilter = NewsArticle['category'] | 'region' | 'Alle';
 
 export function HomeTopicRail({
   activeTopic,
+  activeUserRegion,
   visibleTopics,
   availableTopicsCount,
   hiddenTopicCount,
@@ -18,13 +17,17 @@ export function HomeTopicRail({
   unreadCountInScope,
   readCountInScope,
   hasMarkAllRead,
+  hidePaywalled,
+  showFreeOnlyToggle,
   filterChipLabel,
   onSelectTopic,
   onToggleTopicsExpanded,
   onMarkAllRead,
   onToggleUnreadOnly,
+  onToggleHidePaywalled,
 }: {
   activeTopic: HomeTopicFilter;
+  activeUserRegion: UserRegion;
   visibleTopics: readonly NewsArticle['category'][];
   availableTopicsCount: number;
   hiddenTopicCount: number;
@@ -33,11 +36,14 @@ export function HomeTopicRail({
   unreadCountInScope: number;
   readCountInScope: number;
   hasMarkAllRead: boolean;
+  hidePaywalled: boolean;
+  showFreeOnlyToggle: boolean;
   filterChipLabel: (filter: HomeTopicFilter) => string;
   onSelectTopic: (topic: HomeTopicFilter) => void;
   onToggleTopicsExpanded: () => void;
   onMarkAllRead: () => void;
   onToggleUnreadOnly: () => void;
+  onToggleHidePaywalled?: () => void;
 }) {
   const { t } = useI18n();
 
@@ -48,13 +54,14 @@ export function HomeTopicRail({
         aria-label={t('sourcesCatAll')}
         className="no-scrollbar topic-rail-fade -mx-1 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1 pr-6"
       >
-        {(['Alle', ...REGION_FILTERS, ...visibleTopics] as const).map(topic => {
+        {(['Alle', 'region', ...visibleTopics] as const).map(topic => {
           const active = activeTopic === topic;
           return (
             <button
               key={topic}
               type="button"
               data-topic-filter={topic}
+              data-region-filter={topic === 'region' ? activeUserRegion : undefined}
               aria-pressed={active}
               onClick={() => {
                 if (activeTopic !== topic) triggerHaptic('selection');
@@ -87,8 +94,26 @@ export function HomeTopicRail({
           </button>
         )}
       </div>
-      {((hasMarkAllRead && unreadCountInScope > 0) || readCountInScope > 0 || unreadOnly) && (
+      {((hasMarkAllRead && unreadCountInScope > 0) || readCountInScope > 0 || unreadOnly || (onToggleHidePaywalled && showFreeOnlyToggle)) && (
         <div className="flex shrink-0 items-center justify-end gap-1 pb-1 sm:pb-0">
+          {onToggleHidePaywalled && showFreeOnlyToggle && (
+            <button
+              type="button"
+              data-testid="free-only-toggle"
+              aria-pressed={hidePaywalled}
+              onClick={() => {
+                triggerHaptic('selection');
+                onToggleHidePaywalled();
+              }}
+              className={`inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-xs font-semibold transition-colors sm:min-h-11 ${
+                hidePaywalled
+                  ? 'text-[var(--accent)]'
+                  : 'text-[var(--muted)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <span>{t('homeFreeOnly')}</span>
+            </button>
+          )}
           {hasMarkAllRead && unreadCountInScope > 0 && (
             <button
               type="button"

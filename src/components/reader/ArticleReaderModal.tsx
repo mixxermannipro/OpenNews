@@ -19,11 +19,13 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSpeechEngine, type SpeechStep } from '../../hooks/useSpeechEngine';
+import { hasCloudAI } from '../../lib/ai/aiClient';
 import { classifyArticleType } from '../../lib/ai/localEditorialAI';
 import { findRelatedMediaForArticle, type RelatedMediaLink } from '../../lib/audio/relatedMedia';
 import { TYPE_LABEL_KEY } from '../../lib/i18n/articleLabels';
 import { useI18n } from '../../lib/i18n/i18n';
 import { getReaderCopy } from '../../lib/i18n/readerCopy';
+import type { ShareCardInput } from '../../lib/platform/shareCard';
 import { shareArticle } from '../../lib/platform/shareArticle';
 import { safeHref } from '../../lib/reader/contentIdentity';
 import { isOfflineStorageSupported } from '../../lib/reader/offlineArticle';
@@ -37,6 +39,7 @@ import type {
   AIProviderConfig,
   AppLanguage,
   NewsArticle,
+  NewsSource,
   ReaderFontFamily,
   ThemeMode,
   TTSProviderConfig,
@@ -48,12 +51,17 @@ import { ReaderChapterBar } from './ReaderChapterBar';
 import { ReaderFeedNav } from './ReaderFeedNav';
 import { ReaderHeader } from './ReaderHeader';
 import { ReaderPaywallNotice } from './ReaderPaywallNotice';
+import { ReaderPerspectivesStrip } from './ReaderPerspectivesStrip';
 import { ReaderRelatedMedia } from './ReaderRelatedMedia';
 import { ReaderSummaryDialog } from './ReaderSummaryDialog';
 import { ReaderToolbar } from './ReaderToolbar';
 import { useArticleLoader } from './useArticleLoader';
 import { useReaderKeyboard } from './useReaderKeyboard';
 import { useReaderSummary } from './useReaderSummary';
+
+const LazyShareCardModal = React.lazy(() =>
+  import('./ShareCardModal').then(module => ({ default: module.ShareCardModal })),
+);
 
 const SPEECH_RATES = [0.85, 1, 1.15, 1.35, 1.5] as const;
 const SLEEP_OPTIONS = [0, 5, 15, 30] as const;
@@ -113,6 +121,9 @@ interface ArticleReaderModalProps {
   onSetBookmarkFolder?: (articleId: string, folderId: string | undefined) => void;
   onAddBookmarkTag?: (articleId: string, tag: string) => void;
   onRemoveBookmarkTag?: (articleId: string, tag: string) => void;
+  sources?: NewsSource[];
+  isSourceSubscribed?: boolean;
+  onToggleSubscribeSource?: (sourceId: string) => void;
 }
 
 function renderWithHighlights(text: string, quotes: string[]): React.ReactNode {
@@ -182,6 +193,9 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   onSetBookmarkFolder,
   onAddBookmarkTag,
   onRemoveBookmarkTag,
+  sources = [],
+  isSourceSubscribed,
+  onToggleSubscribeSource,
 }) => {
   const { lang, locale, t, categoryLabel } = useI18n();
   const copy = getReaderCopy(lang);
@@ -204,7 +218,9 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const [compactHeader, setCompactHeader] = useState(false);
   const [showTypography, setShowTypography] = useState(false);
   const [twoColumns, setTwoColumns] = useState(true);
+  const [bookmarkOrganizeOpen, setBookmarkOrganizeOpen] = useState(false);
   const [readerTagDraft, setReaderTagDraft] = useState('');
+  const [shareCardInput, setShareCardInput] = useState<ShareCardInput | null>(null);
   const [selectedQuote, setSelectedQuote] = useState('');
   const [quoteToast, setQuoteToast] = useState('');
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
@@ -472,44 +488,72 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               showOriginal={loader.showOriginal} onToggleOriginal={() => loader.setShowOriginal(c => !c)}
               resumeBannerPct={loader.resumeBannerPct}
               onBackToTop={() => { scrollContainerRef.current?.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' }); loader.setResumeBannerPct(null); }}
-              onDismissResumeBanner={() => loader.setResumeBannerPct(null)} copy={copy} />
+              onDismissResumeBanner={() => loader.setResumeBannerPct(null)}
+              perspectiveCount={new Set([article.sourceId, ...perspectiveArticles.map(a => a.sourceId)]).size}
+              onJumpToPerspectives={() => {
+                scrollContainerRef.current?.querySelector('#reader-perspectives')?.scrollIntoView({
+                  behavior: reducedMotion ? 'auto' : 'smooth',
+                  block: 'start',
+                });
+              }}
+              isSourceSubscribed={isSourceSubscribed}
+              onToggleSubscribeSource={onToggleSubscribeSource}
+              copy={copy} />
 
             {isBookmarked && bookmarkCollections && (onSetBookmarkFolder || onAddBookmarkTag) && (() => {
               const meta = bookmarkCollections.items[article.id];
+              const activeFolderName = meta?.folderId
+                ? bookmarkCollections.folders.find(f => f.id === meta.folderId)?.name
+                : undefined;
+              const tagCount = meta?.tags?.length ?? 0;
               return (
-                <div data-testid="reader-bookmark-organize" className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] px-3 py-2 text-xs">
-                  <span className="inline-flex items-center gap-1 font-semibold text-[var(--muted)]">
-                    <Folder size={13} className="text-[var(--accent)]" aria-hidden="true" />{t('bookmarkOrganizeBtn')}:
-                  </span>
-                  {onSetBookmarkFolder && (
-                    <select data-testid="reader-bookmark-folder-select" aria-label={t('bookmarkFolderLabel')}
-                      value={meta?.folderId ?? ''} onChange={e => onSetBookmarkFolder(article.id, e.target.value || undefined)}
-                      className="preference-input min-h-8 rounded-full px-2.5 text-xs font-semibold">
-                      <option value="">{t('bookmarkNoFolder')}</option>
-                      {bookmarkCollections.folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
-                    </select>
-                  )}
-                  {(meta?.tags ?? []).map(tag => (
-                    <span key={tag} className="inline-flex items-center gap-0.5 rounded-full bg-[var(--control)] px-2 py-0.5 font-medium text-[var(--accent)]">
-                      #{tag}
-                      {onRemoveBookmarkTag && (
-                        <button type="button" onClick={() => onRemoveBookmarkTag(article.id, tag)}
-                          aria-label={`#${tag} ${t('sourcesDelete')}`} className="ml-0.5 text-[var(--muted)] hover:text-rose-500">
-                          <X size={11} aria-hidden="true" />
-                        </button>
-                      )}
+                <div className="mb-4 space-y-2">
+                  <button
+                    type="button"
+                    data-testid="reader-bookmark-organize-toggle"
+                    aria-expanded={bookmarkOrganizeOpen}
+                    onClick={() => setBookmarkOrganizeOpen(prev => !prev)}
+                    className="choice-pill inline-flex min-h-9 items-center gap-1.5 px-3 text-xs font-semibold"
+                  >
+                    <Folder size={13} className="text-[var(--accent)]" aria-hidden="true" />
+                    <span>
+                      {activeFolderName || t('bookmarkOrganizeBtn')}
+                      {tagCount > 0 ? ` · ${tagCount} ${t('bookmarkTagsLabel')}` : ''}
                     </span>
-                  ))}
-                  {onAddBookmarkTag && (
-                    <form onSubmit={e => { e.preventDefault(); if (!readerTagDraft.trim()) return; onAddBookmarkTag(article.id, readerTagDraft); setReaderTagDraft(''); }}
-                      className="inline-flex items-center gap-1">
-                      <Tag size={12} className="text-[var(--muted)]" aria-hidden="true" />
-                      <input type="text" data-testid="reader-bookmark-tag-input" value={readerTagDraft}
-                        onChange={e => setReaderTagDraft(e.target.value)} placeholder={t('bookmarkTagPlaceholder')}
-                        className="preference-input min-h-8 w-28 rounded-full px-2.5 text-xs sm:w-36" />
-                      <button type="submit" data-testid="reader-bookmark-tag-add" disabled={!readerTagDraft.trim()}
-                        className="choice-pill min-h-8 px-2.5 text-xs disabled:opacity-50">+</button>
-                    </form>
+                  </button>
+                  {bookmarkOrganizeOpen && (
+                    <div data-testid="reader-bookmark-organize" className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--panel-2)] px-3 py-2 text-xs">
+                      {onSetBookmarkFolder && (
+                        <select data-testid="reader-bookmark-folder-select" aria-label={t('bookmarkFolderLabel')}
+                          value={meta?.folderId ?? ''} onChange={e => onSetBookmarkFolder(article.id, e.target.value || undefined)}
+                          className="preference-input min-h-8 rounded-full px-2.5 text-xs font-semibold">
+                          <option value="">{t('bookmarkNoFolder')}</option>
+                          {bookmarkCollections.folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                        </select>
+                      )}
+                      {(meta?.tags ?? []).map(tag => (
+                        <span key={tag} className="inline-flex items-center gap-0.5 rounded-full bg-[var(--control)] px-2 py-0.5 font-medium text-[var(--accent)]">
+                          #{tag}
+                          {onRemoveBookmarkTag && (
+                            <button type="button" onClick={() => onRemoveBookmarkTag(article.id, tag)}
+                              aria-label={`#${tag} ${t('sourcesDelete')}`} className="ml-0.5 text-[var(--muted)] hover:text-rose-500">
+                              <X size={11} aria-hidden="true" />
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                      {onAddBookmarkTag && (
+                        <form onSubmit={e => { e.preventDefault(); if (!readerTagDraft.trim()) return; onAddBookmarkTag(article.id, readerTagDraft); setReaderTagDraft(''); }}
+                          className="inline-flex items-center gap-1">
+                          <Tag size={12} className="text-[var(--muted)]" aria-hidden="true" />
+                          <input type="text" data-testid="reader-bookmark-tag-input" value={readerTagDraft}
+                            onChange={e => setReaderTagDraft(e.target.value)} placeholder={t('bookmarkTagPlaceholder')}
+                            className="preference-input min-h-8 w-28 rounded-full px-2.5 text-xs sm:w-36" />
+                          <button type="submit" data-testid="reader-bookmark-tag-add" disabled={!readerTagDraft.trim()}
+                            className="choice-pill min-h-8 px-2.5 text-xs disabled:opacity-50">+</button>
+                        </form>
+                      )}
+                    </div>
                   )}
                 </div>
               );
@@ -564,6 +608,15 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               freeAlternatives={freeAlternatives} copy={copy} onEnableFullText={onEnableFullText}
               onOpenArticle={onOpenArticle} onSearchTopic={onSearchTopic} />
 
+            <ReaderPerspectivesStrip
+              currentArticle={article}
+              perspectiveArticles={perspectiveArticles}
+              sources={sources}
+              hasBYOKKey={hasCloudAI(aiConfig)}
+              onOpenArticle={onOpenArticle}
+              onOpenAISummary={onOpenSummary}
+            />
+
             <ReaderRelatedMedia relatedMedia={relatedMedia} backgroundPlayback={backgroundPlayback}
               onPlayRelatedAudio={onPlayRelatedAudio} onOpenRelatedClip={onOpenRelatedClip}
               onRecordReadingDuration={onRecordReadingDuration} />
@@ -604,9 +657,31 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         {(selectedQuote || quoteToast) && (
           <div className="pointer-events-none absolute inset-x-0 bottom-24 z-30 flex justify-center px-4">
             {selectedQuote ? (
-              <button type="button" onClick={handleSaveQuote} className="pointer-events-auto primary-action inline-flex min-h-11 items-center gap-2 px-4 shadow-xl">
-                <Highlighter size={16} aria-hidden="true" />{t('readerHighlightAdd')}
-              </button>
+              <div className="pointer-events-auto flex items-center gap-1.5">
+                <button type="button" onClick={handleSaveQuote} className="primary-action inline-flex min-h-11 items-center gap-2 px-4 shadow-xl">
+                  <Highlighter size={16} aria-hidden="true" />{t('readerHighlightAdd')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="reader-quote-card-btn"
+                  onClick={() => {
+                    const quoteText = selectedQuote;
+                    window.getSelection()?.removeAllRanges();
+                    setSelectedQuote('');
+                    setShareCardInput({
+                      quote: quoteText,
+                      title: loader.title,
+                      sourceName: article.sourceName,
+                      categoryLabel: categoryLabel(article.category),
+                      publishedLabel: article.publishedAt ? new Date(article.publishedAt).toLocaleDateString(locale) : undefined,
+                    });
+                  }}
+                  className="liquid-glass-dock inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-[var(--ink)] shadow-xl"
+                >
+                  <Share2 size={15} aria-hidden="true" />
+                  <span>{t('readerQuoteAsCard')}</span>
+                </button>
+              </div>
             ) : (
               <span role="status" className="liquid-glass-dock rounded-full px-4 py-2 text-xs font-semibold text-[var(--ink)] shadow-lg">{quoteToast}</span>
             )}
@@ -666,6 +741,23 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                 <button type="button" className="preference-row settings-link" aria-pressed={isDisliked} onClick={() => onToggleDislike(article)}>
                   <ThumbsDown aria-hidden="true" /><span>{t('readerLessLikeThis')}</span>
                 </button>
+                <button
+                  type="button"
+                  data-testid="reader-share-card-btn"
+                  className="preference-row settings-link"
+                  onClick={() => {
+                    if (menu.current) menu.current.open = false;
+                    setShareCardInput({
+                      title: loader.title,
+                      summary: loader.summary,
+                      sourceName: article.sourceName,
+                      categoryLabel: categoryLabel(article.category),
+                      publishedLabel: article.publishedAt ? new Date(article.publishedAt).toLocaleDateString(locale) : undefined,
+                    });
+                  }}
+                >
+                  <Share2 aria-hidden="true" /><span>{t('readerShareAsCard')}</span>
+                </button>
                 {safeArticleHref && (
                   <a href={safeArticleHref} target="_blank" rel="noopener noreferrer" className="preference-row settings-link">
                     <ExternalLink aria-hidden="true" /><span>{t('readerOpenOriginal')}</span>
@@ -686,6 +778,16 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         loadingFullText={loader.loadingFullText} copy={copy} onChangeStyle={summaryState.handleChangeStyle}
         onRunBYOK={summaryState.handleRunBYOK} onOpenAISettings={onOpenAISettings}
         onLoadContext={() => void summaryState.handleLoadContext()} onOpenArticle={onOpenArticle} onClose={onClose} />
+
+      {shareCardInput && (
+        <React.Suspense fallback={null}>
+          <LazyShareCardModal
+            input={shareCardInput}
+            initialTheme={theme === 'dark' ? 'dark' : 'light'}
+            onClose={() => setShareCardInput(null)}
+          />
+        </React.Suspense>
+      )}
     </div>
   );
 };

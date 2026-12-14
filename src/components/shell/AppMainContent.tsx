@@ -61,6 +61,7 @@ export interface AppMainContentProps {
   handleApplyTailoredSetup: (opts: { region: UserRegion; contentLanguages: AppLanguage[]; preferredFormats: ContentFormat[] }) => void;
   handleLoadDefaultFeed: () => void;
   handleOpenArticle: (article: NewsArticle, contextList?: readonly NewsArticle[]) => void;
+  onPlayBriefing: () => void;
   profileStats: { sources: number; saved: number; read: number };
 }
 
@@ -91,6 +92,7 @@ export function AppMainContent({
   handleApplyTailoredSetup,
   handleLoadDefaultFeed,
   handleOpenArticle,
+  onPlayBriefing,
   profileStats,
 }: AppMainContentProps) {
   const { t } = useI18n();
@@ -116,6 +118,7 @@ export function AppMainContent({
               stories={feeds.readerFeedSnapshot ?? feeds.homeSections[prefs.homeCategory]}
               hasActiveSources={src.activeSources.length > 0}
               onOpenBriefing={() => nav.navigate({ briefing: true })}
+              onPlayBriefing={onPlayBriefing}
               briefingPlaying={audio.briefingActive}
               showHero={!prefs.preferences.compactMode}
               selectedCategory={prefs.homeCategory}
@@ -156,6 +159,11 @@ export function AppMainContent({
               onCancelOfflinePack={offlinePack.handleCancelOfflinePack}
               mutedSourceIds={personalization.mutedSourceIds}
               onMuteSource={personalization.handleMuteSource}
+              userRegion={prefs.preferences.region}
+              hidePaywalled={Boolean(prefs.preferences.hidePaywalled)}
+              onToggleHidePaywalled={() =>
+                updatePreferences({ ...prefs.preferences, hidePaywalled: !prefs.preferences.hidePaywalled })
+              }
             />
           </ErrorBoundary>
         )}
