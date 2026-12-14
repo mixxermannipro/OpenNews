@@ -732,4 +732,9 @@ export const ES: Dictionary = {
   aiPrivacyNote: 'Con honestidad: un resumen envía título, fuente y hasta ~6.000 caracteres de texto al proveedor elegido (pregunta sobre el artículo: ~12.000). En la web pasa por nuestro servidor, que solo transmite tu clave brevemente y no guarda nada; en Android, directo al proveedor. Con «resumir automáticamente» ya ocurre al abrir un artículo.',
   ttsPrivacyNote: 'La lectura en voz alta envía hasta ~2.800 caracteres por pieza al proveedor elegido arriba: en la web vía nuestro servidor (clave solo transmitida, nada guardado), en Android directo. La voz del sistema funciona localmente y no envía nada.',
   readerAiSentNote: 'Solo se enviaron título, fuente y hasta ~6.000 caracteres de texto al proveedor indicado arriba. Detalles en el registro de transparencia (Perfil → Privacidad).',
+  homeFreeOnly: 'Gratis',
+  settingsHidePaywalled: 'Mostrar solo artículos gratuitos',
+  settingsHidePaywalledDesc: 'Oculta artículos de pago en el feed y prioriza fuentes gratuitas cuando varios medios cubren la noticia.',
+  onboardingInstantStart: 'Empezar ahora',
+  onboardingInstantHint: 'Listo al instante para {region} · {count} fuentes gratuitas',
 };

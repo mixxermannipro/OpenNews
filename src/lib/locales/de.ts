@@ -758,4 +758,9 @@ export const DE = {
   aiPrivacyNote: 'Ehrlich gesagt: Für eine Zusammenfassung gehen Titel, Quelle und bis zu ca. 6.000 Zeichen Artikeltext an den gewählten Anbieter (Frage an den Artikel: bis ca. 12.000 Zeichen). Im Web läuft das über unseren Server, der deinen Schlüssel nur kurz durchreicht und nichts speichert; auf Android direkt an den Anbieter. Mit „Automatisch zusammenfassen“ passiert das schon beim Öffnen eines Artikels.',
   ttsPrivacyNote: 'Zum Vorlesen gehen bis zu ca. 2.800 Zeichen Text pro Stück an den oben gewählten Anbieter – im Web über unseren Server (Schlüssel nur kurz durchgereicht, nichts gespeichert), auf Android direkt. Die Systemstimme arbeitet lokal und sendet nichts.',
   readerAiSentNote: 'Gesendet wurden nur Titel, Quelle und bis zu ca. 6.000 Zeichen Artikeltext an den oben genannten Anbieter. Details im Transparenz-Log (Profil → Datenschutz).',
+  homeFreeOnly: 'Frei lesbar',
+  settingsHidePaywalled: 'Nur frei lesbare Artikel zeigen',
+  settingsHidePaywalledDesc: 'Blendet Bezahlschranken (Paywalls) im Feed aus und bevorzugt freie Quellen bei Mehrfachberichten.',
+  onboardingInstantStart: 'Sofort loslegen',
+  onboardingInstantHint: 'Direkt bereit für {region} · {count} freie Top-Quellen',
 } as const;

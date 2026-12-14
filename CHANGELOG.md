@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen an **OpenNews** werden in dieser Datei dokumentier
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
+### Hinzugefügt
+- **Alltags-Entschlackung & Paywall-frei-Filter:** Artikelkarten auf drei ruhige Aktionen reduziert (`Gefällt mir`, `Merken`, `···`-Menü); wiederholte Standard-Hinweise im Feed entfernt; 1-Klick-Filter **„Frei lesbar“** auf der Startseite und in den Einstellungen (zieht bei Mehrfachberichten automatisch freie Alternativen nach vorne); dynamischer Regionsfilter passend zum gewählten Land statt hartcodiertem „Bayern“; schmale Lesezeichen-Organisationspille im Reader; direkter **„Sofort loslegen“**-Schnellstart beim ersten Start.
+
 ### Hinzugefügt
 - **Profil vollständig + Geräte-Abgleich ohne Cloud (#273):** Profil-Export/Import (Schema v3) enthält jetzt alle Bereiche (Reader, Design, Benachrichtigungen, KI-/Vorlese-Einstellungen ohne Schlüssel, Verlauf, Quellen-Stände). Neuer opt-in Mehrgeräte-Abgleich im selben WLAN per QR-Kopplung (kein Konto, keine Cloud); neuere Änderung gewinnt, Löschungen bleiben 90 Tage markiert.
 - **Datenschutz final + Transparenz (#274):** Datenschutzerklärung Version 1.0 ohne Platzhalter (Verantwortlicher, Hosting, Logs höchstens 30 Tage, Rechtsgrundlagen/Empfänger/Länder) – dieselbe Fassung in Repo, App, Website und Store-Angaben. Ehrlicher Feed-Abruf (Web über eigenen Server, Android direkt; Direkt-Fallback nur mit ausdrücklicher Bestätigung), Klartext-Warnung für dauerhafte Web-Schlüssel, optionale Passphrase-Verschlüsselung des Backups und lokales Transparenz-Log ohne Inhalte.

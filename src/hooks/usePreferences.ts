@@ -40,6 +40,7 @@ export function usePreferences() {
       ? raw.compactMode
       : legacyRaw.cards === 'compact' || legacyRaw.hero === false || legacyRaw.images === false;
     const hideMedia = typeof raw.hideMedia === 'boolean' ? raw.hideMedia : false;
+    const hidePaywalled = typeof raw.hidePaywalled === 'boolean' ? raw.hidePaywalled : false;
     const autoOfflinePreload = typeof raw.autoOfflinePreload === 'boolean' ? raw.autoOfflinePreload : false;
     const mutedSourceIds = Array.isArray(raw.mutedSourceIds)
       ? [...new Set(raw.mutedSourceIds.filter((id): id is string => typeof id === 'string' && id.length > 0))]
@@ -51,6 +52,7 @@ export function usePreferences() {
       preferredFormats,
       compactMode,
       hideMedia,
+      hidePaywalled,
       autoOfflinePreload,
       mutedSourceIds,
       textScale: raw.textScale === 'small' || raw.textScale === 'large' ? raw.textScale : 'normal',

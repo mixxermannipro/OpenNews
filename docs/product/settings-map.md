@@ -29,6 +29,7 @@ Die Einstellungen sind auf das Wesentliche reduziert, ohne Funktionen zu entfern
 | 5 | **Ansicht beim Start** (`home`) | Inhalte & Sprache | `'Heute'` | `opennews_preferences.home` |
 | 6 | **Feed-Beiträge aufbewahren** (`retention`) | Inhalte & Sprache | `'4'` (4 Tage) | `opennews_preferences.retention` |
 | 7 | **Medien ausblenden** (`hideMedia`) | Inhalte & Sprache | `false` | `opennews_preferences.hideMedia` |
+| 7b | **Nur frei lesbare Artikel** (`hidePaywalled`) | Inhalte & Sprache + Startseite | `false` | `opennews_preferences.hidePaywalled` |
 | 8 | **Quellen, eigene Feeds, OPML, Volltext** | Quellen (`sources`) | Aus Onboarding / freie Quellen an | `opennews_sources`, `opennews_preferences.fullTextSourceIds` / `fullTextDisabledSourceIds` |
 | 9 | **Vorlesen & Cloud-TTS** (`ttsConfig`) | Audio & Sprache | `'system'` | `opennews_tts_config` |
 | 10 | **Hintergrundwiedergabe** (`backgroundPlayback`) | Audio & Sprache | `true` | `opennews_bg_playback` |

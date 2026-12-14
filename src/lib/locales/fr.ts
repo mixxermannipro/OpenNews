@@ -732,4 +732,9 @@ export const FR: Dictionary = {
   aiPrivacyNote: 'En toute honnêteté : un résumé envoie titre, source et jusqu’à ~6 000 caractères de texte au fournisseur choisi (question sur l’article : ~12 000). Sur le web, cela passe par notre serveur, qui ne fait que relayer votre clé et ne stocke rien ; sur Android, directement au fournisseur. Avec « résumé automatique », cela arrive dès l’ouverture d’un article.',
   ttsPrivacyNote: 'La lecture vocale envoie jusqu’à ~2 800 caractères par passage au fournisseur choisi ci-dessus – sur le web via notre serveur (clé simplement relayée, rien de stocké), sur Android directement. La voix système fonctionne localement et n’envoie rien.',
   readerAiSentNote: 'Seuls le titre, la source et jusqu’à ~6 000 caractères ont été envoyés au fournisseur ci-dessus. Détails dans le journal de transparence (Profil → Confidentialité).',
+  homeFreeOnly: 'Accès libre',
+  settingsHidePaywalled: 'Afficher uniquement les articles en accès libre',
+  settingsHidePaywalledDesc: 'Masque les articles payants dans le flux et privilégie les sources libres lorsqu’un sujet est couvert par plusieurs médias.',
+  onboardingInstantStart: 'Commencer maintenant',
+  onboardingInstantHint: 'Prêt immédiatement pour {region} · {count} sources libres',
 };

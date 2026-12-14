@@ -13,18 +13,13 @@ export interface FeedExplainContext {
   categoryLabel: (category: string) => string;
 }
 
-const PUBLIC_NEWS = new Set<NewsCategory>(['Politik', 'Europa', 'Wirtschaft', 'Wissenschaft']);
-
 interface ExplainTemplates {
   breakingFresh: string;
   multiSource: (count: number) => string;
   smartFeed: (name: string) => string;
   selectedTopic: (topic: string) => string;
   frequentSource: (source: string) => string;
-  publicNewsLead: (topic: string) => string;
-  latestChrono: string;
   freshToday: string;
-  forYouFresh: (source: string) => string;
 }
 
 const TEMPLATES: Record<AppLanguage, ExplainTemplates> = {
@@ -34,10 +29,7 @@ const TEMPLATES: Record<AppLanguage, ExplainTemplates> = {
     smartFeed: name => `Aus deinem Smart-Feed „${name}“`,
     selectedTopic: topic => `Passt zu deinem Thema ${topic}`,
     frequentSource: source => `Häufig gelesene Quelle: ${source}`,
-    publicNewsLead: topic => `Wichtige Meldung aus ${topic}`,
-    latestChrono: 'Aktuell in Neueste · chronologisch sortiert',
     freshToday: 'Aktuell heute in deinen Quellen',
-    forYouFresh: source => `Neu von deiner Quelle ${source}`,
   },
   en: {
     breakingFresh: 'Breaking news · just in',
@@ -45,10 +37,7 @@ const TEMPLATES: Record<AppLanguage, ExplainTemplates> = {
     smartFeed: name => `From your Smart Feed “${name}”`,
     selectedTopic: topic => `Matches your topic ${topic}`,
     frequentSource: source => `Frequently read source: ${source}`,
-    publicNewsLead: topic => `Major story in ${topic}`,
-    latestChrono: 'Latest feed · chronological order',
     freshToday: 'Fresh today from your sources',
-    forYouFresh: source => `New from your source ${source}`,
   },
   fr: {
     breakingFresh: 'Dernière minute · à l’instant',
@@ -56,10 +45,7 @@ const TEMPLATES: Record<AppLanguage, ExplainTemplates> = {
     smartFeed: name => `De votre flux intelligent « ${name} »`,
     selectedTopic: topic => `Correspond à votre thème ${topic}`,
     frequentSource: source => `Source souvent lue : ${source}`,
-    publicNewsLead: topic => `Actualité majeure en ${topic}`,
-    latestChrono: 'Dernières actualités · ordre chronologique',
     freshToday: 'Récent aujourd’hui dans vos sources',
-    forYouFresh: source => `Nouveau depuis ${source}`,
   },
   es: {
     breakingFresh: 'Última hora · ahora mismo',
@@ -67,10 +53,7 @@ const TEMPLATES: Record<AppLanguage, ExplainTemplates> = {
     smartFeed: name => `De tu Smart-Feed «${name}»`,
     selectedTopic: topic => `Coincide con tu tema ${topic}`,
     frequentSource: source => `Fuente que lees a menudo: ${source}`,
-    publicNewsLead: topic => `Noticia destacada en ${topic}`,
-    latestChrono: 'Lo último · orden cronológico',
     freshToday: 'Reciente hoy en tus fuentes',
-    forYouFresh: source => `Nuevo de tu fuente ${source}`,
   },
   it: {
     breakingFresh: 'Ultime notizie · appena arrivato',
@@ -78,10 +61,7 @@ const TEMPLATES: Record<AppLanguage, ExplainTemplates> = {
     smartFeed: name => `Dal tuo Smart-Feed “${name}”`,
     selectedTopic: topic => `In linea con il tuo tema ${topic}`,
     frequentSource: source => `Fonte letta spesso: ${source}`,
-    publicNewsLead: topic => `Notizia rilevante in ${topic}`,
-    latestChrono: 'Ultime notizie · ordine cronologico',
     freshToday: 'Aggiornamento di oggi dalle tue fonti',
-    forYouFresh: source => `Nuovo dalla fonte ${source}`,
   },
   pt: {
     breakingFresh: 'Última hora · agora mesmo',
@@ -89,18 +69,16 @@ const TEMPLATES: Record<AppLanguage, ExplainTemplates> = {
     smartFeed: name => `Do seu Smart-Feed “${name}”`,
     selectedTopic: topic => `Combina com seu tema ${topic}`,
     frequentSource: source => `Fonte lida com frequência: ${source}`,
-    publicNewsLead: topic => `Notícia importante em ${topic}`,
-    latestChrono: 'Mais recentes · ordem cronológica',
     freshToday: 'Recente hoje nas suas fontes',
-    forYouFresh: source => `Novo da fonte ${source}`,
   },
 };
 
 /**
- * Returns a concise, honest, localized 1-line explanation of why a story is shown
- * in its current position in the feed. Every feed item receives a clear explanation.
+ * Returns a concise, honest, localized 1-line explanation ONLY when there is a meaningful
+ * signal (breaking, multi-source cluster, smart feed, outside-bubble, or personal match).
+ * Generic filler strings are omitted to keep the feed calm and scannable.
  */
-export function explainFeedStory(story: HomeStory, ctx: FeedExplainContext): string {
+export function explainFeedStory(story: HomeStory, ctx: FeedExplainContext): string | undefined {
   const tpl = TEMPLATES[ctx.lang] ?? TEMPLATES.de;
   const article = story.lead;
   const distinctSourceCount = new Set(story.reports.map(r => r.sourceId)).size;
@@ -122,7 +100,7 @@ export function explainFeedStory(story: HomeStory, ctx: FeedExplainContext): str
   }
 
   if (ctx.tab === 'Neueste') {
-    return tpl.latestChrono;
+    return undefined;
   }
 
   const localizedTopic = ctx.categoryLabel(article.category);
@@ -139,23 +117,17 @@ export function explainFeedStory(story: HomeStory, ctx: FeedExplainContext): str
       return tpl.frequentSource(article.sourceName);
     }
     if (story.reason) {
-      return localizeRankingReason(story.reason, ctx.lang, ctx.categoryLabel) ?? tpl.forYouFresh(article.sourceName);
+      return localizeRankingReason(story.reason, ctx.lang, ctx.categoryLabel) ?? undefined;
     }
-    return tpl.forYouFresh(article.sourceName);
+    return undefined;
   }
 
-  // Heute tab
+  // Heute tab: only surface meaningful personal or editorial signals, no generic filler
   if (selectedTopics.includes(article.category) && topicWeight >= 0.8) {
     return tpl.selectedTopic(localizedTopic);
   }
-  if (PUBLIC_NEWS.has(article.category)) {
-    return tpl.publicNewsLead(localizedTopic);
-  }
-  if (sourceWeight >= 1.5 || sourceReadingSecs >= 90) {
-    return tpl.frequentSource(article.sourceName);
-  }
   if (story.reason) {
-    return localizeRankingReason(story.reason, ctx.lang, ctx.categoryLabel) ?? tpl.freshToday;
+    return localizeRankingReason(story.reason, ctx.lang, ctx.categoryLabel) ?? undefined;
   }
-  return tpl.freshToday;
+  return undefined;
 }

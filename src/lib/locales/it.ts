@@ -732,4 +732,9 @@ export const IT: Dictionary = {
   aiPrivacyNote: 'In tutta onestà: un riassunto invia titolo, fonte e fino a ~6.000 caratteri di testo al fornitore scelto (domanda sull’articolo: ~12.000). Sul web passa dal nostro server, che inoltra la chiave solo brevemente e non salva nulla; su Android va diretto al fornitore. Con «riassumi automaticamente» accade già all’apertura di un articolo.',
   ttsPrivacyNote: 'La lettura vocale invia fino a ~2.800 caratteri per passaggio al fornitore scelto sopra: sul web tramite il nostro server (chiave solo inoltrata, nulla salvato), su Android direttamente. La voce di sistema funziona in locale e non invia nulla.',
   readerAiSentNote: 'Sono stati inviati solo titolo, fonte e fino a ~6.000 caratteri di testo al fornitore indicato sopra. Dettagli nel registro di trasparenza (Profilo → Privacy).',
+  homeFreeOnly: 'Accesso libero',
+  settingsHidePaywalled: 'Mostra solo articoli ad accesso libero',
+  settingsHidePaywalledDesc: 'Nasconde gli articoli a pagamento dal feed e preferisce le fonti libere quando più testate coprono una notizia.',
+  onboardingInstantStart: 'Inizia subito',
+  onboardingInstantHint: 'Subito pronto per {region} · {count} fonti libere',
 };
