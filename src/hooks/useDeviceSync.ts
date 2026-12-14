@@ -1,32 +1,23 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../lib/i18n/i18n';
 import { safeStorageGetRaw, safeStorageSetRaw } from '../lib/storage/storage';
-import type { AppPreferences } from '../lib/storage/preferences';
-import type {
-  AIProviderConfig,
-  NewsArticle,
-  NewsSource,
-  NotificationSettings,
-  PersonalizationProfile,
-  ReaderFontFamily,
-  ThemeMode,
-  TTSProviderConfig,
-} from '../types/news';
-import type { DailyBriefingSettings } from '../lib/audio/dailyBriefing';
-import type { AndroidAutoSettings } from '../lib/audio/androidAuto';
-import type { ArticleHighlight, AudioPositionEntry, ReadingProgressEntry } from '../lib/reader/readerExtras';
-import type { BookmarkCollectionsState } from '../lib/storage/bookmarkCollections';
-import type { SmartFeed } from '../lib/search/smartFeeds';
-import type { MutedKeywordRule } from '../lib/search/keywordFilter';
-import type {
-  MaterializedSyncState,
-  SyncConflict,
-  SyncDocument,
-  SyncLedger,
-  SyncPeer,
-  SyncSettings,
-  SyncStateInput,
-} from '../lib/storage/deviceSync';
+import {
+  applySyncedState,
+  buildSyncStateInput,
+  type AppStateController,
+} from '../lib/storage/appStateSnapshot';
+import {
+  DEFAULT_SYNC_SETTINGS,
+  SYNC_LEDGER_STORAGE_KEY,
+  SYNC_SETTINGS_STORAGE_KEY,
+  createDeviceId,
+  createSyncLedger,
+  type SyncConflict,
+  type SyncDocument,
+  type SyncLedger,
+  type SyncPeer,
+  type SyncSettings,
+} from '../lib/storage/syncTypes';
 
 // Die Sync-Engine wird erst bei Bedarf geladen (Bundle-Budget der Startseite)
 type DeviceSyncModule = typeof import('../lib/storage/deviceSync');
@@ -39,87 +30,7 @@ function loadSyncModule(): Promise<DeviceSyncModule> {
   return syncModulePromise;
 }
 
-const SYNC_LEDGER_STORAGE_KEY = 'opennews_sync_ledger';
-const SYNC_SETTINGS_STORAGE_KEY = 'opennews_sync_settings';
-
-function createDeviceId(): string {
-  const part = () => Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0');
-  return `dev-${part()}${part()}`;
-}
-
-function createSyncLedger(deviceId: string, deviceName: string): SyncLedger {
-  return {
-    deviceId,
-    deviceName,
-    sections: {},
-    sources: {},
-    bookmarks: {},
-    highlights: {},
-    smartFeeds: {},
-    mutedKeywords: {},
-    liked: {},
-    disliked: {},
-    bookmarked: {},
-    read: {},
-    radioFavorites: {},
-    trackedKeywords: {},
-    readingQueue: {},
-    dismissedUnsubscribe: {},
-  };
-}
-
-export interface DeviceSyncParams {
-  preferences: AppPreferences;
-  fontFamily: ReaderFontFamily;
-  newspaperMode: boolean;
-  theme: ThemeMode;
-  notifications: NotificationSettings;
-  briefingSettings: DailyBriefingSettings;
-  androidAutoSettings: AndroidAutoSettings;
-  aiConfig: AIProviderConfig;
-  ttsConfig: TTSProviderConfig;
-  autoTranslate: boolean;
-  backgroundPlayback: boolean;
-  bookmarkCollections: BookmarkCollectionsState;
-  sources: NewsSource[];
-  savedArticles: Record<string, NewsArticle>;
-  profile: PersonalizationProfile;
-  highlights: ArticleHighlight[];
-  smartFeeds: SmartFeed[];
-  mutedKeywords: MutedKeywordRule[];
-  trackedKeywords: string[];
-  readingQueueIds: string[];
-  radioFavorites: string[];
-  readingProgress: Record<string, ReadingProgressEntry>;
-  audioPositions: Record<string, AudioPositionEntry>;
-  radioPlayCounts: Record<string, number>;
-  setPreferences: Dispatch<SetStateAction<AppPreferences>>;
-  setFontFamily: Dispatch<SetStateAction<ReaderFontFamily>>;
-  setNewspaperMode: Dispatch<SetStateAction<boolean>>;
-  setTheme: Dispatch<SetStateAction<ThemeMode>>;
-  setNotifications: Dispatch<SetStateAction<NotificationSettings>>;
-  setBriefingSettings: Dispatch<SetStateAction<DailyBriefingSettings>>;
-  setAndroidAutoSettings: Dispatch<SetStateAction<AndroidAutoSettings>>;
-  updateAIConfig: (next: AIProviderConfig) => void;
-  updateTTSConfig: (next: TTSProviderConfig) => void;
-  applySyncedAIConfig?: (next: Omit<AIProviderConfig, 'apiKey'>) => void;
-  applySyncedTTSConfig?: (next: Omit<TTSProviderConfig, 'apiKey'>) => void;
-  setAutoTranslate: Dispatch<SetStateAction<boolean>>;
-  setBackgroundPlayback: Dispatch<SetStateAction<boolean>>;
-  setBookmarkCollections: Dispatch<SetStateAction<BookmarkCollectionsState>>;
-  setSources: Dispatch<SetStateAction<NewsSource[]>>;
-  setSavedArticles: Dispatch<SetStateAction<Record<string, NewsArticle>>>;
-  setProfile: Dispatch<SetStateAction<PersonalizationProfile>>;
-  setHighlights: Dispatch<SetStateAction<ArticleHighlight[]>>;
-  setSmartFeeds: Dispatch<SetStateAction<SmartFeed[]>>;
-  setMutedKeywords: Dispatch<SetStateAction<MutedKeywordRule[]>>;
-  setTrackedKeywords: Dispatch<SetStateAction<string[]>>;
-  setReadingQueueIds: Dispatch<SetStateAction<string[]>>;
-  setRadioFavorites: Dispatch<SetStateAction<string[]>>;
-  setReadingProgress: Dispatch<SetStateAction<Record<string, ReadingProgressEntry>>>;
-  setAudioPositions: Dispatch<SetStateAction<Record<string, AudioPositionEntry>>>;
-  setRadioPlayCounts: Dispatch<SetStateAction<Record<string, number>>>;
-}
+export type DeviceSyncParams = AppStateController;
 
 export interface DeviceSyncStatus {
   kind: 'idle' | 'busy' | 'ok' | 'error';
@@ -127,27 +38,10 @@ export interface DeviceSyncStatus {
   conflicts: SyncConflict[];
 }
 
-const DEFAULT_SYNC_SETTINGS: SyncSettings = {
-  enabled: false,
-  deviceName: '',
-  hosting: false,
-  peers: [],
-};
-
-function applyAudioSpeed(speed?: number): void {
-  if (speed === undefined) return;
-  safeStorageSetRaw('opennews_audio_speed', String(speed));
-  try {
-    window.dispatchEvent(new CustomEvent('opennews:audio-speed'));
-  } catch {
-    // Nur für laufende Player relevant
-  }
-}
-
-export function useDeviceSync(params: DeviceSyncParams) {
+export function useDeviceSync(controller: AppStateController) {
   const { t } = useI18n();
-  const paramsRef = useRef(params);
-  paramsRef.current = params;
+  const controllerRef = useRef(controller);
+  controllerRef.current = controller;
 
   const [ledger, setLedger] = useState<SyncLedger>(() => {
     try {
@@ -209,121 +103,6 @@ export function useDeviceSync(params: DeviceSyncParams) {
     safeStorageSetRaw(SYNC_LEDGER_STORAGE_KEY, JSON.stringify(next));
   }, []);
 
-  const buildState = useCallback((p: DeviceSyncParams): SyncStateInput => {
-    const bookmarked = new Set(p.profile.bookmarkedIds);
-    const { apiKey: _aiKey, ...ai } = p.aiConfig;
-    const { apiKey: _ttsKey, ...tts } = p.ttsConfig;
-    return {
-      preferences: p.preferences,
-      reader: { fontFamily: p.fontFamily, newspaperMode: p.newspaperMode },
-      theme: p.theme,
-      notifications: p.notifications,
-      briefing: p.briefingSettings,
-      androidAuto: p.androidAutoSettings,
-      ai,
-      tts,
-      flags: {
-        autoTranslate: p.autoTranslate,
-        backgroundPlayback: p.backgroundPlayback,
-      },
-      bookmarkCollections: p.bookmarkCollections,
-      sources: p.sources,
-      bookmarks: Object.values(p.savedArticles).filter(article => bookmarked.has(article.id)),
-      profile: p.profile,
-      highlights: p.highlights,
-      smartFeeds: p.smartFeeds,
-      mutedKeywords: p.mutedKeywords,
-      trackedKeywords: p.trackedKeywords,
-      readingQueueIds: p.readingQueueIds,
-      radioFavorites: p.radioFavorites,
-      readingProgress: p.readingProgress,
-      audioPositions: p.audioPositions,
-      radioPlayCounts: p.radioPlayCounts,
-    };
-  }, []);
-
-  const applyMaterialized = useCallback((m: MaterializedSyncState) => {
-    const p = paramsRef.current;
-    if (m.preferences) p.setPreferences(m.preferences);
-    if (m.reader) {
-      p.setFontFamily(m.reader.fontFamily);
-      p.setNewspaperMode(m.reader.newspaperMode);
-    }
-    if (m.theme) p.setTheme(m.theme);
-    if (m.notifications) p.setNotifications(m.notifications);
-    if (m.briefing) p.setBriefingSettings(m.briefing);
-    if (m.androidAuto) p.setAndroidAutoSettings(m.androidAuto);
-    if (m.flags) {
-      p.setAutoTranslate(m.flags.autoTranslate);
-      p.setBackgroundPlayback(m.flags.backgroundPlayback);
-      applyAudioSpeed(m.flags.audioSpeed);
-    }
-    if (m.ai) {
-      if (p.applySyncedAIConfig) p.applySyncedAIConfig(m.ai);
-      else p.updateAIConfig({ ...m.ai, apiKey: p.aiConfig.apiKey });
-    }
-    if (m.tts) {
-      if (p.applySyncedTTSConfig) p.applySyncedTTSConfig(m.tts);
-      else p.updateTTSConfig({ ...m.tts, apiKey: p.ttsConfig.apiKey });
-    }
-    if (m.bookmarkCollections) p.setBookmarkCollections(m.bookmarkCollections);
-
-    p.setSources(previous => {
-      const byUrl = new Map(m.sources.map(s => [s.url, s]));
-      const removed = new Set(m.removedSourceUrls);
-      const next: NewsSource[] = [];
-      for (const source of previous) {
-        if (removed.has(source.url) && source.isCustom) continue;
-        const incoming = byUrl.get(source.url);
-        if (incoming) {
-          next.push(source.isCustom ? incoming : { ...source, subscribed: incoming.subscribed });
-          byUrl.delete(source.url);
-        } else {
-          next.push(source);
-        }
-      }
-      for (const incoming of byUrl.values()) {
-        if (incoming.isCustom) next.push(incoming);
-      }
-      return next;
-    });
-
-    p.setSavedArticles(previous => {
-      const next = { ...previous };
-      for (const id of m.removedBookmarkIds) delete next[id];
-      for (const article of m.bookmarks) next[article.id] = article;
-      return next;
-    });
-
-    p.setHighlights(m.highlights);
-    p.setSmartFeeds(m.smartFeeds);
-    p.setMutedKeywords(m.mutedKeywords);
-    p.setTrackedKeywords(m.trackedKeywords);
-    p.setReadingQueueIds(m.readingQueueIds);
-    p.setRadioFavorites(m.radioFavorites);
-    p.setReadingProgress(m.readingProgress);
-    p.setAudioPositions(m.audioPositions);
-    p.setRadioPlayCounts(m.radioPlayCounts);
-    p.setProfile(previous => ({
-      ...previous,
-      likedIds: m.likedIds.filter(id => !m.dislikedIds.includes(id)),
-      dislikedIds: m.dislikedIds,
-      bookmarkedIds: m.bookmarkedIds,
-      readIds: m.readIds.slice(0, 600),
-      topicWeights: m.weights.topicWeights,
-      sourceWeights: m.weights.sourceWeights,
-      keywordWeights: m.weights.keywordWeights,
-      readingSecondsByTopic: m.weights.readingSecondsByTopic,
-      readingSecondsBySource: m.weights.readingSecondsBySource,
-      totalReadingSeconds: m.weights.totalReadingSeconds,
-      formatWeights: m.weights.formatWeights,
-      regionWeights: m.weights.regionWeights,
-      sourceLastOpenedAt: m.weights.sourceLastOpenedAt,
-      sourceFirstSeenAt: m.weights.sourceFirstSeenAt,
-      dismissedUnsubscribeIds: m.dismissedUnsubscribeIds,
-    }));
-  }, []);
-
   const friendlySyncError = useCallback((err: unknown): string => {
     if (err instanceof Error) {
       if (err.message === 'sync-http-401') return t('syncErrToken');
@@ -347,7 +126,7 @@ export function useDeviceSync(params: DeviceSyncParams) {
       const mod = await loadSyncModule();
 
       const currentLedger = ledgerRef.current;
-      let merged = mod.buildLocalSyncDocument(buildState(paramsRef.current), currentLedger);
+      let merged = mod.buildLocalSyncDocument(buildSyncStateInput(controllerRef.current.state), currentLedger);
       const allConflicts: SyncConflict[] = [];
       const reachable: SyncPeer[] = [];
       let lastError = '';
@@ -383,7 +162,7 @@ export function useDeviceSync(params: DeviceSyncParams) {
       }
 
       // 3) Ergebnis einmal anwenden und Ledger fortschreiben
-      applyMaterialized(mod.materializeSyncDocument(merged));
+      applySyncedState(controllerRef.current, mod.materializeSyncDocument(merged));
       persistLedger(mod.ledgerFromDocument(merged, currentLedger));
 
       if (pushed === 0) {
@@ -401,7 +180,7 @@ export function useDeviceSync(params: DeviceSyncParams) {
     } finally {
       busyRef.current = false;
     }
-  }, [applyMaterialized, buildState, friendlySyncError, hostingUrl, persistLedger, persistSettings, t]);
+  }, [friendlySyncError, hostingUrl, persistLedger, persistSettings, t]);
 
   const syncNowRef = useRef(syncNow);
   syncNowRef.current = syncNow;
@@ -519,7 +298,7 @@ export function useDeviceSync(params: DeviceSyncParams) {
 
   const exportSyncFile = useCallback(async () => {
     const mod = await loadSyncModule();
-    const doc = mod.buildLocalSyncDocument(buildState(paramsRef.current), ledgerRef.current);
+    const doc = mod.buildLocalSyncDocument(buildSyncStateInput(controllerRef.current.state), ledgerRef.current);
     const text = mod.serializeSyncDocument(mod.stripSyncSecrets(doc));
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
     const link = document.createElement('a');
@@ -527,7 +306,7 @@ export function useDeviceSync(params: DeviceSyncParams) {
     link.download = 'opennews-sync.json';
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, [buildState]);
+  }, []);
 
   const importSyncFile = useCallback(async (file: File) => {
     try {
@@ -537,9 +316,9 @@ export function useDeviceSync(params: DeviceSyncParams) {
         setStatus({ kind: 'error', message: t('syncErrBadFile'), conflicts: [] });
         return;
       }
-      const local = mod.buildLocalSyncDocument(buildState(paramsRef.current), ledgerRef.current);
+      const local = mod.buildLocalSyncDocument(buildSyncStateInput(controllerRef.current.state), ledgerRef.current);
       const { document: merged, conflicts } = mod.mergeSyncDocuments(local, remote);
-      applyMaterialized(mod.materializeSyncDocument(merged));
+      applySyncedState(controllerRef.current, mod.materializeSyncDocument(merged));
       persistLedger(mod.ledgerFromDocument(merged, ledgerRef.current));
       setStatus({
         kind: 'ok',
@@ -549,7 +328,7 @@ export function useDeviceSync(params: DeviceSyncParams) {
     } catch {
       setStatus({ kind: 'error', message: t('syncErrBadFile'), conflicts: [] });
     }
-  }, [applyMaterialized, buildState, persistLedger, t]);
+  }, [persistLedger, t]);
 
   return {
     settings,
