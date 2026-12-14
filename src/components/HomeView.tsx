@@ -20,6 +20,7 @@ import { ViewStatus } from './ViewStatus';
 import { ArticleImage } from './ArticleImage';
 import { SourceIcon } from './SourceIcon';
 import { CATEGORY_TEXT_STYLES, CompactArticleCard, HeadlineArticleCard, SwipeableArticleCard } from './ArticleCards';
+import { DailyBriefingCard } from './DailyBriefingCard';
 import { SmartFeedModal } from './SmartFeedModal';
 
 const EDITORIAL_TOPICS: readonly NewsArticle['category'][] = [
@@ -42,6 +43,7 @@ interface HomeViewProps {
   hasActiveSources: boolean;
   showHero: boolean;
   onOpenBriefing?: () => void;
+  onPlayBriefing?: () => void;
   briefingPlaying?: boolean;
   selectedCategory: HomeTab;
   onSelectCategory: (cat: HomeTab) => void;
@@ -152,6 +154,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   hasActiveSources,
   showHero,
   onOpenBriefing,
+  onPlayBriefing,
   briefingPlaying = false,
   selectedCategory,
   onSelectCategory,
@@ -1206,6 +1209,13 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                 <div className="feed-content space-y-6" key={batchKey}>
                   {isToday ? (
                     <>
+                      {activeTopic === 'Alle' && !unreadOnly && visibleArticles.length >= 3 && (
+                        <DailyBriefingCard
+                          articles={allArticles.length > 0 ? allArticles : stories.map(s => s.lead)}
+                          onOpenArticle={openFromFeed}
+                          onPlayBriefing={onPlayBriefing}
+                        />
+                      )}
                       {lead && (
                         <div className={hasFocusColumn ? 'grid gap-5 lg:grid-cols-12 lg:items-start' : undefined}>
                           <div className={hasFocusColumn ? 'min-w-0 lg:col-span-7 xl:col-span-7' : 'min-w-0'}>

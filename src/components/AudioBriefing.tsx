@@ -32,6 +32,7 @@ export function AudioBriefing({
   ttsConfig,
   open,
   stopSignal = 0,
+  autoPlayRequest = 0,
   onOpen,
   onClose,
   onOpenArticle,
@@ -43,6 +44,7 @@ export function AudioBriefing({
   ttsConfig: TTSProviderConfig;
   open: boolean;
   stopSignal?: number;
+  autoPlayRequest?: number;
   onOpen: () => void;
   onClose: () => void;
   onOpenArticle?: (article: NewsArticle, contextList?: readonly NewsArticle[]) => void;
@@ -405,6 +407,16 @@ export function AudioBriefing({
 
     speakSystemFrom(bounded);
   }, [segments, stopSpeaking, stop, onBeforeSpeak, locale, cloudTTS, cleanupAudio, t, ttsConfig, config, lang]);
+
+  const lastAutoPlayRef = useRef(0);
+  useEffect(() => {
+    if (open && autoPlayRequest > 0 && autoPlayRequest !== lastAutoPlayRef.current) {
+      lastAutoPlayRef.current = autoPlayRequest;
+      if (state === 'idle' && segments.length > 0) {
+        playFromIndex(0);
+      }
+    }
+  }, [open, autoPlayRequest, state, segments.length, playFromIndex]);
 
   const cycleSpeed = () => {
     const nextIdx = (speedIndex + 1) % BRIEFING_SPEEDS.length;

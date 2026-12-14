@@ -2074,6 +2074,7 @@ export default function App() {
   );
 
   const hasFloatingPlayer = Boolean(activeAudio) || (briefingActive && !location.briefing && !activeArticle);
+  const [briefingAutoPlayRequest, setBriefingAutoPlayRequest] = useState(0);
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
   const [shortcutsClosing, setShortcutsClosing] = useState(false);
   const shortcutsCloseTimerRef = useRef<number | undefined>(undefined);
@@ -2277,6 +2278,10 @@ export default function App() {
               stories={readerFeedSnapshot ?? homeSections[homeCategory]}
               hasActiveSources={activeSources.length > 0}
               onOpenBriefing={() => navigate({ briefing: true })}
+              onPlayBriefing={() => {
+                setBriefingAutoPlayRequest(n => n + 1);
+                navigate({ briefing: true });
+              }}
               briefingPlaying={briefingActive}
               showHero={!preferences.compactMode}
               selectedCategory={homeCategory}
@@ -2608,6 +2613,7 @@ export default function App() {
               ttsConfig={ttsConfig}
               open={Boolean(location.briefing)}
               stopSignal={briefingStopSignal}
+              autoPlayRequest={briefingAutoPlayRequest}
               onOpen={() => navigate({ briefing: true })}
               onClose={goBack}
               onOpenArticle={handleOpenArticle}
@@ -2846,6 +2852,9 @@ export default function App() {
             onSetBookmarkFolder={handleSetBookmarkFolder}
             onAddBookmarkTag={handleAddBookmarkTag}
             onRemoveBookmarkTag={handleRemoveBookmarkTag}
+            sources={sources}
+            isSourceSubscribed={Boolean(activeArticle.sourceId && sources.find(s => s.id === activeArticle.sourceId)?.subscribed)}
+            onToggleSubscribeSource={toggleSubscribe}
           />
       </Suspense>
       </ErrorBoundary>

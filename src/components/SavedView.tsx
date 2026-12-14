@@ -9,7 +9,7 @@ import {
   type ArticleHighlight,
   type ReadingProgressEntry,
 } from '../lib/readerExtras';
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -22,11 +22,17 @@ import {
   Minus,
   Plus,
   Search,
+  Share2,
   Sparkles,
   Tag,
   Trash2,
   X,
 } from 'lucide-react';
+import type { ShareCardInput } from '../lib/shareCard';
+
+const LazyShareCardModal = lazy(() =>
+  import('./reader/ShareCardModal').then(module => ({ default: module.ShareCardModal })),
+);
 import type { AIProviderConfig, NewsArticle, NewsCategory, NewsSource, PersonalizationProfile } from '../types/news';
 import {
   filterBookmarksByCollection,
@@ -140,6 +146,7 @@ export const SavedView: React.FC<SavedViewProps> = ({
   const [newFolderName, setNewFolderName] = useState('');
   const [organizingArticleId, setOrganizingArticleId] = useState<string | null>(null);
   const [tagDraft, setTagDraft] = useState('');
+  const [shareCardInput, setShareCardInput] = useState<ShareCardInput | null>(null);
   const copyTimerRef = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(copyTimerRef.current), []);
 
@@ -719,6 +726,23 @@ export const SavedView: React.FC<SavedViewProps> = ({
                           <span className="font-semibold text-[var(--ink)]">{item.sourceName}</span> · {item.articleTitle}
                         </button>
                         <div className="flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            data-testid="saved-quote-card-btn"
+                            onClick={() =>
+                              setShareCardInput({
+                                quote: item.quote,
+                                title: item.articleTitle,
+                                sourceName: item.sourceName,
+                                categoryLabel: t('savedTabQuotes'),
+                              })
+                            }
+                            aria-label={t('readerShareAsCard')}
+                            title={t('readerShareAsCard')}
+                            className="grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--control)] hover:text-[var(--ink)]"
+                          >
+                            <Share2 size={14} aria-hidden="true" />
+                          </button>
                           {onUpdateHighlightNote && (
                             <button
                               type="button"
@@ -1027,6 +1051,14 @@ export const SavedView: React.FC<SavedViewProps> = ({
           </div>
         )}
       </div>
+      {shareCardInput && (
+        <Suspense fallback={null}>
+          <LazyShareCardModal
+            input={shareCardInput}
+            onClose={() => setShareCardInput(null)}
+          />
+        </Suspense>
+      )}
     </section>
   );
 };

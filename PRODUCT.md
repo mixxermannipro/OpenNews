@@ -7,8 +7,8 @@ OpenNews bündelt Nachrichten aus selbst gewählten RSS-, Atom-, JSON- und Podca
 Diese Module sind fester Bestandteil jeder OpenNews-Installation und lassen sich nicht aus Versehen abschalten:
 
 - **Quellen & Starter-Pakete:** Durchsuchen und abonnieren von kuratierten Quellen, OPML-Import/Export und eigene Feed-URLs (`SourcesManager`).
-- **Startseiten-Feed (`Heute`, `Für dich`, `Neueste`):** Personalisierte Sortierung lokal auf dem Gerät, Themenfilter und Dubletten-Clustering (`HomeView`).
-- **Artikel-Reader:** Bereinigte Leseansicht, Vorlesefunktion (System-TTS), Lesezeichen, Leseliste, Typografie-Modi und **Opt-in-Volltextabruf pro Quelle** (`ArticleReaderModal`).
+- **Startseiten-Feed (`Heute`, `Für dich`, `Neueste`):** Personalisierte Sortierung lokal auf dem Gerät, Inline-**2-Minuten-Briefing** auf `Heute`, dynamischer Regionsfilter, **„Frei lesbar“**-Schalter und Dubletten-Clustering (`HomeView`).
+- **Artikel-Reader:** Bereinigte Leseansicht, **Zero-API-Perspektivenvergleich** („So berichten N Quellen“), 1-Klick-Quellenfolge-Button, Vorlesefunktion (System-TTS), Lesezeichen, Leseliste, Typografie-Modi, **Tracking-freie Links**, teilbare **Zitat-/Artikel-Karten (PNG)** und **Opt-in-Volltextabruf pro Quelle** (`ArticleReaderModal`).
 - **Lokale Personalisierung & Profile:** Gewichte pro Thema/Quelle/Schlagwort mit automatischem 21-Tage-Zerfall sowie Diagnose-Einblick (`Preferences`).
 - **Sicherung & Import:** Vollständiger Profil-Export/Import (Schema v3, optional passphrase-verschlüsselt) inklusive Abos, Einstellungen, Lesezeichen und Personalisierung (`deviceBackup.ts` / `storage.ts`). Dazu optionaler **Geräte-Abgleich ohne Cloud** im selben WLAN (`deviceSync.ts`, Standard aus).
 - **Android-Homescreen-Widget:** Konfigurierbares Widget für `Heute`, `Für dich` und `Neueste` (`OpenNewsWidget.java`).

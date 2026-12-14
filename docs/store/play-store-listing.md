@@ -16,8 +16,8 @@ OpenNews bündelt Nachrichten aus deinen gewählten Quellen – ohne Werbung, oh
 HIGHLIGHTS
 • Drei klare Ansichten: „Heute“ für wichtige Meldungen, „Für dich“ nach deinen Interessen und „Neueste“ chronologisch
 • Eigene Quellen & RSS-Feeds hinzufügen sowie Abos per OPML importieren und exportieren
-• Ruhige Artikelansicht mit optionalem Volltext-Abruf pro Quelle, Vorschaubildern, Zusammenfassung und Link zur Originalquelle
-• Artikel für später speichern oder den Tagesüberblick vorlesen lassen
+• Ruhige Artikelansicht mit optionalem Volltext-Abruf pro Quelle, Perspektivenvergleich über mehrere Medien ohne API-Schlüssel und Link zur Originalquelle
+• Artikel & Zitate als Bild-Karten sowie Tracking-freie Links teilen; Tagesüberblick direkt lesen oder vorlesen lassen
 • Scrollbarer Nachrichtenfeed als Android-Widget mit eigenen Filtern und Layouts
 • Optionale Vor-Ort-Übersetzung englischer Artikel und frei konfigurierbare KI-Funktionen mit eigenem Schlüssel
 
@@ -37,8 +37,8 @@ OpenNews brings together news from the sources you follow — with no ads, no ac
 HIGHLIGHTS
 • Three clear views: "Today" for key stories, "For you" tailored to your interests and "Latest" in chronological order
 • Discover topics and publishers, add your own RSS feeds, and import or export OPML lists
-• Clean article reader with optional per-source full-text loading, preview images, summaries and direct link to the original
-• Save articles for later or listen to your daily briefing read aloud
+• Clean article reader with optional per-source full-text loading, zero-API multi-outlet perspectives, and direct link to the original
+• Share clean tracking-free links and editorial quote/article image cards, or listen to your daily briefing read aloud
 • Scrollable Android home screen news widget with its own filters and layouts
 • Optional on-device translation for English articles and bring-your-own-key AI tools
 
