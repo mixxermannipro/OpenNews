@@ -186,15 +186,24 @@ export function MediaPlayer({
     if (media.type !== 'youtube' || hidden) return;
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
+    let targetOrigin = 'https://www.youtube-nocookie.com';
+    try {
+      const parsed = new URL(media.url);
+      if (parsed.origin === 'https://www.youtube.com' || parsed.origin === 'https://www.youtube-nocookie.com') {
+        targetOrigin = parsed.origin;
+      }
+    } catch {
+      // Fallback to default YouTube nocookie origin
+    }
     try {
       win.postMessage(
         JSON.stringify({ event: 'command', func: muted ? 'mute' : 'unMute', args: '' }),
-        '*',
+        targetOrigin,
       );
     } catch {
       // Ignore cross-origin postMessage errors before iframe is ready
     }
-  }, [muted, media.type, hidden]);
+  }, [muted, media.type, media.url, hidden]);
 
   const embedParams = new URLSearchParams();
   embedParams.set('rel', '0');

@@ -607,4 +607,46 @@ describe('Backend security hardening', () => {
       await new Promise<void>(resolve => server.close(() => resolve()));
     }
   });
+
+  it('requires same-origin on /api/sync/enable and /api/sync/disable while permitting token-authed /api/sync/document', async () => {
+    const app = createApp({ disableRateLimit: true });
+    const server = http.createServer(app);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+      server.close();
+      throw new Error('Failed to bind test server');
+    }
+    const token = '0123456789abcdef0123456789abcdef';
+    try {
+      const noOriginEnable = await fetch(`http://127.0.0.1:${address.port}/api/sync/enable`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+      assert.equal(noOriginEnable.status, 403);
+
+      const crossOriginDisable = await fetch(`http://127.0.0.1:${address.port}/api/sync/disable`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', origin: 'https://evil.example' },
+        body: JSON.stringify({ token }),
+      });
+      assert.equal(crossOriginDisable.status, 403);
+
+      const sameOriginEnable = await fetch(`http://127.0.0.1:${address.port}/api/sync/enable`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+        body: JSON.stringify({ token }),
+      });
+      assert.equal(sameOriginEnable.status, 200);
+
+      const crossDeviceDoc = await fetch(`http://127.0.0.1:${address.port}/api/sync/document`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(crossDeviceDoc.status, 200);
+      assert.deepEqual(await crossDeviceDoc.json(), { empty: true });
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
 });

@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_AI_CONFIG, migrateAIConfig } from '../lib/aiConfig';
-import { migrateTTSConfig } from '../lib/ttsConfig';
+import { DEFAULT_TTS_CONFIG, migrateTTSConfig } from '../lib/ttsConfig';
 import { getSecureSecret, removeSecureSecret, setSecureSecret } from '../lib/secureSecrets';
 import {
   isWebKeyPersistenceEnabled,
@@ -12,29 +12,16 @@ import {
 import type { AIProviderConfig, TTSProviderConfig } from '../types/news';
 import { useLocalStorage } from './useLocalStorage';
 
-const INITIAL_TTS_CONFIG: TTSProviderConfig = {
-  provider: 'system',
-  apiKey: '',
-  model: 'system',
-  voice: 'default',
-  customEndpoint: '',
-  scenarios: {
-    article: { model: 'system', voice: 'default', speed: 1 },
-    briefing: { model: 'system', voice: 'default', speed: 1.05 },
-    focus: { model: 'system', voice: 'default', speed: 0.92 },
-  },
-};
-
 export function useAIConfig() {
   const [storedAIConfig, setAiConfig] = useLocalStorage<AIProviderConfig>('opennews_ai_config', DEFAULT_AI_CONFIG);
-  const [, setAIConfigMigrated] = useLocalStorage('opennews_ai_aliases_migrated', false);
   const [androidAIKey, setAndroidAIKey] = useState('');
   const [androidTTSKey, setAndroidTTSKey] = useState('');
   const [storedTTSConfig, setStoredTTSConfig] = useLocalStorage<TTSProviderConfig>(
     'opennews_tts_config',
-    INITIAL_TTS_CONFIG,
+    DEFAULT_TTS_CONFIG,
   );
   const isAndroidPlatform = Capacitor.getPlatform() === 'android';
+  const androidKeysHydratedRef = useRef(!isAndroidPlatform);
   const [persistWebKeys, setPersistWebKeys] = useState<boolean>(() => isWebKeyPersistenceEnabled());
   const [secretStorageError, setSecretStorageError] = useState(false);
   const [webAIKey, setWebAIKey] = useState<string>(() => (isAndroidPlatform ? '' : readWebSecret('ai_api_key')));
@@ -76,9 +63,13 @@ export function useAIConfig() {
       if (active) {
         if (finalAI) setAndroidAIKey(finalAI);
         if (finalTTS) setAndroidTTSKey(finalTTS);
+        androidKeysHydratedRef.current = true;
       }
     })().catch(() => {
-      if (active) setSecretStorageError(true);
+      if (active) {
+        setSecretStorageError(true);
+        androidKeysHydratedRef.current = true;
+      }
     });
     return () => { active = false; };
   // Intentionally runs on mount to hydrate/migrate Keystore secrets on Android
@@ -98,6 +89,10 @@ export function useAIConfig() {
   const updateAIConfig = useCallback((next: AIProviderConfig) => {
     const trimmedKey = next.apiKey.trim();
     if (isAndroidPlatform) {
+      if (!trimmedKey && !androidKeysHydratedRef.current) {
+        setAiConfig({ ...next, apiKey: '' });
+        return;
+      }
       setAndroidAIKey(trimmedKey);
       void (async () => {
         if (trimmedKey) {
@@ -117,8 +112,11 @@ export function useAIConfig() {
       writeWebSecret('ai_api_key', trimmedKey, persistWebKeys);
       setAiConfig({ ...next, apiKey: '' });
     }
-    setAIConfigMigrated(true);
-  }, [isAndroidPlatform, persistWebKeys, setAiConfig, setAIConfigMigrated]);
+  }, [isAndroidPlatform, persistWebKeys, setAiConfig]);
+
+  const applySyncedAIConfig = useCallback((next: Omit<AIProviderConfig, 'apiKey'>) => {
+    setAiConfig({ ...next, apiKey: '' });
+  }, [setAiConfig]);
 
   const ttsConfig = useMemo(() => {
     const base = migrateTTSConfig(storedTTSConfig);
@@ -134,6 +132,10 @@ export function useAIConfig() {
   const updateTTSConfig = useCallback((next: TTSProviderConfig) => {
     const trimmedKey = next.apiKey.trim();
     if (isAndroidPlatform) {
+      if (!trimmedKey && !androidKeysHydratedRef.current) {
+        setStoredTTSConfig({ ...next, apiKey: '' });
+        return;
+      }
       setAndroidTTSKey(trimmedKey);
       void (async () => {
         if (trimmedKey) {
@@ -155,6 +157,10 @@ export function useAIConfig() {
     }
   }, [isAndroidPlatform, persistWebKeys, setStoredTTSConfig]);
 
+  const applySyncedTTSConfig = useCallback((next: Omit<TTSProviderConfig, 'apiKey'>) => {
+    setStoredTTSConfig({ ...next, apiKey: '' });
+  }, [setStoredTTSConfig]);
+
   const togglePersistWebKeys = useCallback((persist: boolean) => {
     setPersistWebKeys(persist);
     setWebKeyPersistence(persist, { aiKey: webAIKey, ttsKey: webTTSKey });
@@ -169,6 +175,8 @@ export function useAIConfig() {
     secretStorageError,
     updateAIConfig,
     updateTTSConfig,
+    applySyncedAIConfig,
+    applySyncedTTSConfig,
     togglePersistWebKeys,
   };
 }

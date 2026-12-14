@@ -12,6 +12,7 @@ const skippedDirs = new Set([
   'coverage',
   'test-results',
   'playwright-report',
+  'ai-studio',
 ]);
 
 const markdownFiles = [];

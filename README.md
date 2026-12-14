@@ -8,7 +8,7 @@
 
 Datenschutzfreundliche Nachrichten-App für RSS-, Atom-, JSON- und Podcast-Feeds — lokal personalisiert, ohne Konto und ohne Werbung.
 
-![Version](https://img.shields.io/badge/version-0.3.2-blue?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.4.0-blue?style=flat-square)
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Capacitor](https://img.shields.io/badge/Capacitor-8-119EFF?style=flat-square&logo=capacitor&logoColor=white)
@@ -19,7 +19,7 @@ Datenschutzfreundliche Nachrichten-App für RSS-, Atom-, JSON- und Podcast-Feeds
 ---
 
 > [!NOTE]
-> **Aktueller Stand (`0.3.2`):** Die [Web-App](https://opennews-app.pages.dev/app/) (inkl. PWA) und die [Produktwebsite](https://opennews-app.pages.dev/) sind produktiv über Cloudflare Pages nutzbar. Die Android-App steht über Google Play / AAB-Release bereit (inkl. automatisiertem Cloud-Release-Workflow mit GitHub-Release samt AAB-Anhang, siehe [docs/store/release-setup.md](docs/store/release-setup.md)). **iOS / WidgetKit** ist derzeit **nicht gebaut, nicht getestet und nicht verfügbar** (siehe [docs/platform/ios-widget.md](docs/platform/ios-widget.md)).
+> **Aktueller Stand (`0.4.0`):** Die [Web-App](https://opennews-app.pages.dev/app/) (inkl. PWA) und die [Produktwebsite](https://opennews-app.pages.dev/) sind produktiv über Cloudflare Pages nutzbar. Die Android-App steht über Google Play / AAB-Release bereit (inkl. automatisiertem Cloud-Release-Workflow mit GitHub-Release samt AAB-Anhang, siehe [docs/store/release-setup.md](docs/store/release-setup.md)). **iOS / WidgetKit** ist derzeit **nicht gebaut, nicht getestet und nicht verfügbar** (siehe [docs/platform/ios-widget.md](docs/platform/ios-widget.md)).
 
 ## Was ist OpenNews?
 
@@ -86,7 +86,7 @@ OpenNews/
 └── docs/                       # Vertiefende Dokumentation
 ```
 
-## Plattform-Status (`0.3.2`)
+## Plattform-Status (`0.4.0`)
 
 | Bereich | Status | Hinweis |
 | --- | --- | --- |
@@ -106,11 +106,11 @@ npm run android:release -- 10
 
 ## Tests & Qualitätssicherung
 
-- **Web-Unit-Tests:** 368 Tests in 61 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
+- **Web-Unit-Tests:** 371 Tests in 61 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
 - **Web-Komponenten-Tests:** 22 Tests in 8 Dateien (`npm run test:components`, Vitest + Testing Library)
 - **Android-JUnit-Tests:** 26 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
 - **Playwright E2E:** 31 Browsertests in 9 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `mobile-dock-scrub.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`, `personalization-onboarding.spec.ts`, `settings-overhaul.spec.ts`, `offline-and-resilience.spec.ts`)
-- **CI & Sicherheit:** Web-Budget-Limit (`210 KiB` gzip) & Performance-Audit (`scripts/perf-audit.mjs --enforce`, `lighthouserc.json`), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrik- und Linkprüfung
+- **CI & Sicherheit:** Web-Budget-Limit (`210 KiB` gzip) & Performance-Audit (`scripts/perf-audit.mjs --enforce`), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrik- und Linkprüfung
 
 ## Dokumentation
 
@@ -148,6 +148,6 @@ Open Source, **AGPL-3.0-or-later** ([LICENSE](LICENSE), [LICENSES/AGPL-3.0-or-la
 
 <div align="center">
 
-**OpenNews** · `0.3.2` · Dezember 2026
+**OpenNews** · `0.4.0` · Dezember 2026
 
 </div>

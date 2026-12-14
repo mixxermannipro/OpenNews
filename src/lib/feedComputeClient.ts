@@ -39,6 +39,11 @@ function spawnWorker(): Worker | null {
     worker.addEventListener('error', () => {
       workerFailed = true;
       workerReady = false;
+      try {
+        worker.terminate();
+      } catch {
+        // Ignore termination errors
+      }
       workerInstance = null;
       for (const [id, job] of pendingJobs) {
         pendingJobs.delete(id);
@@ -86,7 +91,10 @@ export function resetFeedComputeWorker(): void {
   }
   workerReady = false;
   workerFailed = false;
-  pendingJobs.clear();
+  for (const [id, job] of pendingJobs) {
+    pendingJobs.delete(id);
+    job.reject(new Error('Worker reset'));
+  }
 }
 
 /**

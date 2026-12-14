@@ -1,4 +1,11 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { parseSyncDocument, SYNC_MAX_DOCUMENT_BYTES, type SyncDocument } from './deviceSync';
+
+function constantTimeEqual(a: string, b: string): boolean {
+  const hashA = createHash('sha256').update(a).digest();
+  const hashB = createHash('sha256').update(b).digest();
+  return timingSafeEqual(hashA, hashB);
+}
 
 /**
  * Speicher für das Sync-Ziel auf einem Gerät, das den OpenNews-Server betreibt.
@@ -11,12 +18,15 @@ export class SyncHostStore {
 
   enable(token: string): boolean {
     if (!/^[\w-]{16,128}$/.test(token)) return false;
+    if (this.token !== null && !constantTimeEqual(this.token, token)) {
+      this.document = null;
+    }
     this.token = token;
     return true;
   }
 
   disable(token: string): boolean {
-    if (!this.token || this.token !== token) return false;
+    if (!this.token || !constantTimeEqual(this.token, token)) return false;
     this.token = null;
     this.document = null;
     return true;
@@ -28,22 +38,20 @@ export class SyncHostStore {
 
   authorized(authorizationHeader: string | undefined): boolean {
     if (!this.token || !authorizationHeader) return false;
-    return authorizationHeader === `Bearer ${this.token}`;
+    return constantTimeEqual(authorizationHeader, `Bearer ${this.token}`);
   }
 
   getDocument(): SyncDocument | null {
     return this.document;
   }
 
-  /** Nimmt ein Dokument entgegen, prüft Form + Größe und speichert die bereinigte Fassung. */
+  /** Nimmt ein Dokument entgegen, prüft Form + Byte-Größe und speichert die bereinigte Fassung. */
   putDocument(text: string): boolean {
     if (!this.token) return false;
-    if (text.length > SYNC_MAX_DOCUMENT_BYTES) return false;
+    if (Buffer.byteLength(text, 'utf8') > SYNC_MAX_DOCUMENT_BYTES) return false;
     const doc = parseSyncDocument(text);
     if (!doc) return false;
     this.document = doc;
     return true;
   }
 }
-
-export const syncHostStore = new SyncHostStore();

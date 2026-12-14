@@ -27,7 +27,6 @@ import {
   Heart,
   Highlighter,
   ListPlus,
-  Loader2,
   Play,
   Share2,
   Sparkles,
@@ -65,7 +64,6 @@ import {
 import { getReaderCopy } from '../lib/readerCopy';
 import { isLikelyPaywalledArticle } from '../lib/publisherPolicy';
 import { ArticleImage } from './ArticleImage';
-import { SourceIcon } from './SourceIcon';
 import { shareArticle } from '../lib/shareArticle';
 import { translateToGerman } from '../lib/localTranslation';
 import { safeHref } from '../lib/contentIdentity';
@@ -209,7 +207,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   onAddBookmarkTag,
   onRemoveBookmarkTag,
 }: ArticleReaderModalProps) => {
-  const { lang, locale, t, categoryLabel, formatRelative } = useI18n();
+  const { lang, locale, t, categoryLabel } = useI18n();
   const copy = useMemo(() => getReaderCopy(lang), [lang]);
   const openTimestampRef = useRef<number>(Date.now());
   const recordedRef = useRef<boolean>(false);
@@ -691,10 +689,23 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const backButton = useRef<HTMLButtonElement>(null);
 
   const readerRootRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     backButton.current?.focus();
+    return () => {
+      speechRunRef.current++;
+      window.clearTimeout(sleepTimerRef.current);
+      cleanupTtsAudio();
+      window.speechSynthesis?.cancel();
+      releaseAudioChannel('reader-tts', speechClaimTokenRef.current);
+      const opener = openerRef.current;
+      requestAnimationFrame(() => { if (document.activeElement === document.body) opener?.focus(); });
+    };
+  }, [cleanupTtsAudio]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && menu.current?.open) {
         event.preventDefault();
@@ -722,16 +733,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown, true);
-      speechRunRef.current++;
-      window.clearTimeout(sleepTimerRef.current);
-      cleanupTtsAudio();
-      window.speechSynthesis?.cancel();
-      releaseAudioChannel('reader-tts', speechClaimTokenRef.current);
-      requestAnimationFrame(() => { if (document.activeElement === document.body) opener?.focus(); });
-    };
-  }, [cleanupTtsAudio, showSummary]);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [showSummary]);
 
   useEffect(() => {
     const dialog = summaryDialog.current;

@@ -15,7 +15,6 @@ import {
   stripSyncSecrets,
   SYNC_TOMBSTONE_TTL_MS,
   type SyncDocument,
-  type SyncLedger,
   type SyncStateInput,
 } from './deviceSync.ts';
 import { SyncHostStore } from './syncHostStore.ts';
@@ -37,7 +36,7 @@ const source = (overrides: Partial<NewsSource> = {}): NewsSource => ({
   ...overrides,
 });
 
-function baseState(ledger: SyncLedger): SyncStateInput {
+function baseState(): SyncStateInput {
   return {
     preferences: { ...DEFAULT_PREFERENCES },
     reader: { fontFamily: 'sans', newspaperMode: false },
@@ -74,8 +73,8 @@ function baseState(ledger: SyncLedger): SyncStateInput {
 function twoDeviceDocs() {
   const ledgerA = createSyncLedger('dev-a', 'Gerät A');
   const ledgerB = createSyncLedger('dev-b', 'Gerät B');
-  const stateA = baseState(ledgerA);
-  const stateB = baseState(ledgerB);
+  const stateA = baseState();
+  const stateB = baseState();
   const docA = buildLocalSyncDocument(stateA, ledgerA, 1000);
   const docB = buildLocalSyncDocument(stateB, ledgerB, 1000);
   return { ledgerA, ledgerB, stateA, stateB, docA, docB };
@@ -238,9 +237,22 @@ describe('device sync without cloud', () => {
     assert.equal(parsed?.deviceName, 'Wohnzimmer-PC');
     assert.equal(parsePairingPayload('OPENNEWS-SYNC1:unfug'), null);
     assert.equal(parsePairingPayload('https://fremd.example.org'), null);
+
+    const jsUrlPayload = createPairingPayload({
+      url: 'javascript:alert(1)',
+      token,
+      addedAt: 123,
+    });
+    assert.equal(parsePairingPayload(jsUrlPayload), null);
+    const fileUrlPayload = createPairingPayload({
+      url: 'file:///etc/passwd',
+      token,
+      addedAt: 123,
+    });
+    assert.equal(parsePairingPayload(fileUrlPayload), null);
   });
 
-  it('host store only serves the document with the right token', () => {
+  it('host store only serves the document with the right token and wipes document on token rotation', () => {
     const store = new SyncHostStore();
     const { docA } = twoDeviceDocs();
     assert.equal(store.isEnabled(), false);
@@ -253,9 +265,28 @@ describe('device sync without cloud', () => {
     assert.equal(store.putDocument('{"kind":"falsch"}'), false);
     assert.equal(store.putDocument(serializeSyncDocument(docA)), true);
     assert.equal(store.getDocument()?.deviceId, 'dev-a');
-    assert.equal(store.disable('falscher-token-123456'), false);
-    assert.equal(store.disable('0123456789abcdef0123456789abcdef'), true);
+    assert.equal(store.enable('fedcba9876543210fedcba9876543210'), true);
     assert.equal(store.getDocument(), null);
+    assert.equal(store.disable('falscher-token-123456'), false);
+    assert.equal(store.disable('fedcba9876543210fedcba9876543210'), true);
+    assert.equal(store.getDocument(), null);
+  });
+
+  it('reports actual syncWinner on equal-timestamp like/dislike tie', () => {
+    const { ledgerA, ledgerB, stateA, stateB } = twoDeviceDocs();
+    const docA = buildLocalSyncDocument(
+      { ...stateA, profile: { ...stateA.profile, likedIds: ['tie-1'] } },
+      ledgerA,
+      2000,
+    );
+    const docB = buildLocalSyncDocument(
+      { ...stateB, profile: { ...stateB.profile, dislikedIds: ['tie-1'] } },
+      ledgerB,
+      2000,
+    );
+    const { document, conflicts } = mergeSyncDocuments(docA, docB, 3000);
+    assert.equal(document.disliked['tie-1']?.deletedAt, undefined);
+    assert.ok(conflicts.some(c => c.kind === 'Like/Dislike' && c.id === 'tie-1' && c.winnerDeviceId === 'dev-b'));
   });
 
   it('creates stable-looking device ids and keeps unchanged stamps across rebuilds', () => {

@@ -1,4 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useI18n } from '../lib/i18n';
+import { safeStorageGetRaw, safeStorageSetRaw } from '../lib/storage';
+import type { AppPreferences } from '../lib/preferences';
+import type {
+  AIProviderConfig,
+  NewsArticle,
+  NewsSource,
+  NotificationSettings,
+  PersonalizationProfile,
+  ReaderFontFamily,
+  ThemeMode,
+  TTSProviderConfig,
+} from '../types/news';
+import type { DailyBriefingSettings } from '../lib/dailyBriefing';
+import type { AndroidAutoSettings } from '../lib/androidAuto';
+import type { ArticleHighlight, AudioPositionEntry, ReadingProgressEntry } from '../lib/readerExtras';
+import type { BookmarkCollectionsState } from '../lib/bookmarkCollections';
+import type { SmartFeed } from '../lib/smartFeeds';
+import type { MutedKeywordRule } from '../lib/keywordFilter';
 import type {
   MaterializedSyncState,
   SyncConflict,
@@ -13,7 +32,10 @@ import type {
 type DeviceSyncModule = typeof import('../lib/deviceSync');
 let syncModulePromise: Promise<DeviceSyncModule> | null = null;
 function loadSyncModule(): Promise<DeviceSyncModule> {
-  syncModulePromise ??= import('../lib/deviceSync');
+  syncModulePromise ??= import('../lib/deviceSync').catch(error => {
+    syncModulePromise = null;
+    throw error;
+  });
   return syncModulePromise;
 }
 
@@ -45,26 +67,6 @@ function createSyncLedger(deviceId: string, deviceName: string): SyncLedger {
     dismissedUnsubscribe: {},
   };
 }
-import { useI18n } from '../lib/i18n';
-import { safeStorageSetRaw } from '../lib/storage';
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import type { AppPreferences } from '../lib/preferences';
-import type {
-  AIProviderConfig,
-  NewsArticle,
-  NewsSource,
-  NotificationSettings,
-  PersonalizationProfile,
-  ReaderFontFamily,
-  ThemeMode,
-  TTSProviderConfig,
-} from '../types/news';
-import type { DailyBriefingSettings } from '../lib/dailyBriefing';
-import type { AndroidAutoSettings } from '../lib/androidAuto';
-import type { ArticleHighlight, AudioPositionEntry, ReadingProgressEntry } from '../lib/readerExtras';
-import type { BookmarkCollectionsState } from '../lib/bookmarkCollections';
-import type { SmartFeed } from '../lib/smartFeeds';
-import type { MutedKeywordRule } from '../lib/keywordFilter';
 
 export interface DeviceSyncParams {
   preferences: AppPreferences;
@@ -100,6 +102,8 @@ export interface DeviceSyncParams {
   setAndroidAutoSettings: Dispatch<SetStateAction<AndroidAutoSettings>>;
   updateAIConfig: (next: AIProviderConfig) => void;
   updateTTSConfig: (next: TTSProviderConfig) => void;
+  applySyncedAIConfig?: (next: Omit<AIProviderConfig, 'apiKey'>) => void;
+  applySyncedTTSConfig?: (next: Omit<TTSProviderConfig, 'apiKey'>) => void;
   setAutoTranslate: Dispatch<SetStateAction<boolean>>;
   setBackgroundPlayback: Dispatch<SetStateAction<boolean>>;
   setBookmarkCollections: Dispatch<SetStateAction<BookmarkCollectionsState>>;
@@ -147,7 +151,7 @@ export function useDeviceSync(params: DeviceSyncParams) {
 
   const [ledger, setLedger] = useState<SyncLedger>(() => {
     try {
-      const raw = localStorage.getItem(SYNC_LEDGER_STORAGE_KEY);
+      const raw = safeStorageGetRaw(SYNC_LEDGER_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as SyncLedger;
         if (parsed && typeof parsed.deviceId === 'string' && parsed.deviceId) {
@@ -168,11 +172,16 @@ export function useDeviceSync(params: DeviceSyncParams) {
   const [status, setStatus] = useState<DeviceSyncStatus>({ kind: 'idle', message: '', conflicts: [] });
   const [hostingUrl, setHostingUrl] = useState('');
   const busyRef = useRef(false);
+  const addPeerTimerRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => {
+    if (addPeerTimerRef.current !== undefined) window.clearTimeout(addPeerTimerRef.current);
+  }, []);
 
   // Ledger + Einstellungen aus dem Speicher laden (einmalig)
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(SYNC_SETTINGS_STORAGE_KEY);
+      const raw = safeStorageGetRaw(SYNC_SETTINGS_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as SyncSettings;
         if (parsed && typeof parsed === 'object') {
@@ -191,21 +200,13 @@ export function useDeviceSync(params: DeviceSyncParams) {
   const persistSettings = useCallback((next: SyncSettings) => {
     settingsRef.current = next;
     setSettings(next);
-    try {
-      localStorage.setItem(SYNC_SETTINGS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Speicher kann voll sein – Sync bleibt trotzdem nutzbar
-    }
+    safeStorageSetRaw(SYNC_SETTINGS_STORAGE_KEY, JSON.stringify(next));
   }, []);
 
   const persistLedger = useCallback((next: SyncLedger) => {
     ledgerRef.current = next;
     setLedger(next);
-    try {
-      localStorage.setItem(SYNC_LEDGER_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // wie oben
-    }
+    safeStorageSetRaw(SYNC_LEDGER_STORAGE_KEY, JSON.stringify(next));
   }, []);
 
   const buildState = useCallback((p: DeviceSyncParams): SyncStateInput => {
@@ -257,8 +258,14 @@ export function useDeviceSync(params: DeviceSyncParams) {
       p.setBackgroundPlayback(m.flags.backgroundPlayback);
       applyAudioSpeed(m.flags.audioSpeed);
     }
-    if (m.ai) p.updateAIConfig({ ...m.ai, apiKey: p.aiConfig.apiKey });
-    if (m.tts) p.updateTTSConfig({ ...m.tts, apiKey: p.ttsConfig.apiKey });
+    if (m.ai) {
+      if (p.applySyncedAIConfig) p.applySyncedAIConfig(m.ai);
+      else p.updateAIConfig({ ...m.ai, apiKey: p.aiConfig.apiKey });
+    }
+    if (m.tts) {
+      if (p.applySyncedTTSConfig) p.applySyncedTTSConfig(m.tts);
+      else p.updateTTSConfig({ ...m.tts, apiKey: p.ttsConfig.apiKey });
+    }
     if (m.bookmarkCollections) p.setBookmarkCollections(m.bookmarkCollections);
 
     p.setSources(previous => {
@@ -336,55 +343,64 @@ export function useDeviceSync(params: DeviceSyncParams) {
     if (!current.enabled || peers.length === 0) return;
     busyRef.current = true;
     setStatus({ kind: 'busy', message: t('syncBusy'), conflicts: [] });
-    const mod = await loadSyncModule();
+    try {
+      const mod = await loadSyncModule();
 
-    const currentLedger = ledgerRef.current;
-    let merged = mod.buildLocalSyncDocument(buildState(paramsRef.current), currentLedger);
-    const allConflicts: SyncConflict[] = [];
-    const reachable: SyncPeer[] = [];
-    let lastError = '';
+      const currentLedger = ledgerRef.current;
+      let merged = mod.buildLocalSyncDocument(buildState(paramsRef.current), currentLedger);
+      const allConflicts: SyncConflict[] = [];
+      const reachable: SyncPeer[] = [];
+      let lastError = '';
 
-    // 1) Alle Geräte-Dokumente holen und zu einem Ergebnis zusammenführen
-    for (const peer of peers) {
-      try {
-        const remote = await mod.fetchSyncDocument(peer);
-        reachable.push(peer);
-        if (remote) {
-          const result = mod.mergeSyncDocuments(merged, remote);
-          merged = result.document;
-          allConflicts.push(...result.conflicts);
+      // 1) Alle Geräte-Dokumente holen und zu einem Ergebnis zusammenführen
+      for (const peer of peers) {
+        try {
+          const remote = await mod.fetchSyncDocument(peer);
+          reachable.push(peer);
+          if (remote) {
+            const result = mod.mergeSyncDocuments(merged, remote);
+            merged = result.document;
+            allConflicts.push(...result.conflicts);
+          }
+        } catch (err) {
+          lastError = friendlySyncError(err);
         }
-      } catch (err) {
-        lastError = friendlySyncError(err);
       }
-    }
 
-    if (reachable.length === 0) {
+      if (reachable.length === 0) {
+        setStatus({ kind: 'error', message: lastError || t('syncErrUnreachable'), conflicts: [] });
+        return;
+      }
+
+      // 2) Zusammengeführtes Dokument an alle erreichbaren Geräte zurückschreiben
+      let pushed = 0;
+      for (const peer of reachable) {
+        try {
+          if (await mod.pushSyncDocument(peer, merged)) pushed++;
+        } catch {
+          lastError = friendlySyncError(new Error('sync-http-400'));
+        }
+      }
+
+      // 3) Ergebnis einmal anwenden und Ledger fortschreiben
+      applyMaterialized(mod.materializeSyncDocument(merged));
+      persistLedger(mod.ledgerFromDocument(merged, currentLedger));
+
+      if (pushed === 0) {
+        setStatus({ kind: 'error', message: lastError || t('syncErrRejected'), conflicts: [] });
+        return;
+      }
+
+      const at = Date.now();
+      const message = t('syncDone', { count: pushed })
+        + (allConflicts.length ? ` ${t('syncConflictsNote', { count: allConflicts.length })}` : '');
+      setStatus({ kind: 'ok', message, conflicts: allConflicts.slice(0, 8) });
+      persistSettings({ ...settingsRef.current, lastSyncAt: at, lastSyncStatus: message });
+    } catch (err) {
+      setStatus({ kind: 'error', message: friendlySyncError(err), conflicts: [] });
+    } finally {
       busyRef.current = false;
-      setStatus({ kind: 'error', message: lastError || t('syncErrUnreachable'), conflicts: [] });
-      return;
     }
-
-    // 2) Zusammengeführtes Dokument an alle erreichbaren Geräte zurückschreiben
-    let pushed = 0;
-    for (const peer of reachable) {
-      try {
-        if (await mod.pushSyncDocument(peer, merged)) pushed++;
-      } catch {
-        lastError = friendlySyncError(new Error('sync-http-400'));
-      }
-    }
-
-    // 3) Ergebnis einmal anwenden und Ledger fortschreiben
-    applyMaterialized(mod.materializeSyncDocument(merged));
-    persistLedger(mod.ledgerFromDocument(merged, currentLedger));
-    busyRef.current = false;
-
-    const at = Date.now();
-    const message = t('syncDone', { count: pushed || reachable.length })
-      + (allConflicts.length ? ` ${t('syncConflictsNote', { count: allConflicts.length })}` : '');
-    setStatus({ kind: 'ok', message, conflicts: allConflicts.slice(0, 8) });
-    persistSettings({ ...settingsRef.current, lastSyncAt: at, lastSyncStatus: message });
   }, [applyMaterialized, buildState, friendlySyncError, hostingUrl, persistLedger, persistSettings, t]);
 
   const syncNowRef = useRef(syncNow);
@@ -488,7 +504,8 @@ export function useDeviceSync(params: DeviceSyncParams) {
       : [...current.peers, peer];
     persistSettings({ ...current, enabled: true, peers });
     setStatus({ kind: 'ok', message: t('syncPeerAdded'), conflicts: [] });
-    window.setTimeout(() => { void syncNowRef.current(); }, 50);
+    if (addPeerTimerRef.current !== undefined) window.clearTimeout(addPeerTimerRef.current);
+    addPeerTimerRef.current = window.setTimeout(() => { void syncNowRef.current(); }, 50);
     return true;
   }, [persistSettings, t]);
 

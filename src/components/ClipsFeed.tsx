@@ -328,13 +328,23 @@ export function ClipsFeed({
       }}
     >
       {/* Desktop ambient backdrop derived from current clip thumbnail */}
-      {activeEntry?.article.imageUrl && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 hidden scale-110 bg-cover bg-center opacity-25 blur-3xl transition-opacity duration-500 md:block"
-          style={{ backgroundImage: `url(${activeEntry.article.imageUrl})` }}
-        />
-      )}
+      {(() => {
+        const raw = activeEntry?.article.imageUrl;
+        if (!raw) return null;
+        try {
+          const parsed = new URL(raw);
+          if (!['http:', 'https:'].includes(parsed.protocol)) return null;
+          return (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none fixed inset-0 hidden scale-110 bg-cover bg-center opacity-25 blur-3xl transition-opacity duration-500 md:block"
+              style={{ backgroundImage: `url("${parsed.href.replace(/"/g, '%22')}")` }}
+            />
+          );
+        } catch {
+          return null;
+        }
+      })()}
 
       {/* Top floating minimal HUD */}
       <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-3 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 sm:px-6">

@@ -1,6 +1,5 @@
 import type { AndroidAutoSettings } from './lib/androidAuto';
 import type { WidgetLaunch } from './lib/newsWidget';
-import type { DailyBriefingSettings } from './lib/dailyBriefing';
 import { clusterStories } from './lib/storyClusters';
 import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
@@ -38,7 +37,7 @@ import {
   toggleArticleLike,
 } from './lib/personalization';
 import { articleIdentity, buildHomeSections, distinctArticles, hydrateArticles, mergeFeedArticles, pruneFeedArticles, type HomeStory } from './lib/newsFeed';
-import { DEFAULT_SOURCES, mergeImportedSources } from './lib/catalog';
+import { mergeImportedSources } from './lib/catalog';
 import { buildOnboardingRecommendations, detectUserRegionAndLanguages, type ContentFormat, type UserRegion } from './lib/regionFormat';
 import { planFeedBatches, runWithConcurrency } from './lib/feedRefresh';
 import { fetchWithRetry } from './lib/fetchWithRetry';
@@ -66,7 +65,6 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeView } from './components/HomeView';
 import { recordDiagnostic } from './lib/diagnostics';
 import { STORAGE_QUOTA_EVENT } from './lib/storage';
-import { runStorageMigrations } from './lib/storageMigrations';
 import type { SettingsSectionTab } from './components/SettingsView';
 
 import { OfflineIndicator, PWAUpdateBanner } from './components/PWAInstallButton';
@@ -128,7 +126,6 @@ const INITIAL_ANDROID_AUTO_SETTINGS: AndroidAutoSettings = {
 };
 
 export default function App() {
-  useState(() => runStorageMigrations(undefined, undefined, { isNative: Capacitor.isNativePlatform() }));
   const [location, setLocation] = useState<AppLocation>(HOME_LOCATION);
   const locationRef = useRef<AppLocation>(location);
   locationRef.current = location;
@@ -307,6 +304,8 @@ export default function App() {
     persistWebKeys,
     updateAIConfig,
     updateTTSConfig,
+    applySyncedAIConfig,
+    applySyncedTTSConfig,
     togglePersistWebKeys,
   } = useAIConfig();
   const {
@@ -365,6 +364,8 @@ export default function App() {
   );
   const [activeAudio, setActiveAudio] = useState<ActiveAudioTrack | null>(null);
   const [audioQueue, setAudioQueue] = useState<ActiveAudioTrack[]>([]);
+  const audioQueueRef = useRef<ActiveAudioTrack[]>(audioQueue);
+  audioQueueRef.current = audioQueue;
   const [briefingActive, setBriefingActive] = useState(false);
   const [briefingStopSignal, setBriefingStopSignal] = useState(0);
   const [readerStopSignal, setReaderStopSignal] = useState(0);
@@ -471,15 +472,32 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [activeArticle, goBack, location.summary]);
 
-  const activeMutedRules = useMemo(
-    () => pruneExpiredMutes(mutedKeywords, feedClock),
-    [mutedKeywords, feedClock],
-  );
+  const prevActiveMutedRef = useRef<MutedKeywordRule[]>([]);
+  const activeMutedRules = useMemo(() => {
+    const pruned = pruneExpiredMutes(mutedKeywords, feedClock);
+    const prev = prevActiveMutedRef.current;
+    if (
+      prev.length === pruned.length &&
+      prev.every((rule, idx) => rule.id === pruned[idx].id && rule.expiresAt === pruned[idx].expiresAt)
+    ) {
+      return prev;
+    }
+    prevActiveMutedRef.current = pruned;
+    return pruned;
+  }, [mutedKeywords, feedClock]);
   const feedHasLoaded = useRef(false);
+  const initialArticleIds = useRef(new Set<string>());
+  const seededInitialIdsRef = useRef(false);
   useEffect(() => {
-    if (cachedStorageReady && cachedLiveArticles.length) feedHasLoaded.current = true;
-  }, [cachedStorageReady, cachedLiveArticles.length]);
-  const initialArticleIds = useRef(new Set(cachedLiveArticles.map(articleIdentity)));
+    if (!cachedStorageReady) return;
+    if (!seededInitialIdsRef.current) {
+      seededInitialIdsRef.current = true;
+      for (const article of cachedLiveArticles) {
+        initialArticleIds.current.add(articleIdentity(article));
+      }
+    }
+    if (cachedLiveArticles.length) feedHasLoaded.current = true;
+  }, [cachedStorageReady, cachedLiveArticles]);
 
   const {
     notifications,
@@ -544,6 +562,8 @@ export default function App() {
     setAndroidAutoSettings,
     updateAIConfig,
     updateTTSConfig,
+    applySyncedAIConfig,
+    applySyncedTTSConfig,
     setAutoTranslate,
     setBackgroundPlayback,
     setBookmarkCollections,
@@ -875,6 +895,7 @@ export default function App() {
     const show = () => {
       if (!active) return;
       const destination = { ...HOME_LOCATION, briefing: true };
+      locationRef.current = destination;
       window.history.replaceState(null, '');
       window.history.pushState({ openNews: destination }, '');
       setHomeCategory('Heute');
@@ -1676,21 +1697,19 @@ export default function App() {
   }, [setRadioFavorites]);
 
   const handleNextAudioTrack = useCallback(() => {
-    setAudioQueue(previous => {
-      if (previous.length === 0) return previous;
-      const [next, ...rest] = previous;
-      setActiveAudio(next);
-      return rest;
-    });
+    const current = audioQueueRef.current;
+    if (current.length === 0) return;
+    const [next, ...rest] = current;
+    setActiveAudio(next);
+    setAudioQueue(rest);
   }, []);
 
   const handlePlayQueuedTrack = useCallback((index: number) => {
-    setAudioQueue(previous => {
-      const chosen = previous[index];
-      if (!chosen) return previous;
-      setActiveAudio(chosen);
-      return previous.slice(index + 1);
-    });
+    const current = audioQueueRef.current;
+    const chosen = current[index];
+    if (!chosen) return;
+    setActiveAudio(chosen);
+    setAudioQueue(current.slice(index + 1));
   }, []);
 
   const handleRemoveQueuedTrack = useCallback((index: number) => {
@@ -1904,8 +1923,8 @@ export default function App() {
         });
       }
       // KI-/Vorlese-Einstellungen ohne Schlüssel übernehmen – ein vorhandener Schlüssel auf diesem Gerät bleibt erhalten
-      if (backup.aiSettings) updateAIConfig({ ...backup.aiSettings, apiKey: aiConfig.apiKey });
-      if (backup.ttsSettings) updateTTSConfig({ ...backup.ttsSettings, apiKey: ttsConfig.apiKey });
+      if (backup.aiSettings) applySyncedAIConfig(backup.aiSettings);
+      if (backup.ttsSettings) applySyncedTTSConfig(backup.ttsSettings);
       if (backup.readArticles.length) {
         setReadArticles(previous => {
           const known = new Set(previous.map(article => article.id));

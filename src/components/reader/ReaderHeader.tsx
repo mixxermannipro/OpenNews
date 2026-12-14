@@ -1,4 +1,3 @@
-import React from 'react';
 import { X } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import type { ReaderCopy } from '../../lib/readerCopy';

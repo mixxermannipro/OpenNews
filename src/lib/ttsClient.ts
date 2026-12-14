@@ -7,13 +7,24 @@ import type {
   TTSScenarioId,
 } from '../types/news';
 import {
+  DEFAULT_TTS_CONFIG,
   DEPRECATED_TTS_MODEL_IDS,
   isOpenAIChatAudioModel,
   migrateTTSConfig,
+  TTS_SCENARIOS,
+  type TTSScenarioMeta,
 } from './ttsConfig';
+import { isSafeHttpUrl } from './publicHttpUrl';
 import { recipientHostOf, recordTransfer } from './transparencyLog';
 
-export { DEPRECATED_TTS_MODEL_IDS, isOpenAIChatAudioModel, migrateTTSConfig };
+export {
+  DEFAULT_TTS_CONFIG,
+  DEPRECATED_TTS_MODEL_IDS,
+  isOpenAIChatAudioModel,
+  migrateTTSConfig,
+  TTS_SCENARIOS,
+  type TTSScenarioMeta,
+};
 
 export interface TTSVoiceOption {
   id: string;
@@ -28,16 +39,6 @@ export interface TTSProviderMeta {
   keyPlaceholder: string;
   models: Array<{ id: string; label: string }>;
   voices: TTSVoiceOption[];
-}
-
-export interface TTSScenarioMeta {
-  id: TTSScenarioId;
-  defaultSpeed: number;
-  defaultStylePrompt: string;
-  recommendedGoogleModel: string;
-  recommendedGoogleVoice: string;
-  recommendedOpenAIVoice: string;
-  recommendedElevenVoice: string;
 }
 
 export const TTS_PROVIDERS: TTSProviderMeta[] = [
@@ -119,64 +120,6 @@ export const TTS_PROVIDERS: TTSProviderMeta[] = [
   },
 ];
 
-
-export const TTS_SCENARIOS: Record<TTSScenarioId, TTSScenarioMeta> = {
-  article: {
-    id: 'article',
-    defaultSpeed: 1,
-    defaultStylePrompt: 'Clear, calm, articulate editorial newsreader with natural pacing.',
-    recommendedGoogleModel: 'gemini-3.8-flash-lite-tts',
-    recommendedGoogleVoice: 'Kore',
-    recommendedOpenAIVoice: 'sage',
-    recommendedElevenVoice: '21m00Tcm4TlvDq8ikWAM',
-  },
-  briefing: {
-    id: 'briefing',
-    defaultSpeed: 1.05,
-    defaultStylePrompt: 'Crisp, engaging morning radio news anchor delivering a daily briefing.',
-    recommendedGoogleModel: 'gemini-3.8-flash-tts',
-    recommendedGoogleVoice: 'Puck',
-    recommendedOpenAIVoice: 'coral',
-    recommendedElevenVoice: 'onwK4e9ZLuTAKqWW03F9',
-  },
-  focus: {
-    id: 'focus',
-    defaultSpeed: 0.92,
-    defaultStylePrompt: 'Warm, relaxed, unhurried evening narrator for calm longform reading.',
-    recommendedGoogleModel: 'gemini-3.8-flash-lite-tts',
-    recommendedGoogleVoice: 'Charon',
-    recommendedOpenAIVoice: 'cedar',
-    recommendedElevenVoice: 'EXAVITQu4vr4xnSDxMaL',
-  },
-};
-
-export const DEFAULT_TTS_CONFIG: TTSProviderConfig = {
-  provider: 'system',
-  apiKey: '',
-  model: 'gemini-3.8-flash-lite-tts',
-  voice: 'Kore',
-  customEndpoint: '',
-  scenarios: {
-    article: {
-      model: 'gemini-3.8-flash-lite-tts',
-      voice: 'Kore',
-      speed: 1,
-      stylePrompt: TTS_SCENARIOS.article.defaultStylePrompt,
-    },
-    briefing: {
-      model: 'gemini-3.8-flash-tts',
-      voice: 'Puck',
-      speed: 1.05,
-      stylePrompt: TTS_SCENARIOS.briefing.defaultStylePrompt,
-    },
-    focus: {
-      model: 'gemini-3.8-flash-lite-tts',
-      voice: 'Charon',
-      speed: 0.92,
-      stylePrompt: TTS_SCENARIOS.focus.defaultStylePrompt,
-    },
-  },
-};
 
 export function getTTSProviderMeta(provider: TTSProviderId): TTSProviderMeta {
   return TTS_PROVIDERS.find(p => p.id === provider) ?? TTS_PROVIDERS[0];
@@ -480,6 +423,9 @@ export async function synthesizeSpeechBlob(
   // Use an independent AbortController so cancelling one caller does not abort
   // another caller awaiting the same deduplicated inflight clip.
   const sharedController = new AbortController();
+  const timeout = typeof setTimeout === 'function'
+    ? setTimeout(() => sharedController.abort(), 20_000)
+    : undefined;
 
   const task = (async () => {
     // Transparenz-Log (Issue #274): Versuch mit Empfänger + Weg merken, keine Inhalte
@@ -624,7 +570,10 @@ export async function synthesizeSpeechBlob(
       return blob;
     }
 
-    const endpoint = resolved.customEndpoint || 'https://api.openai.com/v1/audio/speech';
+    const endpoint = resolved.customEndpoint?.trim() || '';
+    if (!endpoint || !isSafeHttpUrl(endpoint) || new URL(endpoint).protocol !== 'https:') {
+      throw new Error('Der eigene TTS-Endpunkt benötigt eine öffentliche HTTPS-Adresse.');
+    }
     const resp = await fetch(endpoint, {
       method: 'POST',
       signal: sharedController.signal,
@@ -645,6 +594,7 @@ export async function synthesizeSpeechBlob(
     storeInAudioCache(key, blob);
     return blob;
   })().finally(() => {
+    if (timeout !== undefined) clearTimeout(timeout);
     inflightClips.delete(key);
   });
 

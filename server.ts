@@ -24,7 +24,7 @@ import {
   type ArticleExtractLimits,
 } from './src/lib/articleExtractPool.ts';
 import { hasPaywallMarkup, hasRobotsNoArchiveOrNoAi } from './src/lib/publisherPolicy.ts';
-import { syncHostStore } from './src/lib/syncHostStore.ts';
+import { SyncHostStore } from './src/lib/syncHostStore.ts';
 import { SYNC_MAX_DOCUMENT_BYTES } from './src/lib/deviceSync.ts';
 import { networkInterfaces } from 'node:os';
 import fs from 'node:fs';
@@ -57,6 +57,7 @@ export interface ServerAppOptions {
   disableRateLimit?: boolean;
   configuredOrigin?: string;
   extractLimits?: Partial<ArticleExtractLimits>;
+  syncHostStore?: SyncHostStore;
 }
 
 async function sendJson(
@@ -108,12 +109,13 @@ async function sendApiResult(req: express.Request, res: express.Response, result
     res.status(result.status).send(Buffer.from(bytes));
     return;
   }
-  await sendJson(req, res, result.body, result.status, result.headers);
+  await sendJson(req, res, result.body, result.status);
 }
 
 export function createApp(options: ServerAppOptions = {}) {
   const app = express();
   const feedCache = new Map<string, CachedFeedEntry>();
+  const syncHostStore = options.syncHostStore ?? new SyncHostStore();
 
   function touchFeedCache(key: string, entry: CachedFeedEntry) {
     if (feedCache.has(key)) feedCache.delete(key);
@@ -173,9 +175,9 @@ export function createApp(options: ServerAppOptions = {}) {
   });
 
   app.use('/api', (req, res, next) => {
-    // Sync-Endpunkte (Issue #273) sind token-geschützt (Bearer, ohne Cookies) und
-    // werden bewusst von einem anderen Gerät im LAN aufgerufen – Ursprungs-Check entfällt
-    if (req.path.startsWith('/sync/')) {
+    // Nur /api/sync/document wird per Bearer-Token von einem anderen Gerät im LAN aufgerufen;
+    // /api/sync/enable und /api/sync/disable bleiben durch checkApiOrigin (Same-Origin) geschützt.
+    if (req.path === '/sync/document') {
       next();
       return;
     }
@@ -422,7 +424,7 @@ export function createApp(options: ServerAppOptions = {}) {
     const onClose = () => {
       if (!res.writableEnded) abortController.abort();
     };
-    req.on('close', onClose);
+    res.on('close', onClose);
     try {
       const result = await handleFeedsFetch(body, runtimeDeps, {
         signal: abortController.signal,
@@ -453,7 +455,7 @@ export function createApp(options: ServerAppOptions = {}) {
       });
       await sendApiResult(req, res, result);
     } finally {
-      req.off('close', onClose);
+      res.off('close', onClose);
     }
   });
 
@@ -497,21 +499,27 @@ export function createApp(options: ServerAppOptions = {}) {
     res.status(500).json({ error: 'Interner Serverfehler.' });
   });
 
-  app.get('/version.json', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
+  let cachedVersionJson: string | null = null;
+  const resolveVersionJson = (): string => {
+    if (cachedVersionJson !== null) return cachedVersionJson;
     const distVersionPath = path.resolve(__dirname, 'dist', 'version.json');
     if (fs.existsSync(distVersionPath)) {
       try {
-        const raw = fs.readFileSync(distVersionPath, 'utf8');
-        res.type('application/json').send(raw);
-        return;
+        cachedVersionJson = fs.readFileSync(distVersionPath, 'utf8');
+        return cachedVersionJson;
       } catch {
         // Fallback to live version computation if cached asset is unreadable
       }
     }
     const { version, versionCode } = readAppVersion(__dirname);
     const commit = readGitShortSha(__dirname);
-    res.json(buildVersionPayload({ version, versionCode, commit }));
+    cachedVersionJson = JSON.stringify(buildVersionPayload({ version, versionCode, commit }));
+    return cachedVersionJson;
+  };
+
+  app.get('/version.json', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('application/json').send(resolveVersionJson());
   });
 
   return app;

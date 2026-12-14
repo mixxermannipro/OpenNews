@@ -23,7 +23,7 @@ jobs:
           node-version: '22'
       - name: Check catalog feeds and radio streams
         run: |
-          node scripts/check-feeds.mjs | tee feed-report.txt
+          node scripts/check-feeds.mjs --feeds-only | tee feed-report.txt
           node scripts/check-radio-streams.mjs | tee -a feed-report.txt
       - name: Open or update issue on failures
         if: always()

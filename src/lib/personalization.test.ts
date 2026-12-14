@@ -436,3 +436,22 @@ test('generateLocalExtractiveSummary extracts distinct full-body sentences and m
   assert.equal(preview.isPreviewOnly, true);
   assert.equal(preview.providerLabel, 'Lokale Vorschau');
 });
+
+test('rankArticlesForYou does not treat epoch-0 publishedAt as maximally fresh', () => {
+  const testNowMs = Date.parse('2026-12-14T08:00:00Z');
+  const recent: NewsArticle = {
+    ...sampleArticles[0],
+    id: 'recent-art',
+    publishedAt: '2026-12-14T07:30:00Z',
+  };
+  const epochZero: NewsArticle = {
+    ...sampleArticles[0],
+    id: 'epoch-zero-art',
+    publishedAt: '1970-01-01T00:00:00.000Z',
+  };
+  const profile = createDefaultProfile();
+  const sources = DEFAULT_SOURCES.filter(s => s.id === 'tagesschau').map(s => ({ ...s, subscribed: true }));
+  const ranked = rankArticlesForYou([epochZero, recent], profile, sources, testNowMs);
+  assert.equal(ranked[0].article.id, 'recent-art');
+  assert.ok(ranked[0].score > ranked[1].score);
+});

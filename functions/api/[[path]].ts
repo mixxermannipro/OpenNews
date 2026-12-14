@@ -9,6 +9,7 @@ interface PagesContext {
 }
 
 interface HTMLRewriterElement {
+  tagName?: string;
   getAttribute(name: string): string | null;
   onEndTag(handler: () => void): void;
 }
@@ -43,6 +44,9 @@ export async function extractArticleWithHtmlRewriter(
   }
 
   let ogImage: string | undefined;
+  let twitterImage: string | undefined;
+  let ogTitle: string | undefined;
+  let firstH1: string | undefined;
   let ignoreDepth = 0;
   let articleDepth = 0;
   let mainDepth = 0;
@@ -123,19 +127,33 @@ export async function extractArticleWithHtmlRewriter(
         }
       },
     })
-    .on('meta[property="og:image"]', {
+    .on('meta[property="og:image"], meta[name="twitter:image"]', {
       element(el) {
-        if (ogImage) return;
+        const prop = (el.getAttribute('property') || el.getAttribute('name') || '').toLowerCase();
         const content = el.getAttribute('content');
         if (!content) return;
         try {
           const candidate = new URL(content, finalUrl);
           if (['http:', 'https:'].includes(candidate.protocol) && !isTrackingPixelUrl(candidate.href)) {
-            ogImage = candidate.href;
+            if (prop === 'og:image' && !ogImage) ogImage = candidate.href;
+            if (prop === 'twitter:image' && !twitterImage) twitterImage = candidate.href;
           }
         } catch {
-          // Ignore malformed og:image URLs.
+          // Ignore malformed og:image/twitter:image URLs.
         }
+      },
+    })
+    .on('meta[property="og:title"]', {
+      element(el) {
+        if (ogTitle) return;
+        const content = (el.getAttribute('content') || '').trim();
+        if (content) ogTitle = content;
+      },
+    })
+    .on('h1', {
+      text(chunk) {
+        if (!firstH1) firstH1 = chunk.text.trim();
+        else if (firstH1.length < 300) firstH1 = `${firstH1}${chunk.text}`.trim();
       },
     })
     .on('nav, footer, aside, script, style, noscript, svg, form, button, figcaption', {
@@ -173,9 +191,15 @@ export async function extractArticleWithHtmlRewriter(
     })
     .on('p, h2, h3, li, blockquote', {
       element(el) {
-        if (ignoreDepth > 0 || activeBlock) return;
+        if (ignoreDepth > 0) return;
+        if (activeBlock) {
+          if (activeBlock.buffer && !/\s$/.test(activeBlock.buffer) && activeBlock.buffer.length < MAX_ACTIVE_BLOCK_CHARS) {
+            activeBlock.buffer += ' ';
+          }
+          return;
+        }
         const scope = articleDepth > 0 ? 'article' : mainDepth > 0 ? 'main' : 'body';
-        activeBlock = { tag: (el as unknown as { tagName?: string }).tagName?.toLowerCase() || 'p', buffer: '', scope };
+        activeBlock = { tag: el.tagName?.toLowerCase() || 'p', buffer: '', scope };
         el.onEndTag(() => {
           pushActive();
         });
@@ -227,10 +251,10 @@ export async function extractArticleWithHtmlRewriter(
   const chosen =
     articleBlocks.length >= 2 ? articleBlocks : mainBlocks.length >= 2 ? mainBlocks : bodyBlocks;
 
-  const cleaned = cleanExtractedBlocks(chosen, { title: articleTitle });
+  const cleaned = cleanExtractedBlocks(chosen, { title: articleTitle || ogTitle || firstH1 });
   return {
     ...cleaned,
-    ogImage,
+    ogImage: ogImage ?? twitterImage,
     ...(cleaned.paragraphs.length === 0 ? { unavailable: true } : {}),
   };
 }

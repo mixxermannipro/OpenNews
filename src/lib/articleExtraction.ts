@@ -276,7 +276,11 @@ export function cleanExtractedBlocks(
   let nonWallProseChars = 0;
   let nonWallProseCount = 0;
   for (const block of rawBlocks) {
-    const text = block.text.trim();
+    const text = block.text
+      .replace(/[\u00ad\u200b-\u200d\ufeff]/g, '')
+      .replace(/\u00a0/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
     if (!text) continue;
     if (isConsentWallLine(text)) {
       wallHits++;

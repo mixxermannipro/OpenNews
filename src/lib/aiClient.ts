@@ -214,19 +214,20 @@ async function requestAI(
         if (proxyResp.ok) {
           transferPath = 'server';
           const data = (await proxyResp.json()) as { text?: string; error?: string };
-          if (data.text) {
-            return data.text;
-          }
           if (data.error) {
             throw new Error(data.error);
+          }
+          if (typeof data.text === 'string') {
+            return data.text;
           }
         } else if (proxyResp.status !== 404) {
           const errData = (await proxyResp.json().catch(() => ({}))) as { error?: string };
           throw new Error(errData.error || `KI-Anfrage fehlgeschlagen (${proxyResp.status})`);
         }
       } catch (err) {
-        // If offline or running pure Capacitor native without local Node server, try direct browser call for Google/OpenRouter
-        if (err instanceof Error && !err.message.includes('Failed to fetch')) {
+        // If offline or running pure Capacitor native without local Node server, try direct browser call
+        const isTransportError = err instanceof TypeError;
+        if (!isTransportError) {
           throw err;
         }
       }

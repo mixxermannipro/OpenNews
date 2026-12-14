@@ -295,7 +295,8 @@ export async function fetchPublicWithRedirects(
       signal,
     });
     const location = response.headers.get('location');
-    if (fetchInit.method === 'POST' || !location || ![301, 302, 303, 307, 308].includes(response.status)) {
+    const method = (fetchInit.method || 'GET').toUpperCase();
+    if (method === 'POST' || !location || ![301, 302, 303, 307, 308].includes(response.status)) {
       if (!response.url) {
         try {
           Object.defineProperty(response, 'url', { value: url, configurable: true });
@@ -688,6 +689,12 @@ export async function handleFeedsDiscover(rawQueryInput: string, deps: ApiRuntim
         const probed = await Promise.all(
           fallbackCandidates.map(async (candidateUrl): Promise<DiscoveredFeedItem | null> => {
             const probeController = new AbortController();
+            const onOuterAbort = () => probeController.abort();
+            if (controller.signal.aborted) {
+              probeController.abort();
+            } else {
+              controller.signal.addEventListener('abort', onOuterAbort, { once: true });
+            }
             const probeTimer = setTimeout(() => probeController.abort(), 3000);
             try {
               const probeResp = await deps.fetchPublic(candidateUrl, {
@@ -711,6 +718,7 @@ export async function handleFeedsDiscover(rawQueryInput: string, deps: ApiRuntim
               return null;
             } finally {
               clearTimeout(probeTimer);
+              controller.signal.removeEventListener('abort', onOuterAbort);
             }
           }),
         );
@@ -991,10 +999,11 @@ export async function handleAiProxy(
           kind: 'json',
         };
       }
+      const text = json.candidates?.[0]?.content?.parts?.find(part => typeof part.text === 'string')?.text || '';
       return {
         status: 200,
         headers: noStore,
-        body: { text: json.candidates?.[0]?.content?.parts?.[0]?.text || '' },
+        body: { text },
         kind: 'json',
       };
     }
@@ -1222,10 +1231,16 @@ export async function handleTtsProxy(
       );
       if (!resp.ok) {
         await resp.body?.cancel();
+        const msg =
+          resp.status === 401 || resp.status === 403
+            ? 'API-Key ungültig oder ohne Berechtigung.'
+            : resp.status === 429
+              ? 'Anbieter-Kontingent erreicht (429). Bitte später erneut versuchen.'
+              : `ElevenLabs Fehler (${resp.status})`;
         return {
           status: resp.status,
           headers: noStore,
-          body: { error: `ElevenLabs Fehler (${resp.status})` },
+          body: { error: msg },
           kind: 'json',
         };
       }

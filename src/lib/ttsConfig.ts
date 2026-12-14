@@ -1,4 +1,72 @@
-import type { TTSProviderConfig } from '../types/news';
+import type { TTSProviderConfig, TTSScenarioId } from '../types/news';
+
+export interface TTSScenarioMeta {
+  id: TTSScenarioId;
+  defaultSpeed: number;
+  defaultStylePrompt: string;
+  recommendedGoogleModel: string;
+  recommendedGoogleVoice: string;
+  recommendedOpenAIVoice: string;
+  recommendedElevenVoice: string;
+}
+
+export const TTS_SCENARIOS: Record<TTSScenarioId, TTSScenarioMeta> = {
+  article: {
+    id: 'article',
+    defaultSpeed: 1,
+    defaultStylePrompt: 'Clear, calm, articulate editorial newsreader with natural pacing.',
+    recommendedGoogleModel: 'gemini-3.8-flash-lite-tts',
+    recommendedGoogleVoice: 'Kore',
+    recommendedOpenAIVoice: 'sage',
+    recommendedElevenVoice: '21m00Tcm4TlvDq8ikWAM',
+  },
+  briefing: {
+    id: 'briefing',
+    defaultSpeed: 1.05,
+    defaultStylePrompt: 'Crisp, engaging morning radio news anchor delivering a daily briefing.',
+    recommendedGoogleModel: 'gemini-3.8-flash-tts',
+    recommendedGoogleVoice: 'Puck',
+    recommendedOpenAIVoice: 'coral',
+    recommendedElevenVoice: 'onwK4e9ZLuTAKqWW03F9',
+  },
+  focus: {
+    id: 'focus',
+    defaultSpeed: 0.92,
+    defaultStylePrompt: 'Warm, relaxed, unhurried evening narrator for calm longform reading.',
+    recommendedGoogleModel: 'gemini-3.8-flash-lite-tts',
+    recommendedGoogleVoice: 'Charon',
+    recommendedOpenAIVoice: 'cedar',
+    recommendedElevenVoice: 'EXAVITQu4vr4xnSDxMaL',
+  },
+};
+
+export const DEFAULT_TTS_CONFIG: TTSProviderConfig = {
+  provider: 'system',
+  apiKey: '',
+  model: 'gemini-3.8-flash-lite-tts',
+  voice: 'Kore',
+  customEndpoint: '',
+  scenarios: {
+    article: {
+      model: 'gemini-3.8-flash-lite-tts',
+      voice: 'Kore',
+      speed: 1,
+      stylePrompt: TTS_SCENARIOS.article.defaultStylePrompt,
+    },
+    briefing: {
+      model: 'gemini-3.8-flash-tts',
+      voice: 'Puck',
+      speed: 1.05,
+      stylePrompt: TTS_SCENARIOS.briefing.defaultStylePrompt,
+    },
+    focus: {
+      model: 'gemini-3.8-flash-lite-tts',
+      voice: 'Charon',
+      speed: 0.92,
+      stylePrompt: TTS_SCENARIOS.focus.defaultStylePrompt,
+    },
+  },
+};
 
 export const DEPRECATED_TTS_MODEL_IDS: readonly string[] = [
   'gpt-4o-mini-tts',

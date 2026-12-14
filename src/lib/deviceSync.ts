@@ -380,12 +380,13 @@ function mergeSections<T>(
   b: SyncSection<T> | undefined,
   kind: string,
   conflicts: SyncConflict[],
+  now: number,
 ): SyncSection<T> | undefined {
   if (!a) return b;
   if (!b) return a;
   if (JSON.stringify(a.value) === JSON.stringify(b.value)) return syncWinner(a, b) === 'a' ? a : b;
   const winner = syncWinner(a, b) === 'a' ? a : b;
-  conflicts.push({ kind, id: kind, winnerDeviceId: winner.deviceId, at: Math.max(winner.updatedAt, Math.floor(Date.now())) });
+  conflicts.push({ kind, id: kind, winnerDeviceId: winner.deviceId, at: Math.max(winner.updatedAt, Math.floor(now)) });
   return winner;
 }
 
@@ -415,11 +416,9 @@ function mergeEntries<T>(
       continue;
     }
     const winner = syncWinner(left, right) === 'a' ? left : right;
-    const loser = winner === left ? right : left;
     if (JSON.stringify(left.value) !== JSON.stringify(right.value)) {
       conflicts.push({ kind, id, winnerDeviceId: winner.deviceId, at: winner.updatedAt });
     }
-    void loser;
     if (!pruneTombstone(winner, cutoff)) result[id] = winner;
   }
   return result;
@@ -475,16 +474,16 @@ function mergeFirstSeenMap(a: Record<string, number>, b: Record<string, number>)
 export function mergeSyncDocuments(local: SyncDocument, remote: SyncDocument, now = Date.now()): { document: SyncDocument; conflicts: SyncConflict[] } {
   const conflicts: SyncConflict[] = [];
   const sections = {
-    preferences: mergeSections(local.sections.preferences, remote.sections.preferences, 'Einstellungen', conflicts),
-    reader: mergeSections(local.sections.reader, remote.sections.reader, 'Reader', conflicts),
-    theme: mergeSections(local.sections.theme, remote.sections.theme, 'Design', conflicts),
-    notifications: mergeSections(local.sections.notifications, remote.sections.notifications, 'Benachrichtigungen', conflicts),
-    briefing: mergeSections(local.sections.briefing, remote.sections.briefing, 'Tagesbriefing', conflicts),
-    androidAuto: mergeSections(local.sections.androidAuto, remote.sections.androidAuto, 'Android Auto', conflicts),
-    ai: mergeSections(local.sections.ai, remote.sections.ai, 'KI', conflicts),
-    tts: mergeSections(local.sections.tts, remote.sections.tts, 'Vorlesen', conflicts),
-    flags: mergeSections(local.sections.flags, remote.sections.flags, 'Wiedergabe', conflicts),
-    bookmarkCollections: mergeSections(local.sections.bookmarkCollections, remote.sections.bookmarkCollections, 'Lesezeichen-Ordner', conflicts),
+    preferences: mergeSections(local.sections.preferences, remote.sections.preferences, 'Einstellungen', conflicts, now),
+    reader: mergeSections(local.sections.reader, remote.sections.reader, 'Reader', conflicts, now),
+    theme: mergeSections(local.sections.theme, remote.sections.theme, 'Design', conflicts, now),
+    notifications: mergeSections(local.sections.notifications, remote.sections.notifications, 'Benachrichtigungen', conflicts, now),
+    briefing: mergeSections(local.sections.briefing, remote.sections.briefing, 'Tagesbriefing', conflicts, now),
+    androidAuto: mergeSections(local.sections.androidAuto, remote.sections.androidAuto, 'Android Auto', conflicts, now),
+    ai: mergeSections(local.sections.ai, remote.sections.ai, 'KI', conflicts, now),
+    tts: mergeSections(local.sections.tts, remote.sections.tts, 'Vorlesen', conflicts, now),
+    flags: mergeSections(local.sections.flags, remote.sections.flags, 'Wiedergabe', conflicts, now),
+    bookmarkCollections: mergeSections(local.sections.bookmarkCollections, remote.sections.bookmarkCollections, 'Lesezeichen-Ordner', conflicts, now),
   };
 
   const liked = mergeSets(local.liked, remote.liked, 'Like', conflicts, now);
@@ -495,12 +494,13 @@ export function mergeSyncDocuments(local: SyncDocument, remote: SyncDocument, no
     const l = liked[id];
     const d = disliked[id];
     if (!l || !d || l.deletedAt !== undefined || d.deletedAt !== undefined) continue;
-    if (syncWinner(l, d) === 'a') {
+    const winner = syncWinner(l, d) === 'a' ? l : d;
+    if (winner === l) {
       disliked[id] = { updatedAt: l.updatedAt, deviceId: l.deviceId, deletedAt: l.updatedAt };
     } else {
       liked[id] = { updatedAt: d.updatedAt, deviceId: d.deviceId, deletedAt: d.updatedAt };
     }
-    conflicts.push({ kind: 'Like/Dislike', id, winnerDeviceId: Math.max(l.updatedAt, d.updatedAt) === l.updatedAt ? l.deviceId : d.deviceId, at: Math.max(l.updatedAt, d.updatedAt) });
+    conflicts.push({ kind: 'Like/Dislike', id, winnerDeviceId: winner.deviceId, at: Math.max(l.updatedAt, d.updatedAt) });
   }
 
   const readingProgress: Record<string, ReadingProgressEntry> = {};
@@ -637,7 +637,7 @@ export function materializeSyncDocument(doc: SyncDocument): MaterializedSyncStat
 }
 
 /** Schreibt nach einem Abgleich den Ledger aus dem zusammengeführten Dokument neu. */
-export function ledgerFromDocument(doc: SyncDocument, previous: SyncLedger): SyncLedger {
+export function ledgerFromDocument(doc: SyncDocument, previous: SyncLedger, now = Date.now()): SyncLedger {
   const fpOf = (value: unknown) => fingerprint(value);
   const fromEntries = <T>(entries: Record<string, SyncEntry<T>>, fp: (v: unknown) => string): Record<string, SyncLedgerEntry> => {
     const out: Record<string, SyncLedgerEntry> = {};
@@ -679,7 +679,7 @@ export function ledgerFromDocument(doc: SyncDocument, previous: SyncLedger): Syn
     trackedKeywords: fromSet(doc.trackedKeywords),
     readingQueue: fromSet(doc.readingQueue),
     dismissedUnsubscribe: fromSet(doc.dismissedUnsubscribe),
-    lastSyncAt: Date.now(),
+    lastSyncAt: now,
   };
 }
 
@@ -863,7 +863,8 @@ export function parsePairingPayload(text: string): SyncPeer | null {
     const data = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
     if (data.v !== 1 || typeof data.url !== 'string' || typeof data.token !== 'string') return null;
     const url = data.url.replace(/\/+$/, '');
-    new URL(url);
+    const parsedUrl = new URL(url);
+    if (!['http:', 'https:'].includes(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password) return null;
     if (!/^[\w-]{16,}$/.test(data.token)) return null;
     return {
       url,

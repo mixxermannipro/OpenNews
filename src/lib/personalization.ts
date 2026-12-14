@@ -374,15 +374,16 @@ export function recordArticleRead(
   }
   const regionCode = normalizeRegionCode(source?.region);
   const format = inferArticleFormat(article, source);
+  const decayed = decayProfileWeights(profile, nowMs);
   return {
-    ...profile,
-    readIds: [article.id, ...profile.readIds].slice(0, 600),
+    ...decayed,
+    readIds: [article.id, ...decayed.readIds].slice(0, 600),
     sourceLastOpenedAt: nextLastOpened,
     dismissedUnsubscribeIds: nextDismissed,
-    formatWeights: adjustWeight(profile.formatWeights, format, 0.25),
+    formatWeights: adjustWeight(decayed.formatWeights, format, 0.25),
     regionWeights: regionCode
-      ? adjustWeight(profile.regionWeights, regionCode, 0.2)
-      : (profile.regionWeights ?? {}),
+      ? adjustWeight(decayed.regionWeights, regionCode, 0.2)
+      : (decayed.regionWeights ?? {}),
   };
 }
 
@@ -573,7 +574,8 @@ export function scoreArticle(
     return { article, score: -100, reason: 'Weniger davon' };
   }
 
-  const publishedMs = Date.parse(article.publishedAt) || nowMs;
+  const parsedPublishedMs = Date.parse(article.publishedAt);
+  const publishedMs = Number.isNaN(parsedPublishedMs) ? nowMs : parsedPublishedMs;
   const ageHours = Math.max(0, (nowMs - publishedMs) / (1000 * 60 * 60));
   const freshness = 12 * Math.exp(-ageHours / 20);
   const topicScore = 3 * Math.tanh((profile.topicWeights[article.category] ?? 0) / 6);
@@ -866,23 +868,4 @@ export function generateLocalExtractiveSummary(article: NewsArticle, lang: strin
     providerLabel: 'Lokale Vorschau',
     generatedAt: new Date().toISOString(),
   };
-}
-
-export function formatRelativeTimeDe(isoDate: string, nowMs: number = Date.now()): string {
-  const ts = Date.parse(isoDate);
-  if (Number.isNaN(ts)) return 'Gerade eben';
-  const diffMin = Math.max(1, Math.floor((nowMs - ts) / 60000));
-  if (diffMin < 60) return `Vor ${diffMin} Min.`;
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return `Vor ${diffHours} Std.`;
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays === 1) return 'Gestern';
-  return `Vor ${diffDays} Tagen`;
-}
-
-export function getTimeGreetingDe(date: Date = new Date()): string {
-  const h = date.getHours();
-  if (h >= 5 && h < 11) return 'Guten Morgen';
-  if (h >= 11 && h < 18) return 'Guten Tag';
-  return 'Guten Abend';
 }

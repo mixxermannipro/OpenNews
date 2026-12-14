@@ -214,6 +214,7 @@ export function useNotifications({
         if (perm === 'denied') {
           setPushPermissionDenied(true);
           setPushStatus(t('notifBrowserBlocked'));
+          return;
         } else if (perm === 'granted') {
           setPushPermissionDenied(false);
           setPushStatus(t('notifBrowserEnabled'));

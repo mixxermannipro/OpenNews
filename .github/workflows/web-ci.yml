@@ -42,6 +42,8 @@ jobs:
             if (!/^\/\*[\s\S]*?^\s*Content-Security-Policy:/m.test(h)) throw new Error('Missing root CSP on /*');
             if (!/^\/app\/\*[\s\S]*?^\s*!\s*Content-Security-Policy/m.test(h)) throw new Error('Missing detached CSP under /app/*');
             if (!/^\/app\/\*[\s\S]*?^\s*!\s*Referrer-Policy/m.test(h)) throw new Error('Missing detached Referrer-Policy under /app/*');
+            if (!/^\/app\/\*[\s\S]*?^\s*!\s*Permissions-Policy/m.test(h)) throw new Error('Missing detached Permissions-Policy under /app/*');
+            if (!/^\/app\/\*[\s\S]*?^\s*Permissions-Policy:\s*camera=\(self\)/m.test(h)) throw new Error('Missing camera=(self) Permissions-Policy under /app/*');
             if (!/Strict-Transport-Security:/m.test(h)) throw new Error('Missing HSTS header');
             if (!/form-action 'self'/.test(h)) throw new Error('Missing form-action on /app/*');
           "

@@ -19,6 +19,8 @@ path = [
   "apps/website/public/og/opennews.jpg",
   "native/android/**/ic_launcher*.png",
   "native/android/**/ic_launcher*.webp",
+  "assets/icon/**",
+  "native/ios/AppIcon.appiconset/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Manuel Blasaditsch"

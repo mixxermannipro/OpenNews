@@ -149,5 +149,5 @@ export function useArticleStorage<T>(key: string, initialValue: T) {
     });
   }, []);
 
-  return [snapshot.value, update, failed, loaded.current] as const;
+  return [snapshot.value, update, failed, snapshot.ready] as const;
 }

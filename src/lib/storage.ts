@@ -126,5 +126,9 @@ export function safeStorageSet(
   value: unknown,
   storage: Storage | null = getLocal(),
 ): { ok: boolean; recovered: boolean; quotaExceeded: boolean } {
-  return safeStorageSetRaw(key, JSON.stringify(value), storage);
+  try {
+    return safeStorageSetRaw(key, JSON.stringify(value), storage);
+  } catch {
+    return { ok: false, recovered: false, quotaExceeded: false };
+  }
 }
