@@ -1,5 +1,5 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { Check, Layers, Plus, X } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import type { ReaderCopy } from '../../lib/readerCopy';
 import type { NewsArticle } from '../../types/news';
@@ -23,6 +23,10 @@ export function ReaderHeader({
   resumeBannerPct,
   onBackToTop,
   onDismissResumeBanner,
+  perspectiveCount = 0,
+  onJumpToPerspectives,
+  isSourceSubscribed,
+  onToggleSubscribeSource,
   copy,
 }: {
   article: NewsArticle;
@@ -42,9 +46,42 @@ export function ReaderHeader({
   resumeBannerPct: number | null;
   onBackToTop: () => void;
   onDismissResumeBanner: () => void;
+  perspectiveCount?: number;
+  onJumpToPerspectives?: () => void;
+  isSourceSubscribed?: boolean;
+  onToggleSubscribeSource?: (sourceId: string) => void;
   copy: ReaderCopy;
 }) {
   const { t, formatRelative, formatHeaderDate } = useI18n();
+
+  const followButton = onToggleSubscribeSource && article.sourceId ? (
+    <button
+      type="button"
+      data-testid="reader-follow-source-btn"
+      aria-pressed={Boolean(isSourceSubscribed)}
+      onClick={() => onToggleSubscribeSource(article.sourceId)}
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+        isSourceSubscribed
+          ? 'bg-[var(--control)] text-[var(--ink)]'
+          : 'bg-[var(--accent-soft)] text-[var(--accent)] hover:opacity-90'
+      }`}
+    >
+      {isSourceSubscribed ? <Check size={11} aria-hidden="true" /> : <Plus size={11} aria-hidden="true" />}
+      <span>{isSourceSubscribed ? t('readerFollowingSource') : t('readerFollowSource')}</span>
+    </button>
+  ) : null;
+
+  const perspectiveJumpPill = perspectiveCount >= 2 && onJumpToPerspectives ? (
+    <button
+      type="button"
+      data-testid="reader-perspectives-jump"
+      onClick={onJumpToPerspectives}
+      className="inline-flex items-center gap-1 rounded-full bg-[var(--control)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)] hover:opacity-85"
+    >
+      <Layers size={11} aria-hidden="true" />
+      <span>{t('readerPerspectivesJump', { count: perspectiveCount })}</span>
+    </button>
+  ) : null;
 
   const translationNotice = translate ? (
     <div className="mt-3 text-sm" role="status">
@@ -71,6 +108,7 @@ export function ReaderHeader({
                 size="h-4 w-4 rounded-[3px] text-[7px]"
               />
               {article.sourceName}
+              {followButton}
             </span>
             <span>{formatHeaderDate(new Date(article.publishedAt || Date.now()))}</span>
           </div>
@@ -102,6 +140,7 @@ export function ReaderHeader({
                 <span className="text-[var(--accent)]">{t('readerOfflineReady')}</span>
               </>
             )}
+            {perspectiveJumpPill}
           </div>
         </header>
       ) : (
@@ -121,7 +160,7 @@ export function ReaderHeader({
 
           {translationNotice}
 
-          <div className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-[var(--line)] pb-4 text-xs text-[var(--muted)] tabular-nums">
+          <div className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-[var(--line)] pb-4 text-xs text-[var(--muted)] tabular-nums">
             <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink)]">
               <SourceIcon
                 source={{ id: article.sourceId, shortCode: article.sourceShortCode, accentColor: article.sourceColor }}
@@ -129,6 +168,7 @@ export function ReaderHeader({
               />
               {article.sourceName}
             </span>
+            {followButton}
             {article.author && (
               <>
                 <span aria-hidden="true">·</span>
@@ -145,6 +185,7 @@ export function ReaderHeader({
                 <span className="font-medium text-[var(--accent)]">{t('readerOfflineReady')}</span>
               </>
             )}
+            {perspectiveJumpPill}
           </div>
         </>
       )}
