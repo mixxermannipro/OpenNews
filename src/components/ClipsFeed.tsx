@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { safeHref } from '../lib/contentIdentity';
+import { safeHref } from '../lib/reader/contentIdentity';
 import type { AppLanguage, NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
 import {
   buildClipsPlaylist,
@@ -24,10 +24,10 @@ import {
   resolveClipStep,
   type ClipsFeedMode,
   type MediaEntry,
-} from '../lib/clipsEngine';
-import type { UserRegion } from '../lib/regionFormat';
-import { useI18n } from '../lib/i18n';
-import { shareArticle } from '../lib/shareArticle';
+} from '../lib/search/clipsEngine';
+import type { UserRegion } from '../lib/i18n/regionFormat';
+import { useI18n } from '../lib/i18n/i18n';
+import { shareArticle } from '../lib/platform/shareArticle';
 import { ArticleImage } from './ArticleImage';
 import { MediaPlayer } from './MediaPlayer';
 import { SourceIcon } from './SourceIcon';

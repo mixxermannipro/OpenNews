@@ -71,8 +71,8 @@ async function collectBundleBreakdown() {
     ['ArticleReaderModal', 'src/components/ArticleReaderModal.tsx'],
     ['MiniAudioPlayer', 'src/components/MiniAudioPlayer.tsx'],
     ['AudioBriefing', 'src/components/AudioBriefing.tsx'],
-    ['Locale DE', 'src/lib/locales/de.ts'],
-    ['Locale EN', 'src/lib/locales/en.ts'],
+    ['Locale DE', 'src/lib/i18n/locales/de.ts'],
+    ['Locale EN', 'src/lib/i18n/locales/en.ts'],
   ];
 
   const routes = [];

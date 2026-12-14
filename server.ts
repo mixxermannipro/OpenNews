@@ -1,7 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
-import { fetchPublic, readPublicText } from './src/lib/publicHttp.ts';
+import { fetchPublic, readPublicText } from './src/lib/api/publicHttp.ts';
 import {
   ArticleExtractHttpError,
   checkApiOrigin,
@@ -18,14 +18,14 @@ import {
   RATE_LIMIT_TTS,
   type ApiResult,
   type ApiRuntimeDeps,
-} from './src/lib/apiCore.ts';
+} from './src/lib/api/index.ts';
 import {
   createArticleExtractRunner,
   type ArticleExtractLimits,
-} from './src/lib/articleExtractPool.ts';
-import { hasPaywallMarkup, hasRobotsNoArchiveOrNoAi } from './src/lib/publisherPolicy.ts';
-import { SyncHostStore } from './src/lib/syncHostStore.ts';
-import { SYNC_MAX_DOCUMENT_BYTES } from './src/lib/deviceSync.ts';
+} from './src/lib/reader/articleExtractPool.ts';
+import { hasPaywallMarkup, hasRobotsNoArchiveOrNoAi } from './src/lib/api/publisherPolicy.ts';
+import { SyncHostStore } from './src/lib/api/syncHostStore.ts';
+import { SYNC_MAX_DOCUMENT_BYTES } from './src/lib/storage/deviceSync.ts';
 import { networkInterfaces } from 'node:os';
 import fs from 'node:fs';
 import http from 'node:http';

@@ -6,21 +6,21 @@ import {
   buildArticleSearchIndex,
   searchIndexedArticles,
   type ArticleMatchField,
-} from '../lib/articleSearch';
-import { getDiscoverCopy, type DiscoverExtraCopy } from '../lib/discoverCopy';
+} from '../lib/search/articleSearch';
+import { getDiscoverCopy, type DiscoverExtraCopy } from '../lib/i18n/discoverCopy';
 import {
   extractLiveSearchSuggestions,
   type DiscoverSort,
-} from '../lib/discoverEngine';
-import { readAllOfflineArticleTexts } from '../lib/offlineArticle';
-import { RADIO_STATIONS, buildRadioAudioTrack } from '../lib/radioCatalog';
+} from '../lib/search/discoverEngine';
+import { readAllOfflineArticleTexts } from '../lib/reader/offlineArticle';
+import { RADIO_STATIONS, buildRadioAudioTrack } from '../lib/audio/radioCatalog';
 import {
   buildUnifiedIndex,
   getEmptySearchSuggestions,
   searchUnified,
   type UnifiedResultType,
-} from '../lib/unifiedSearch';
-import { useI18n, type TranslationKey } from '../lib/i18n';
+} from '../lib/search/unifiedSearch';
+import { useI18n, type TranslationKey } from '../lib/i18n/i18n';
 import { CompactArticleCard } from './ArticleCards';
 import type { ActiveAudioTrack } from './MiniAudioPlayer';
 import { SourceIcon } from './SourceIcon';

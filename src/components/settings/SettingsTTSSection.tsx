@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Eye, EyeOff, KeyRound, Volume2 } from 'lucide-react';
 import type { AIProviderConfig, TTSProviderConfig, TTSProviderId, TTSScenarioId } from '../../types/news';
-import { claimAudioChannel, releaseAudioChannel } from '../../lib/audioCoordinator';
+import { claimAudioChannel, releaseAudioChannel } from '../../lib/audio/audioCoordinator';
 import {
   buildProviderDefaults,
   getTTSProviderMeta,
@@ -10,9 +10,9 @@ import {
   resolveEffectiveTTSApiKey,
   synthesizeSpeechBlob,
   TTS_PROVIDERS,
-} from '../../lib/ttsClient';
-import { useI18n } from '../../lib/i18n';
-import { getSettingsCopy } from '../../lib/settingsCopy';
+} from '../../lib/audio/ttsClient';
+import { useI18n } from '../../lib/i18n/i18n';
+import { getSettingsCopy } from '../../lib/i18n/settingsCopy';
 
 interface SettingsTTSSectionProps {
   ttsConfig: TTSProviderConfig;

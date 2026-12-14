@@ -1,5 +1,5 @@
 import { ReaderAudioBar } from './ReaderAudioBar';
-import { resolveSummaryStyle } from '../lib/summaryStyles';
+import { resolveSummaryStyle } from '../lib/ai/summaryStyles';
 import { useReaderKeyboard } from './reader/useReaderKeyboard';
 import { ReaderToolbar } from './reader/ReaderToolbar';
 import { ReaderHeader } from './reader/ReaderHeader';
@@ -7,11 +7,11 @@ import { ReaderChapterBar } from './reader/ReaderChapterBar';
 import { ReaderPaywallNotice } from './reader/ReaderPaywallNotice';
 import { ReaderSummaryDialog } from './reader/ReaderSummaryDialog';
 import { Capacitor } from '@capacitor/core';
-import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
-import { splitTextWithHighlights } from '../lib/readerHighlights';
-import { isOfflineStorageSupported, readOfflineArticle, removeOfflineArticle, storeOfflineArticle } from '../lib/offlineArticle';
-import { extractNativeArticle } from '../lib/nativeFeed';
-import { recipientHostOf, recordTransfer } from '../lib/transparencyLog';
+import { claimAudioChannel, releaseAudioChannel } from '../lib/audio/audioCoordinator';
+import { splitTextWithHighlights } from '../lib/reader/readerHighlights';
+import { isOfflineStorageSupported, readOfflineArticle, removeOfflineArticle, storeOfflineArticle } from '../lib/reader/offlineArticle';
+import { extractNativeArticle } from '../lib/feeds/nativeFeed';
+import { recipientHostOf, recordTransfer } from '../lib/storage/transparencyLog';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -37,7 +37,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import type { BookmarkCollectionsState } from '../lib/bookmarkCollections';
+import type { BookmarkCollectionsState } from '../lib/storage/bookmarkCollections';
 import type {
   AIProviderConfig,
   AISummaryResult,
@@ -47,26 +47,26 @@ import type {
   ThemeMode,
   TTSProviderConfig,
 } from '../types/news';
-import type { TextScale } from '../lib/preferences';
-import { analyzeArticleWithBYOK, createArticleContext, hasCloudAI } from '../lib/aiClient';
-import { hasCloudTTS, prefetchSpeechClip, splitSpeechChunks, synthesizeSpeechBlob } from '../lib/ttsClient';
-import { generateLocalExtractiveSummary } from '../lib/personalization';
-import { useI18n, type TranslationKey } from '../lib/i18n';
-import { trackNavigationScroll } from '../lib/scrollNavigation';
-import { computeReadingProgress } from '../lib/pullPhysics';
-import { classifyArticleType, type EditorialArticleType } from '../lib/localEditorialAI';
-import { findPriorCoverage, findRelatedMediaForArticle, type RelatedMediaLink } from '../lib/relatedMedia';
+import type { TextScale } from '../lib/storage/preferences';
+import { analyzeArticleWithBYOK, createArticleContext, hasCloudAI } from '../lib/ai/aiClient';
+import { hasCloudTTS, prefetchSpeechClip, splitSpeechChunks, synthesizeSpeechBlob } from '../lib/audio/ttsClient';
+import { generateLocalExtractiveSummary } from '../lib/search/personalization';
+import { useI18n, type TranslationKey } from '../lib/i18n/i18n';
+import { trackNavigationScroll } from '../lib/ui/scrollNavigation';
+import { computeReadingProgress } from '../lib/ui/pullPhysics';
+import { classifyArticleType, type EditorialArticleType } from '../lib/ai/localEditorialAI';
+import { findPriorCoverage, findRelatedMediaForArticle, type RelatedMediaLink } from '../lib/audio/relatedMedia';
 import {
   buildSpeechBlocks,
   selectFreeAlternatives,
   type ArticleHighlight,
-} from '../lib/readerExtras';
-import { getReaderCopy } from '../lib/readerCopy';
-import { isLikelyPaywalledArticle } from '../lib/publisherPolicy';
+} from '../lib/reader/readerExtras';
+import { getReaderCopy } from '../lib/i18n/readerCopy';
+import { isLikelyPaywalledArticle } from '../lib/api/publisherPolicy';
 import { ArticleImage } from './ArticleImage';
-import { shareArticle } from '../lib/shareArticle';
-import { translateToGerman } from '../lib/localTranslation';
-import { safeHref } from '../lib/contentIdentity';
+import { shareArticle } from '../lib/platform/shareArticle';
+import { translateToGerman } from '../lib/ai/localTranslation';
+import { safeHref } from '../lib/reader/contentIdentity';
 import { ArticleMedia } from './ArticleMedia';
 import { MediaPlayer } from './MediaPlayer';
 

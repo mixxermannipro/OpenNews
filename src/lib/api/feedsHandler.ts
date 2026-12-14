@@ -1,0 +1,290 @@
+import {
+  buildFallbackFeedCandidates,
+  detectFeedFormat,
+  extractAlternateFeeds,
+  normalizeDiscoverUrl,
+  resolveYouTubeChannelFeed,
+  type DiscoveredFeedItem,
+} from '../feeds/feedDiscovery.ts';
+import { mapWithConcurrency as runWithConcurrency, slimFeedArticle } from '../feeds/feedRefresh.ts';
+import { isSafeHttpUrl } from './publicHttpUrl.ts';
+import { OPENNEWS_USER_AGENT } from './publisherPolicy.ts';
+import { parseFeedPayload, repairTruncatedFeedXml } from '../feeds/rssParser.ts';
+import type { NewsArticle, NewsSource } from '../../types/news.ts';
+import { BROWSER_RETRY_USER_AGENT, type ApiResult, type ApiRuntimeDeps } from './types.ts';
+
+export { runWithConcurrency };
+
+export interface FeedCacheEntry {
+  rawText: string;
+  etag?: string;
+  lastModified?: string;
+  fresh: boolean;
+}
+
+export async function handleFeedsFetch(
+  body: Record<string, unknown> | null,
+  deps: ApiRuntimeDeps,
+  options: {
+    signal?: AbortSignal;
+    concurrency?: number;
+    onSourceResult?: (source: NewsSource, response: Response, articles: NewsArticle[]) => void;
+    getCached?: (source: NewsSource) => NewsArticle[] | undefined;
+    getCachedRaw?: (normalizedUrl: string) => string | undefined;
+    getCachedEntry?: (normalizedUrl: string) => FeedCacheEntry | undefined;
+    onRawFeed?: (normalizedUrl: string, rawText: string, validators?: { etag?: string; lastModified?: string }) => void;
+    onNotModified?: (normalizedUrl: string) => void;
+  } = {},
+): Promise<ApiResult> {
+  const feeds = Array.isArray(body?.feeds) ? (body.feeds as Array<NewsSource & { etag?: string; lastModified?: string }>) : [];
+  if (feeds.length === 0) {
+    return { status: 200, body: { articles: [], feedStatuses: [] }, kind: 'json' };
+  }
+
+  const limitedFeeds = feeds.slice(0, 20);
+  const concurrency = Math.max(1, Math.min(options.concurrency ?? 5, 5));
+  const results = await runWithConcurrency(
+    limitedFeeds,
+    concurrency,
+    async (source) => {
+      if (options.signal?.aborted) {
+        return {
+          sourceId: typeof source?.id === 'string' ? source.id : 'unknown',
+          ok: false,
+          count: 0,
+          articles: [] as NewsArticle[],
+        };
+      }
+      if (
+        !source
+        || typeof source !== 'object'
+        || typeof source.id !== 'string'
+        || typeof source.url !== 'string'
+        || !isSafeHttpUrl(source.url)
+      ) {
+        return {
+          sourceId: typeof source?.id === 'string' ? source.id : 'unknown',
+          ok: false,
+          count: 0,
+          articles: [] as NewsArticle[],
+        };
+      }
+      const normalizedUrl = new URL(source.url).href;
+      const cachedEntry = options.getCachedEntry?.(normalizedUrl);
+      if (cachedEntry?.fresh) {
+        const articles = parseFeedPayload(cachedEntry.rawText, source).map(slimFeedArticle);
+        return {
+          sourceId: source.id,
+          ok: true,
+          count: articles.length,
+          etag: cachedEntry.etag,
+          lastModified: cachedEntry.lastModified,
+          articles,
+        };
+      }
+      const cachedRaw = options.getCachedRaw?.(normalizedUrl);
+      if (cachedRaw !== undefined) {
+        const articles = parseFeedPayload(cachedRaw, source).map(slimFeedArticle);
+        return { sourceId: source.id, ok: true, count: articles.length, articles };
+      }
+      const cached = options.getCached?.(source);
+      if (cached) {
+        return { sourceId: source.id, ok: true, count: cached.length, articles: cached };
+      }
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5500);
+      const onOuterAbort = () => controller.abort();
+      options.signal?.addEventListener('abort', onOuterAbort, { once: true });
+      try {
+        const headers: Record<string, string> = {
+          'User-Agent': OPENNEWS_USER_AGENT,
+          Accept: 'application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml, */*',
+          'Accept-Language': 'de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7',
+        };
+        const ifNoneMatch = cachedEntry?.etag || (typeof source.etag === 'string' ? source.etag.trim() : '');
+        const ifModifiedSince = cachedEntry?.lastModified || (typeof source.lastModified === 'string' ? source.lastModified.trim() : '');
+        if (ifNoneMatch) headers['If-None-Match'] = ifNoneMatch;
+        if (ifModifiedSince) headers['If-Modified-Since'] = ifModifiedSince;
+
+        let response = await deps.fetchPublic(source.url, {
+          signal: controller.signal,
+          headers,
+        });
+        // Issue #260: Manche Verlage blockieren unsere Kennung mit 403, antworten aber auf Browser-UA
+        if (response.status === 403) {
+          await response.body?.cancel().catch(() => {});
+          response = await deps.fetchPublic(source.url, {
+            signal: controller.signal,
+            headers: { ...headers, 'User-Agent': BROWSER_RETRY_USER_AGENT },
+          });
+        }
+        if (response.status === 304) {
+          await response.body?.cancel();
+          options.onNotModified?.(normalizedUrl);
+          if (cachedEntry?.rawText !== undefined) {
+            const articles = parseFeedPayload(cachedEntry.rawText, source).map(slimFeedArticle);
+            return {
+              sourceId: source.id,
+              ok: true,
+              count: articles.length,
+              notModified: true,
+              etag: response.headers.get('etag') || cachedEntry.etag,
+              lastModified: response.headers.get('last-modified') || cachedEntry.lastModified,
+              articles,
+            };
+          }
+          return {
+            sourceId: source.id,
+            ok: true,
+            count: 0,
+            notModified: true,
+            etag: response.headers.get('etag') || ifNoneMatch || undefined,
+            lastModified: response.headers.get('last-modified') || ifModifiedSince || undefined,
+            articles: [] as NewsArticle[],
+          };
+        }
+        if (!response.ok) {
+          await response.body?.cancel();
+          return { sourceId: source.id, ok: false, count: 0, articles: [] as NewsArticle[] };
+        }
+        const rawText = repairTruncatedFeedXml(
+          await deps.readPublicText(response, 1_800_000, { truncateOnLimit: true }),
+        );
+        const etag = response.headers.get('etag')?.trim() || undefined;
+        const lastModified = response.headers.get('last-modified')?.trim() || undefined;
+        options.onRawFeed?.(normalizedUrl, rawText, { etag, lastModified });
+        const articles = parseFeedPayload(rawText, source).map(slimFeedArticle);
+        options.onSourceResult?.(source, response, articles);
+        return {
+          sourceId: source.id,
+          ok: true,
+          count: articles.length,
+          etag,
+          lastModified,
+          articles,
+        };
+      } catch {
+        return { sourceId: source.id, ok: false, count: 0, articles: [] as NewsArticle[] };
+      } finally {
+        clearTimeout(timeout);
+        options.signal?.removeEventListener('abort', onOuterAbort);
+      }
+    },
+  );
+
+  const allArticles = results.flatMap((r) => r.articles);
+  const feedStatuses = results.map(({ sourceId, ok, count, notModified, etag, lastModified }) => ({
+    sourceId,
+    ok,
+    count,
+    ...(notModified ? { notModified: true } : {}),
+    ...(etag ? { etag } : {}),
+    ...(lastModified ? { lastModified } : {}),
+  }));
+  return {
+    status: 200,
+    headers: { 'Cache-Control': 'no-store' },
+    body: { articles: allArticles, feedStatuses },
+    kind: 'json',
+  };
+}
+
+export async function handleFeedsDiscover(rawQueryInput: string, deps: ApiRuntimeDeps): Promise<ApiResult> {
+  const normalizedUrl = normalizeDiscoverUrl(rawQueryInput);
+  if (!normalizedUrl || !isSafeHttpUrl(normalizedUrl)) {
+    return { status: 200, body: { discovered: [] }, kind: 'json' };
+  }
+
+  const directYouTube = resolveYouTubeChannelFeed(normalizedUrl);
+  if (directYouTube) {
+    return { status: 200, body: { discovered: [directYouTube] }, kind: 'json' };
+  }
+
+  const validatePublicUrl = (candidate: string): string | null => (isSafeHttpUrl(candidate) ? candidate : null);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const resp = await deps.fetchPublic(normalizedUrl, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': OPENNEWS_USER_AGENT,
+        Accept: 'text/html,application/rss+xml,application/atom+xml,application/feed+json,application/xml,text/xml',
+      },
+    });
+    if (!resp.ok) {
+      await resp.body?.cancel();
+      return { status: 200, body: { discovered: [] }, kind: 'json' };
+    }
+
+    const contentType = resp.headers.get('content-type') || '';
+    const finalUrl = resp.url && isSafeHttpUrl(resp.url) ? resp.url : normalizedUrl;
+    const body = await deps.readPublicText(resp);
+    const discovered: DiscoveredFeedItem[] = [];
+
+    const directFormat = detectFeedFormat(contentType, body);
+    if (directFormat) {
+      const hostName = new URL(finalUrl).hostname.replace(/^www\./, '');
+      discovered.push({ name: hostName, url: finalUrl, format: directFormat });
+    } else {
+      const youtubeFeed = resolveYouTubeChannelFeed(finalUrl, body);
+      if (youtubeFeed) {
+        discovered.push(youtubeFeed);
+      } else {
+        discovered.push(...extractAlternateFeeds(body, finalUrl, validatePublicUrl));
+      }
+      if (discovered.length === 0) {
+        const fallbackCandidates = buildFallbackFeedCandidates(finalUrl, validatePublicUrl);
+        const hostLabel = new URL(finalUrl).hostname.replace(/^www\./, '');
+        const probed = await Promise.all(
+          fallbackCandidates.map(async (candidateUrl): Promise<DiscoveredFeedItem | null> => {
+            const probeController = new AbortController();
+            const onOuterAbort = () => probeController.abort();
+            if (controller.signal.aborted) {
+              probeController.abort();
+            } else {
+              controller.signal.addEventListener('abort', onOuterAbort, { once: true });
+            }
+            const probeTimer = setTimeout(() => probeController.abort(), 3000);
+            try {
+              const probeResp = await deps.fetchPublic(candidateUrl, {
+                signal: probeController.signal,
+                headers: {
+                  'User-Agent': OPENNEWS_USER_AGENT,
+                  Accept: 'application/rss+xml,application/atom+xml,application/feed+json,application/xml,text/xml',
+                },
+              });
+              if (!probeResp.ok) {
+                await probeResp.body?.cancel();
+                return null;
+              }
+              const probeCt = probeResp.headers.get('content-type') || '';
+              const probeBody = await deps.readPublicText(probeResp, 256_000, { truncateOnLimit: true });
+              const fmt = detectFeedFormat(probeCt, probeBody);
+              if (!fmt) return null;
+              const resolvedUrl = probeResp.url && isSafeHttpUrl(probeResp.url) ? probeResp.url : candidateUrl;
+              return { name: hostLabel, url: resolvedUrl, format: fmt };
+            } catch {
+              return null;
+            } finally {
+              clearTimeout(probeTimer);
+              controller.signal.removeEventListener('abort', onOuterAbort);
+            }
+          }),
+        );
+        for (const item of probed) {
+          if (item) discovered.push(item);
+        }
+      }
+    }
+
+    const unique = discovered.filter(
+      (item, idx, arr) => arr.findIndex((x) => x.url === item.url) === idx,
+    );
+    return { status: 200, body: { discovered: unique.slice(0, 6) }, kind: 'json' };
+  } catch {
+    return { status: 200, body: { discovered: [] }, kind: 'json' };
+  } finally {
+    clearTimeout(timeout);
+  }
+}

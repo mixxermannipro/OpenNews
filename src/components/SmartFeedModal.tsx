@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import type { NewsArticle, NewsSource } from '../types/news';
-import { useI18n } from '../lib/i18n';
-import { TOPICS } from '../lib/preferences';
+import { useI18n } from '../lib/i18n/i18n';
+import { TOPICS } from '../lib/storage/preferences';
 import {
   createSmartFeed,
   evaluateSmartFeed,
   parseKeywordInput,
   type SmartFeed,
   type SmartFeedCategory,
-} from '../lib/smartFeeds';
+} from '../lib/search/smartFeeds';
 
 interface SmartFeedModalProps {
   initial?: SmartFeed | null;

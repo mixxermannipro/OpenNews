@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider } from '../../lib/i18n';
-import { createDefaultProfile } from '../../lib/personalization';
-import type { HomeStory } from '../../lib/newsFeed';
+import { I18nProvider } from '../../lib/i18n/i18n';
+import { createDefaultProfile } from '../../lib/search/personalization';
+import type { HomeStory } from '../../lib/feeds/newsFeed';
 import type { NewsArticle } from '../../types/news';
 import { HomeView } from '../HomeView';
 

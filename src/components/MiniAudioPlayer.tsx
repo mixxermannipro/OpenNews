@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink, Headphones, ListMusic, Moon, Pause, Play, Radio, RotateCcw, RotateCw, SkipForward, Trash2, X } from 'lucide-react';
-import type { PlayableMedia } from '../lib/articleMedia';
-import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
-import { safeHref } from '../lib/contentIdentity';
-import { triggerHaptic } from '../lib/haptics';
-import { useI18n } from '../lib/i18n';
-import { getMediaCopy } from '../lib/mediaCopy';
+import type { PlayableMedia } from '../lib/reader/articleMedia';
+import { claimAudioChannel, releaseAudioChannel } from '../lib/audio/audioCoordinator';
+import { safeHref } from '../lib/reader/contentIdentity';
+import { triggerHaptic } from '../lib/platform/haptics';
+import { useI18n } from '../lib/i18n/i18n';
+import { getMediaCopy } from '../lib/i18n/mediaCopy';
 import {
   addNativeAudioListener,
   isNativeAudioAvailable,
@@ -17,9 +17,9 @@ import {
   setNativeAudioSpeed,
   stopNativeAudio,
   type NativeAudioPlaybackState,
-} from '../lib/nativeAudio';
+} from '../lib/audio/nativeAudio';
 import type { AIProviderConfig, NewsArticle } from '../types/news';
-import { safeStorageGetRaw, safeStorageSetRaw } from '../lib/storage';
+import { safeStorageGetRaw, safeStorageSetRaw } from '../lib/storage/storage';
 import { ArticleImage } from './ArticleImage';
 
 export interface ActiveAudioTrack {

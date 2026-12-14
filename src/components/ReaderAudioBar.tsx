@@ -1,5 +1,5 @@
 import { Loader2, Moon, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react';
-import { useI18n } from '../lib/i18n';
+import { useI18n } from '../lib/i18n/i18n';
 
 export function ReaderAudioBar({
   speechState,

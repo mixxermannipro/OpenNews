@@ -73,7 +73,7 @@ const catalogRaw = execFileSync(
     '--import',
     'tsx',
     '-e',
-    "import { DEFAULT_SOURCES, STARTER_PACKS } from './src/lib/catalog.ts'; import { RADIO_STATIONS } from './src/lib/radioCatalog.ts'; console.log(JSON.stringify({ sources: DEFAULT_SOURCES.length, packs: STARTER_PACKS.length, radio: RADIO_STATIONS.length }));",
+    "import { DEFAULT_SOURCES, STARTER_PACKS } from './src/lib/feeds/catalog.ts'; import { RADIO_STATIONS } from './src/lib/audio/radioCatalog.ts'; console.log(JSON.stringify({ sources: DEFAULT_SOURCES.length, packs: STARTER_PACKS.length, radio: RADIO_STATIONS.length }));",
   ],
   { cwd: root, encoding: 'utf8' },
 );

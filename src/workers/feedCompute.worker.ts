@@ -1,5 +1,5 @@
-import { buildHomeSections, type HomeStory } from '../lib/newsFeed';
-import type { HomeTab } from '../lib/preferences';
+import { buildHomeSections, type HomeStory } from '../lib/feeds/newsFeed';
+import type { HomeTab } from '../lib/storage/preferences';
 import type { NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
 
 export interface FeedComputeRequest {

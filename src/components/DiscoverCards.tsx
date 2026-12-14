@@ -1,7 +1,7 @@
 import React from 'react';
 import { Play } from 'lucide-react';
 import type { NewsArticle } from '../types/news';
-import { useI18n } from '../lib/i18n';
+import { useI18n } from '../lib/i18n/i18n';
 import { ArticleActions, type CardActionsProps } from './ArticleCards';
 import { ArticleImage } from './ArticleImage';
 

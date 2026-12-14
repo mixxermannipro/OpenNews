@@ -1,12 +1,12 @@
 import React, { useRef, useState } from 'react';
 import { Bookmark, Check, CheckCircle2, Heart, ListPlus, Lock, Play, Share2, ThumbsDown, VolumeX } from 'lucide-react';
 import type { NewsArticle } from '../types/news';
-import { useI18n, type TranslationKey } from '../lib/i18n';
-import { classifyArticleType, detectAndClarifyClickbait, type EditorialArticleType } from '../lib/localEditorialAI';
-import { isLikelyPaywalledArticle } from '../lib/publisherPolicy';
-import { evaluateSwipeMove, shouldCommitSwipe, type SwipeAxis } from '../lib/swipePhysics';
-import { shareArticle } from '../lib/shareArticle';
-import { triggerHaptic } from '../lib/haptics';
+import { useI18n, type TranslationKey } from '../lib/i18n/i18n';
+import { classifyArticleType, detectAndClarifyClickbait, type EditorialArticleType } from '../lib/ai/localEditorialAI';
+import { isLikelyPaywalledArticle } from '../lib/api/publisherPolicy';
+import { evaluateSwipeMove, shouldCommitSwipe, type SwipeAxis } from '../lib/ui/swipePhysics';
+import { shareArticle } from '../lib/platform/shareArticle';
+import { triggerHaptic } from '../lib/platform/haptics';
 import { ArticleImage } from './ArticleImage';
 import { SourceIcon } from './SourceIcon';
 

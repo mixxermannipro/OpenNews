@@ -5,7 +5,7 @@ import {
   resolveDockScrubPosition,
   triggerDockHaptic,
   type DockMetrics,
-} from '../lib/dockScrub';
+} from '../lib/ui/dockScrub';
 
 /** How a dock switch was triggered; drives the content transition length. */
 export interface DockActionMeta {

@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
-import { DEFAULT_SOURCES } from '../lib/catalog';
-import { mergeCatalogSources } from '../lib/sourceCatalogMerge';
+import { DEFAULT_SOURCES } from '../lib/feeds/catalog';
+import { mergeCatalogSources } from '../lib/feeds/sourceCatalogMerge';
 import type { FeedHealth, NewsSource } from '../types/news';
 import { useLocalStorage } from './useLocalStorage';
 

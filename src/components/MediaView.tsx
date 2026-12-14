@@ -18,9 +18,9 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { collectDistinctMedia, type PlayableMedia } from '../lib/articleMedia';
-import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
-import { STARTER_PACKS } from '../lib/catalog';
+import { collectDistinctMedia, type PlayableMedia } from '../lib/reader/articleMedia';
+import { claimAudioChannel, releaseAudioChannel } from '../lib/audio/audioCoordinator';
+import { STARTER_PACKS } from '../lib/feeds/catalog';
 import {
   buildClipsPlaylist,
   extractContinueListening,
@@ -32,26 +32,26 @@ import {
   selectMediaStarterPacks,
   type MediaEntry,
   type MediaTabFilter,
-} from '../lib/clipsEngine';
-import { safeHref } from '../lib/contentIdentity';
-import { useI18n } from '../lib/i18n';
-import { getMediaCopy } from '../lib/mediaCopy';
+} from '../lib/search/clipsEngine';
+import { safeHref } from '../lib/reader/contentIdentity';
+import { useI18n } from '../lib/i18n/i18n';
+import { getMediaCopy } from '../lib/i18n/mediaCopy';
 import {
   buildRadioAudioTrack,
   filterRadioStations,
   RADIO_STATIONS,
   type RadioFilterGroup,
   type RadioStation,
-} from '../lib/radioCatalog';
-import type { AudioPositionEntry } from '../lib/readerExtras';
+} from '../lib/audio/radioCatalog';
+import type { AudioPositionEntry } from '../lib/reader/readerExtras';
 import {
   formatRegionBadge,
   getFormatLabel,
   partitionByRegionAndLanguage,
   type ContentFormat,
   type UserRegion,
-} from '../lib/regionFormat';
-import { shareArticle } from '../lib/shareArticle';
+} from '../lib/i18n/regionFormat';
+import { shareArticle } from '../lib/platform/shareArticle';
 import type { AIProviderConfig, AppLanguage, NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
 import { ArticleImage } from './ArticleImage';
 import { ClipsFeed } from './ClipsFeed';

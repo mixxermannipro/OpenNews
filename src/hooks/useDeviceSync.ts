@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { useI18n } from '../lib/i18n';
-import { safeStorageGetRaw, safeStorageSetRaw } from '../lib/storage';
-import type { AppPreferences } from '../lib/preferences';
+import { useI18n } from '../lib/i18n/i18n';
+import { safeStorageGetRaw, safeStorageSetRaw } from '../lib/storage/storage';
+import type { AppPreferences } from '../lib/storage/preferences';
 import type {
   AIProviderConfig,
   NewsArticle,
@@ -12,12 +12,12 @@ import type {
   ThemeMode,
   TTSProviderConfig,
 } from '../types/news';
-import type { DailyBriefingSettings } from '../lib/dailyBriefing';
-import type { AndroidAutoSettings } from '../lib/androidAuto';
-import type { ArticleHighlight, AudioPositionEntry, ReadingProgressEntry } from '../lib/readerExtras';
-import type { BookmarkCollectionsState } from '../lib/bookmarkCollections';
-import type { SmartFeed } from '../lib/smartFeeds';
-import type { MutedKeywordRule } from '../lib/keywordFilter';
+import type { DailyBriefingSettings } from '../lib/audio/dailyBriefing';
+import type { AndroidAutoSettings } from '../lib/audio/androidAuto';
+import type { ArticleHighlight, AudioPositionEntry, ReadingProgressEntry } from '../lib/reader/readerExtras';
+import type { BookmarkCollectionsState } from '../lib/storage/bookmarkCollections';
+import type { SmartFeed } from '../lib/search/smartFeeds';
+import type { MutedKeywordRule } from '../lib/search/keywordFilter';
 import type {
   MaterializedSyncState,
   SyncConflict,
@@ -26,13 +26,13 @@ import type {
   SyncPeer,
   SyncSettings,
   SyncStateInput,
-} from '../lib/deviceSync';
+} from '../lib/storage/deviceSync';
 
 // Die Sync-Engine wird erst bei Bedarf geladen (Bundle-Budget der Startseite)
-type DeviceSyncModule = typeof import('../lib/deviceSync');
+type DeviceSyncModule = typeof import('../lib/storage/deviceSync');
 let syncModulePromise: Promise<DeviceSyncModule> | null = null;
 function loadSyncModule(): Promise<DeviceSyncModule> {
-  syncModulePromise ??= import('../lib/deviceSync').catch(error => {
+  syncModulePromise ??= import('../lib/storage/deviceSync').catch(error => {
     syncModulePromise = null;
     throw error;
   });

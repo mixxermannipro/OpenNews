@@ -14,20 +14,20 @@ import {
   X,
 } from 'lucide-react';
 import type { AppLanguage, FeedHealth, NewsCategory, NewsSource, PersonalizationProfile } from '../types/news';
-import { APP_LANGUAGES, useI18n } from '../lib/i18n';
-import { STARTER_PACKS, type StarterPack } from '../lib/catalog';
-import { getDiscoverCopy } from '../lib/discoverCopy';
-import { recommendSourcesForYou, type StaleSourceSuggestion } from '../lib/personalization';
+import { APP_LANGUAGES, useI18n } from '../lib/i18n/i18n';
+import { STARTER_PACKS, type StarterPack } from '../lib/feeds/catalog';
+import { getDiscoverCopy } from '../lib/i18n/discoverCopy';
+import { recommendSourcesForYou, type StaleSourceSuggestion } from '../lib/search/personalization';
 import {
   formatRegionBadge,
   getFormatLabel,
   isVideoSource,
   type ContentFormat,
   type UserRegion,
-} from '../lib/regionFormat';
-import { searchAndFilterSources, type SourceTypeFilter } from '../lib/sourceSearch';
-import { buildUnifiedIndex, searchUnified } from '../lib/unifiedSearch';
-import { publicHttpUrl } from '../lib/nativeFeed';
+} from '../lib/i18n/regionFormat';
+import { searchAndFilterSources, type SourceTypeFilter } from '../lib/search/sourceSearch';
+import { buildUnifiedIndex, searchUnified } from '../lib/search/unifiedSearch';
+import { publicHttpUrl } from '../lib/feeds/nativeFeed';
 import { SourceIcon } from './SourceIcon';
 import { CustomSourcePanel } from './sources/CustomSourcePanel';
 

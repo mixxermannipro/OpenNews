@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Newspaper } from 'lucide-react';
-import { isTrackingPixelUrl } from '../lib/articleMedia';
+import { isTrackingPixelUrl } from '../lib/reader/articleMedia';
 
 interface ArticleImageProps {
   src?: string;

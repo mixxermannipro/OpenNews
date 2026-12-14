@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { comparePerspectives } from '../lib/aiClient';
-import { useI18n } from '../lib/i18n';
+import { comparePerspectives } from '../lib/ai/aiClient';
+import { useI18n } from '../lib/i18n/i18n';
 import type { AIProviderConfig, NewsArticle } from '../types/news';
 
 export function ArticlePerspectives({ articles, config }: { articles: NewsArticle[]; config: AIProviderConfig }) {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { askArticleQuestion } from '../lib/aiClient';
-import type { ArticleAnswer } from '../lib/aiResponse';
+import { askArticleQuestion } from '../lib/ai/aiClient';
+import type { ArticleAnswer } from '../lib/ai/aiResponse';
 import type { AIProviderConfig, NewsArticle } from '../types/news';
 
 const suggestions = [

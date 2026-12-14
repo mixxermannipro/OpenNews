@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Bot, Eye, EyeOff, KeyRound } from 'lucide-react';
 import type { AIProviderConfig, AIProviderId } from '../../types/news';
-import { AI_PROVIDERS, testAIConnection } from '../../lib/aiClient';
-import { useI18n } from '../../lib/i18n';
-import { localAIAvailable } from '../../lib/localAI';
-import { resolveSummaryStyle, SUMMARY_STYLES } from '../../lib/summaryStyles';
+import { AI_PROVIDERS, testAIConnection } from '../../lib/ai/aiClient';
+import { useI18n } from '../../lib/i18n/i18n';
+import { localAIAvailable } from '../../lib/ai/localAI';
+import { resolveSummaryStyle, SUMMARY_STYLES } from '../../lib/ai/summaryStyles';
 
 interface SettingsAISectionProps {
   aiConfig: AIProviderConfig;

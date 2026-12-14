@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider } from '../../lib/i18n';
-import { DEFAULT_AI_CONFIG } from '../../lib/aiClient';
+import { I18nProvider } from '../../lib/i18n/i18n';
+import { DEFAULT_AI_CONFIG } from '../../lib/ai/aiClient';
 import { MiniAudioPlayer, type ActiveAudioTrack } from '../MiniAudioPlayer';
 
 function makeTrack(overrides?: Partial<ActiveAudioTrack>): ActiveAudioTrack {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { NewsPush } from '../lib/newsPush';
-import { DailyBriefing, type DailyBriefingSettings as Settings } from '../lib/dailyBriefing';
-import { useI18n } from '../lib/i18n';
+import { NewsPush } from '../lib/platform/newsPush';
+import { DailyBriefing, type DailyBriefingSettings as Settings } from '../lib/audio/dailyBriefing';
+import { useI18n } from '../lib/i18n/i18n';
 
 export function DailyBriefingSettings({ settings, onChange }: { settings: Settings; onChange: (value: Settings) => void }) {
   const { t } = useI18n();

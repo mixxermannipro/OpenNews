@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { safeStorageGetRaw, safeStorageRemove } from '../lib/storage';
+import { safeStorageGetRaw, safeStorageRemove } from '../lib/storage/storage';
 
 type Update<T> = T | ((previous: T) => T);
 const storeName = 'articles';

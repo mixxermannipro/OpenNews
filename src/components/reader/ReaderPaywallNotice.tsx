@@ -1,6 +1,6 @@
 import { ExternalLink, Lock, Search } from 'lucide-react';
-import { useI18n } from '../../lib/i18n';
-import type { ReaderCopy } from '../../lib/readerCopy';
+import { useI18n } from '../../lib/i18n/i18n';
+import type { ReaderCopy } from '../../lib/i18n/readerCopy';
 import type { NewsArticle } from '../../types/news';
 import { SourceIcon } from '../SourceIcon';
 

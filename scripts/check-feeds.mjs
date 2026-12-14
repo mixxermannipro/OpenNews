@@ -1,5 +1,5 @@
-import { DEFAULT_SOURCES } from '../src/lib/catalog.ts';
-import { RADIO_STATIONS } from '../src/lib/radioCatalog.ts';
+import { DEFAULT_SOURCES } from '../src/lib/feeds/catalog.ts';
+import { RADIO_STATIONS } from '../src/lib/audio/radioCatalog.ts';
 
 const CONCURRENCY = 10;
 const TIMEOUT_MS = 8000;

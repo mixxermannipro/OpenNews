@@ -1,14 +1,14 @@
-import { hasCloudAI } from '../lib/aiClient';
+import { hasCloudAI } from '../lib/ai/aiClient';
 import { WeeklyReview } from './WeeklyReview';
-import { selectWeeklyArticles, reviewWeek } from '../lib/weeklyReview';
+import { selectWeeklyArticles, reviewWeek } from '../lib/search/weeklyReview';
 import { ViewStatus } from './ViewStatus';
-import { distinctArticles } from '../lib/newsFeed';
+import { distinctArticles } from '../lib/feeds/newsFeed';
 import {
   estimateQueueMinutes,
   exportHighlightsMarkdown,
   type ArticleHighlight,
   type ReadingProgressEntry,
-} from '../lib/readerExtras';
+} from '../lib/reader/readerExtras';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -33,10 +33,10 @@ import {
   getAllBookmarkTagsWithCounts,
   getFolderArticleCounts,
   type BookmarkCollectionsState,
-} from '../lib/bookmarkCollections';
-import { useI18n } from '../lib/i18n';
-import { safeHref } from '../lib/contentIdentity';
-import { normalizeSearchText } from '../lib/sourceSearch';
+} from '../lib/storage/bookmarkCollections';
+import { useI18n } from '../lib/i18n/i18n';
+import { safeHref } from '../lib/reader/contentIdentity';
+import { normalizeSearchText } from '../lib/search/sourceSearch';
 import { CompactArticleCard } from './ArticleCards';
 
 interface SavedViewProps {

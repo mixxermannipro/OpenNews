@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { useEffect, useState } from 'react';
-import { diagnosticsEnabled, getDiagnostics, reportsEnabled, setDiagnosticsEnabled, setReportsEnabled } from '../lib/diagnostics';
-import { useI18n } from '../lib/i18n';
+import { diagnosticsEnabled, getDiagnostics, reportsEnabled, setDiagnosticsEnabled, setReportsEnabled } from '../lib/platform/diagnostics';
+import { useI18n } from '../lib/i18n/i18n';
 
 export function DiagnosticsSettings() {
   const { t } = useI18n();

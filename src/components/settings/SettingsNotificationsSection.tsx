@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Bell } from 'lucide-react';
 import type { NewsCategory, NotificationSettings } from '../../types/news';
-import { useI18n } from '../../lib/i18n';
-import { NewsPush } from '../../lib/newsPush';
+import { useI18n } from '../../lib/i18n/i18n';
+import { NewsPush } from '../../lib/platform/newsPush';
 import { TopicChoices } from '../TopicChoices';
 
 interface SettingsNotificationsSectionProps {

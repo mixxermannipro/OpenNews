@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Download, RefreshCw, Smartphone, WifiOff } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
-import { useI18n } from '../lib/i18n';
+import { useI18n } from '../lib/i18n/i18n';
 import {
   applyPwaUpdate,
   dismissPwaUpdate,
   getPwaUpdateAvailable,
   getPwaUpdateCopy,
   subscribePwaUpdate,
-} from '../lib/pwaUpdates';
+} from '../lib/platform/pwaUpdates';
 
 export const PWAInstallButton: React.FC = () => {
   const { t } = useI18n();

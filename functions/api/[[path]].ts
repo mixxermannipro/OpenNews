@@ -1,7 +1,7 @@
-import { cleanExtractedBlocks } from '../../src/lib/articleExtraction.ts';
-import { isTrackingPixelUrl } from '../../src/lib/articleMedia.ts';
-import { handlePagesApiRequest, type ExtractedArticlePayload, type PagesApiEnv } from '../../src/lib/pagesApi.ts';
-import { hasPaywallMarkup } from '../../src/lib/publisherPolicy.ts';
+import { cleanExtractedBlocks } from '../../src/lib/reader/articleBlocks.ts';
+import { isTrackingPixelUrl } from '../../src/lib/reader/articleMedia.ts';
+import { handlePagesApiRequest, type ExtractedArticlePayload, type PagesApiEnv } from '../../src/lib/api/pagesApi.ts';
+import { hasPaywallMarkup } from '../../src/lib/api/publisherPolicy.ts';
 
 interface PagesContext {
   request: Request;

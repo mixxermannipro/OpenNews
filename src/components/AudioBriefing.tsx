@@ -1,13 +1,13 @@
-import { hasCloudAI } from '../lib/aiClient';
-import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
-import { hasCloudTTS, prefetchSpeechClip, splitSpeechChunks, synthesizeSpeechBlob } from '../lib/ttsClient';
-import { synthesizeLocalBriefing } from '../lib/dailyBriefingSynth';
-import { getReaderCopy } from '../lib/readerCopy';
+import { hasCloudAI } from '../lib/ai/aiClient';
+import { claimAudioChannel, releaseAudioChannel } from '../lib/audio/audioCoordinator';
+import { hasCloudTTS, prefetchSpeechClip, splitSpeechChunks, synthesizeSpeechBlob } from '../lib/audio/ttsClient';
+import { synthesizeLocalBriefing } from '../lib/audio/dailyBriefingSynth';
+import { getReaderCopy } from '../lib/i18n/readerCopy';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Headphones, Loader2, Pause, Play, SkipBack, SkipForward, Sparkles, Square, X } from 'lucide-react';
 import type { AIProviderConfig, NewsArticle, TTSProviderConfig } from '../types/news';
-import { useI18n } from '../lib/i18n';
+import { useI18n } from '../lib/i18n/i18n';
 
 const AndroidSpeech = registerPlugin<{
   speak(options: { text: string }): Promise<void>;
@@ -246,7 +246,7 @@ export function AudioBriefing({
     setAiLoading(true);
     setStatus(t('readerAnalyzing'));
     try {
-      const { createAudioBriefing } = await import('../lib/aiClient');
+      const { createAudioBriefing } = await import('../lib/ai/aiClient');
       const text = await createAudioBriefing(config, articles, lang);
       setAiBriefing(text);
       setActiveSegmentIndex(prev => (prev >= 0 ? 0 : -1));

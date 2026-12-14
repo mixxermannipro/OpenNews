@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { AIProviderConfig, NewsArticle } from '../types/news';
-import { hasCloudAI, summarizeMediaTranscript } from '../lib/aiClient';
-import { useI18n } from '../lib/i18n';
-import { loadTranscript } from '../lib/mediaTranscript';
+import { hasCloudAI, summarizeMediaTranscript } from '../lib/ai/aiClient';
+import { useI18n } from '../lib/i18n/i18n';
+import { loadTranscript } from '../lib/audio/mediaTranscript';
 
 export function TranscriptSummary({ article, config }: { article: NewsArticle; config: AIProviderConfig }) {
   const { lang, t } = useI18n();

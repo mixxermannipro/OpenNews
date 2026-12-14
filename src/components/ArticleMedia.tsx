@@ -1,6 +1,6 @@
 import type { NewsArticle } from '../types/news';
-import { getArticleMedia, getReaderAttachments } from '../lib/articleMedia';
-import { useI18n } from '../lib/i18n';
+import { getArticleMedia, getReaderAttachments } from '../lib/reader/articleMedia';
+import { useI18n } from '../lib/i18n/i18n';
 import { ArticleImage } from './ArticleImage';
 import { MediaPlayer } from './MediaPlayer';
 

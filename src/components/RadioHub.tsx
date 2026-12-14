@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, ExternalLink, Globe, Pause, Play, Radio, Star } from 'lucide-react';
-import { safeHref } from '../lib/contentIdentity';
-import { useI18n } from '../lib/i18n';
-import type { MediaExtraCopy } from '../lib/mediaCopy';
-import type { RadioFilterGroup, RadioStation } from '../lib/radioCatalog';
-import { formatRegionBadge, partitionByRegionAndLanguage, type UserRegion } from '../lib/regionFormat';
+import { safeHref } from '../lib/reader/contentIdentity';
+import { useI18n } from '../lib/i18n/i18n';
+import type { MediaExtraCopy } from '../lib/i18n/mediaCopy';
+import type { RadioFilterGroup, RadioStation } from '../lib/audio/radioCatalog';
+import { formatRegionBadge, partitionByRegionAndLanguage, type UserRegion } from '../lib/i18n/regionFormat';
 import type { AppLanguage } from '../types/news';
 import { ViewStatus } from './ViewStatus';
 

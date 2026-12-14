@@ -1,5 +1,5 @@
 import { DailyBriefingSettings } from './DailyBriefingSettings';
-import type { DailyBriefingSettings as BriefingSettings } from '../lib/dailyBriefing';
+import type { DailyBriefingSettings as BriefingSettings } from '../lib/audio/dailyBriefing';
 import { Capacitor } from '@capacitor/core';
 import React, { useState } from 'react';
 import { ArrowLeft, Headphones } from 'lucide-react';
@@ -12,12 +12,12 @@ import type {
   PersonalizationProfile,
   TTSProviderConfig,
 } from '../types/news';
-import type { AndroidAutoMode, AndroidAutoSettings, AndroidAutoStatus } from '../lib/androidAuto';
-import type { StarterPack } from '../lib/catalog';
-import type { StaleSourceSuggestion } from '../lib/personalization';
-import type { ContentFormat, UserRegion } from '../lib/regionFormat';
+import type { AndroidAutoMode, AndroidAutoSettings, AndroidAutoStatus } from '../lib/audio/androidAuto';
+import type { StarterPack } from '../lib/feeds/catalog';
+import type { StaleSourceSuggestion } from '../lib/search/personalization';
+import type { ContentFormat, UserRegion } from '../lib/i18n/regionFormat';
 import { SourcesManager } from './SourcesManager';
-import { useI18n } from '../lib/i18n';
+import { useI18n } from '../lib/i18n/i18n';
 import { SettingsAISection } from './settings/SettingsAISection';
 import { SettingsTTSSection } from './settings/SettingsTTSSection';
 import { SettingsNotificationsSection } from './settings/SettingsNotificationsSection';

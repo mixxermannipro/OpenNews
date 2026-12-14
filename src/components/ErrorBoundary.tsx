@@ -1,5 +1,5 @@
 import React from 'react';
-import { recordDiagnostic } from '../lib/diagnostics';
+import { recordDiagnostic } from '../lib/platform/diagnostics';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;

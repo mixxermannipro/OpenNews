@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import type { AIProviderConfig, NewsArticle, PersonalizationProfile } from '../types/news';
-import { createWeeklyReview } from '../lib/aiClient';
-import { useI18n } from '../lib/i18n';
-import { buildLocalWeeklyReview } from '../lib/weeklyReview';
+import { createWeeklyReview } from '../lib/ai/aiClient';
+import { useI18n } from '../lib/i18n/i18n';
+import { buildLocalWeeklyReview } from '../lib/search/weeklyReview';
 
 export function WeeklyReview({
   articles,

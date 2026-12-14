@@ -1,10 +1,10 @@
-import type { AndroidAutoSettings } from './lib/androidAuto';
-import type { WidgetLaunch } from './lib/newsWidget';
-import { clusterStories } from './lib/storyClusters';
+import type { AndroidAutoSettings } from './lib/audio/androidAuto';
+import type { WidgetLaunch } from './lib/platform/newsWidget';
+import { clusterStories } from './lib/search/storyClusters';
 import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { Bell, Compass, Home, Clapperboard, Keyboard, Search, User, X } from 'lucide-react';
-import { shouldHandleGlobalShortcut } from './lib/keyboardShortcuts';
+import { shouldHandleGlobalShortcut } from './lib/ui/keyboardShortcuts';
 import type {
   AppLanguage,
   AppTab,
@@ -35,51 +35,51 @@ import {
   toggleArticleBookmark,
   toggleArticleDislike,
   toggleArticleLike,
-} from './lib/personalization';
-import { articleIdentity, buildHomeSections, distinctArticles, hydrateArticles, mergeFeedArticles, pruneFeedArticles, type HomeStory } from './lib/newsFeed';
-import { mergeImportedSources } from './lib/catalog';
-import { buildOnboardingRecommendations, detectUserRegionAndLanguages, type ContentFormat, type UserRegion } from './lib/regionFormat';
-import { planFeedBatches, runWithConcurrency } from './lib/feedRefresh';
-import { fetchWithRetry } from './lib/fetchWithRetry';
-import { consumeInitialFeedPrefetch } from './lib/initialFeedPrefetch';
-import { computeHomeSectionsAsync } from './lib/feedComputeClient';
-import { trackNavigationScroll } from './lib/scrollNavigation';
+} from './lib/search/personalization';
+import { articleIdentity, buildHomeSections, distinctArticles, hydrateArticles, mergeFeedArticles, pruneFeedArticles, type HomeStory } from './lib/feeds/newsFeed';
+import { mergeImportedSources } from './lib/feeds/catalog';
+import { buildOnboardingRecommendations, detectUserRegionAndLanguages, type ContentFormat, type UserRegion } from './lib/i18n/regionFormat';
+import { planFeedBatches, runWithConcurrency } from './lib/feeds/feedRefresh';
+import { fetchWithRetry } from './lib/api/fetchWithRetry';
+import { consumeInitialFeedPrefetch } from './lib/feeds/initialFeedPrefetch';
+import { computeHomeSectionsAsync } from './lib/feeds/feedComputeClient';
+import { trackNavigationScroll } from './lib/ui/scrollNavigation';
 import { useArticleStorage } from './hooks/useArticleStorage';
 import { useLocalStorage } from './hooks/useLocalStorage';
-import { recordTransfer } from './lib/transparencyLog';
-import { RADIO_PLAY_COUNTS_STORAGE_KEY, recordRadioPlay } from './lib/radioUsage';
+import { recordTransfer } from './lib/storage/transparencyLog';
+import { RADIO_PLAY_COUNTS_STORAGE_KEY, recordRadioPlay } from './lib/audio/radioUsage';
 import { usePreferences } from './hooks/usePreferences';
 import { useSources } from './hooks/useSources';
 import { useAIConfig } from './hooks/useAIConfig';
 import { useReaderSettings } from './hooks/useReaderSettings';
 import { useNotifications } from './hooks/useNotifications';
 import { useDeviceSync } from './hooks/useDeviceSync';
-import { safeStorageGetRaw, safeStorageSetRaw } from './lib/storage';
+import { safeStorageGetRaw, safeStorageSetRaw } from './lib/storage/storage';
 
 const SyncSettingsSection = lazy(() =>
   import('./components/settings/SyncSettingsSection').then(m => ({ default: m.SyncSettingsSection })),
 );
-import type { ArticleHighlight } from './lib/readerExtras';
+import type { ArticleHighlight } from './lib/reader/readerExtras';
 import { ViewStatus } from './components/ViewStatus';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeView } from './components/HomeView';
-import { recordDiagnostic } from './lib/diagnostics';
-import { STORAGE_QUOTA_EVENT } from './lib/storage';
+import { recordDiagnostic } from './lib/platform/diagnostics';
+import { STORAGE_QUOTA_EVENT } from './lib/storage/storage';
 import type { SettingsSectionTab } from './components/SettingsView';
 
 import { OfflineIndicator, PWAUpdateBanner } from './components/PWAInstallButton';
 import { MobileDock, type DockActionMeta } from './components/MobileDock';
-import { triggerHaptic } from './lib/haptics';
-import { runViewTransition } from './lib/viewTransition';
-import { resolveTabTransition, resolveTabTransitionVia, type TabTransitionMotion, type TabTransitionVia } from './lib/tabTransition';
+import { triggerHaptic } from './lib/platform/haptics';
+import { runViewTransition } from './lib/ui/viewTransition';
+import { resolveTabTransition, resolveTabTransitionVia, type TabTransitionMotion, type TabTransitionVia } from './lib/ui/tabTransition';
 
-import { resolveHomeTab, type AppPreferences, type HomeTab } from './lib/preferences';
-import { clearAIResults, pruneAIResults } from './lib/aiCache';
-import { I18nProvider, translate, useLanguageDictionary } from './lib/i18n';
+import { resolveHomeTab, type AppPreferences, type HomeTab } from './lib/storage/preferences';
+import { clearAIResults, pruneAIResults } from './lib/ai/aiCache';
+import { I18nProvider, translate, useLanguageDictionary } from './lib/i18n/i18n';
 import type { ProfilePage } from './components/Preferences';
-import { createMuteRule, filterMutedArticles, pruneExpiredMutes, type MuteDuration, type MutedKeywordRule } from './lib/keywordFilter';
-import { resolveNeighborArticles } from './lib/readerExtras';
-import { SMART_FEEDS_STORAGE_KEY, sanitizeSmartFeeds, type SmartFeed } from './lib/smartFeeds';
+import { createMuteRule, filterMutedArticles, pruneExpiredMutes, type MuteDuration, type MutedKeywordRule } from './lib/search/keywordFilter';
+import { resolveNeighborArticles } from './lib/reader/readerExtras';
+import { SMART_FEEDS_STORAGE_KEY, sanitizeSmartFeeds, type SmartFeed } from './lib/search/smartFeeds';
 import {
   BOOKMARK_COLLECTIONS_STORAGE_KEY,
   addArticleBookmarkTag,
@@ -90,11 +90,11 @@ import {
   sanitizeBookmarkCollections,
   setArticleBookmarkFolder,
   type BookmarkCollectionsState,
-} from './lib/bookmarkCollections';
-import { listOfflineArticleLinks } from './lib/offlineArticle';
-import { downloadArticlesForOffline, type OfflinePackProgress } from './lib/offlinePack';
+} from './lib/storage/bookmarkCollections';
+import { listOfflineArticleLinks } from './lib/reader/offlineArticle';
+import { downloadArticlesForOffline, type OfflinePackProgress } from './lib/reader/offlinePack';
 import type { ActiveAudioTrack } from './components/MiniAudioPlayer';
-import type { PlayableMedia } from './lib/articleMedia';
+import type { PlayableMedia } from './lib/reader/articleMedia';
 
 const AudioBriefing = lazy(() => import('./components/AudioBriefing').then(module => ({ default: module.AudioBriefing })));
 const DiscoverView = lazy(() => import('./components/DiscoverView').then(module => ({ default: module.DiscoverView })));
@@ -698,7 +698,7 @@ export default function App() {
 
     try {
       if (Capacitor.isNativePlatform()) {
-        const { fetchNativeFeeds } = await import('./lib/nativeFeed');
+        const { fetchNativeFeeds } = await import('./lib/feeds/nativeFeed');
         await fetchNativeFeeds(activeSources, applyArticles, controller.signal, undefined, result => recordResults([result]));
         anySuccess = true;
         recordTransfer({ category: 'feed-direct', recipient: 'Direkter Abruf bei den Quellen (Android)', path: 'direct' });
@@ -735,7 +735,7 @@ export default function App() {
         } else if (allowDirectFetch && activeSources.length > 0 && !controller.signal.aborted) {
           // Issue #274: Nur mit ausdrücklicher Bestätigung des Nutzers direkt laden –
           // sonst bleibt es leer, statt heimlich direkt bei den Quellen abzurufen.
-          const { fetchNativeFeeds } = await import('./lib/nativeFeed');
+          const { fetchNativeFeeds } = await import('./lib/feeds/nativeFeed');
           await fetchNativeFeeds(activeSources, applyArticles, controller.signal, undefined, result => recordResults([result]));
           anySuccess = true;
           recordTransfer({ category: 'feed-direct', recipient: 'Direkter Abruf bei den Quellen (vom Nutzer erlaubt)', path: 'direct' });
@@ -882,7 +882,7 @@ export default function App() {
     if (Capacitor.getPlatform() !== 'android' || !briefingSettings.enabled) return;
     const headline = homeSections.Heute[0]?.lead.title;
     if (headline) {
-      void import('./lib/dailyBriefing')
+      void import('./lib/audio/dailyBriefing')
         .then(({ DailyBriefing }) => DailyBriefing.updateHeadline({ headline: headline.slice(0, 240) }))
         .catch(() => {});
     }
@@ -901,7 +901,7 @@ export default function App() {
       setHomeCategory('Heute');
       setLocation(destination);
     };
-    void import('./lib/dailyBriefing').then(async ({ DailyBriefing }) => {
+    void import('./lib/audio/dailyBriefing').then(async ({ DailyBriefing }) => {
       if (!active) return;
       const handle = await DailyBriefing.addListener('open', show);
       if (!active) {
@@ -980,7 +980,7 @@ export default function App() {
         ...Object.values(savedArticles).slice(0, 3),
       ]).filter(a => allowedFullText.has(a.sourceId));
       if (!todayLeads.length && !prioritySaved.length) return;
-      void import('./lib/offlinePreload')
+      void import('./lib/reader/offlinePreload')
         .then(({ runIntelligentOfflinePreload }) =>
           runIntelligentOfflinePreload(todayLeads, prioritySaved, {
             maxCount: 3,
@@ -1032,7 +1032,7 @@ export default function App() {
     const mutedList = platform === 'android'
       ? activeMutedRules.map(rule => rule.keyword)
       : undefined;
-    void import('./lib/newsWidget').then(({ NewsWidget }) => NewsWidget.update({
+    void import('./lib/platform/newsWidget').then(({ NewsWidget }) => NewsWidget.update({
       today: snapshot('Heute'), personal: snapshot('Für dich'), latest: snapshot('Neueste'),
       ...(platform === 'android' && { language: activeLanguage, theme, feeds, mutedKeywords: mutedList }),
     })).catch(() => {});
@@ -1043,7 +1043,7 @@ export default function App() {
   useEffect(() => {
     if (Capacitor.getPlatform() !== 'android') return;
     let active = true;
-    void import('./lib/androidAuto')
+    void import('./lib/audio/androidAuto')
       .then(({ getAndroidAutoStatus }) => getAndroidAutoStatus())
       .then(status => {
         if (active && status?.usedInCar) setAndroidAutoUsed(true);
@@ -1055,7 +1055,7 @@ export default function App() {
   useEffect(() => {
     if (Capacitor.getPlatform() !== 'android' || !cachedStorageReady) return;
     const timer = window.setTimeout(() => {
-      void import('./lib/androidAuto').then(({ buildAndroidAutoPayload, syncAndroidAuto }) =>
+      void import('./lib/audio/androidAuto').then(({ buildAndroidAutoPayload, syncAndroidAuto }) =>
         syncAndroidAuto(
           buildAndroidAutoPayload({
             settings: androidAutoSettings,
@@ -1131,7 +1131,7 @@ export default function App() {
     let active = true;
     let dispose: (() => void) | undefined;
     const handle = (event: WidgetLaunch) => { if (active) handleWidgetLaunch.current(event); };
-    void import('./lib/newsWidget').then(async ({ NewsWidget }) => {
+    void import('./lib/platform/newsWidget').then(async ({ NewsWidget }) => {
       if (!active) return;
       const listener = await NewsWidget.addListener('openStory', handle);
       if (!active) {
@@ -1205,7 +1205,7 @@ export default function App() {
     if (!onboarded || Capacitor.getPlatform() !== 'android') return;
     let active = true;
     let dispose: (() => void) | undefined;
-    void import('./lib/newsPush').then(async ({ NewsPush }) => {
+    void import('./lib/platform/newsPush').then(async ({ NewsPush }) => {
       if (!active) return;
       const listener = await NewsPush.addListener('openNotification', (ev) => {
         if (active) handleNotificationLaunch.current(ev);
@@ -1307,7 +1307,7 @@ export default function App() {
     const checkedAt = Date.now();
     try {
       if (Capacitor.isNativePlatform()) {
-        const { fetchNativeFeeds } = await import('./lib/nativeFeed');
+        const { fetchNativeFeeds } = await import('./lib/feeds/nativeFeed');
         await fetchNativeFeeds(
           [source],
           articles => {
@@ -1444,7 +1444,7 @@ export default function App() {
     contentLanguages: AppLanguage[];
     preferredFormats: ContentFormat[];
   }) => {
-    void import('./lib/radioCatalog').then(({ RADIO_STATIONS }) => {
+    void import('./lib/audio/radioCatalog').then(({ RADIO_STATIONS }) => {
       const rec = buildOnboardingRecommendations({
         region: opts.region,
         contentLanguages: opts.contentLanguages,
@@ -1750,7 +1750,7 @@ export default function App() {
   const [backupPassphrase, setBackupPassphrase] = useState('');
   const exportBackup = async () => {
     try {
-      const { createDeviceBackup } = await import('./lib/deviceBackup');
+      const { createDeviceBackup } = await import('./lib/storage/deviceBackup');
       const { apiKey: _exportAiKey, ...aiSettings } = aiConfig;
       const { apiKey: _exportTtsKey, ...ttsSettings } = ttsConfig;
       const savedSpeed = Number(safeStorageGetRaw('opennews_audio_speed'));
@@ -1783,7 +1783,7 @@ export default function App() {
       let backup = plainBackup;
       let filename = 'opennews-sicherung.json';
       if (backupPassphrase) {
-        const { encryptBackupText } = await import('./lib/backupCrypto');
+        const { encryptBackupText } = await import('./lib/storage/backupCrypto');
         backup = await encryptBackupText(plainBackup, backupPassphrase);
         filename = 'opennews-sicherung-verschluesselt.json';
       }
@@ -1799,8 +1799,8 @@ export default function App() {
   };
   const importBackup = async (file: File) => {
     try {
-      const { parseDeviceBackup, applyImportedSourceStates } = await import('./lib/deviceBackup');
-      const { isEncryptedBackupText, decryptBackupText } = await import('./lib/backupCrypto');
+      const { parseDeviceBackup, applyImportedSourceStates } = await import('./lib/storage/deviceBackup');
+      const { isEncryptedBackupText, decryptBackupText } = await import('./lib/storage/backupCrypto');
       const rawText = await file.text();
       let backupText = rawText;
       if (isEncryptedBackupText(rawText)) {
@@ -2558,7 +2558,7 @@ export default function App() {
                 androidAutoSettings={androidAutoUsed ? androidAutoSettings : undefined}
                 onAndroidAutoSettings={androidAutoUsed ? setAndroidAutoSettings : undefined}
                 onRefreshAndroidAuto={androidAutoUsed ? async () => {
-                  const { buildAndroidAutoPayload, refreshAndroidAutoNow, syncAndroidAuto } = await import('./lib/androidAuto');
+                  const { buildAndroidAutoPayload, refreshAndroidAutoNow, syncAndroidAuto } = await import('./lib/audio/androidAuto');
                   await syncAndroidAuto(
                     buildAndroidAutoPayload({
                       settings: androidAutoSettings,

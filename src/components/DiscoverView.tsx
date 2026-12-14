@@ -1,27 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import { BellOff, Check, ChevronRight, Flame, Plus, Radar, SlidersHorizontal, X } from 'lucide-react';
 import type { AppLanguage, NewsArticle, NewsCategory, NewsSource, PersonalizationProfile } from '../types/news';
-import { STARTER_PACKS } from '../lib/catalog';
-import { getDiscoverCopy } from '../lib/discoverCopy';
+import { STARTER_PACKS } from '../lib/feeds/catalog';
+import { getDiscoverCopy } from '../lib/i18n/discoverCopy';
 import {
   countDiscoverCategories,
   curateDiscoverFeed,
   selectDiscoverSources,
   selectDiscoverStarterPacks,
   type DiscoverSourceTab,
-} from '../lib/discoverEngine';
-import { useI18n } from '../lib/i18n';
-import { buildKeywordRadarMatches, type MuteDuration, type MutedKeywordRule } from '../lib/keywordFilter';
-import { buildTrendingTopics } from '../lib/localEditorialAI';
-import { TOPICS } from '../lib/preferences';
-import { formatRegionBadge, type ContentFormat, type UserRegion } from '../lib/regionFormat';
+} from '../lib/search/discoverEngine';
+import { useI18n } from '../lib/i18n/i18n';
+import { buildKeywordRadarMatches, type MuteDuration, type MutedKeywordRule } from '../lib/search/keywordFilter';
+import { buildTrendingTopics } from '../lib/ai/localEditorialAI';
+import { TOPICS } from '../lib/storage/preferences';
+import { formatRegionBadge, type ContentFormat, type UserRegion } from '../lib/i18n/regionFormat';
 import { CompactArticleCard } from './ArticleCards';
 import { ExploreMosaicCard } from './DiscoverCards';
 import { DiscoverSearch } from './DiscoverSearch';
 import type { ActiveAudioTrack } from './MiniAudioPlayer';
 import { SourceIcon } from './SourceIcon';
 import { ViewStatus } from './ViewStatus';
-import type { ReadingProgressEntry } from '../lib/readerExtras';
+import type { ReadingProgressEntry } from '../lib/reader/readerExtras';
 
 interface DiscoverViewProps {
   articles: NewsArticle[];

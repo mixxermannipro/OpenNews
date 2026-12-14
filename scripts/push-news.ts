@@ -1,9 +1,9 @@
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { GoogleAuth } from 'google-auth-library';
-import { articleIdentity } from '../src/lib/newsFeed';
-import { pushSources } from '../src/lib/catalog';
-import { fetchPublic, readPublicText } from '../src/lib/publicHttp';
-import { parseFeedPayload, repairTruncatedFeedXml } from '../src/lib/rssParser';
+import { articleIdentity } from '../src/lib/feeds/newsFeed';
+import { pushSources } from '../src/lib/feeds/catalog';
+import { fetchPublic, readPublicText } from '../src/lib/api/publicHttp';
+import { parseFeedPayload, repairTruncatedFeedXml } from '../src/lib/feeds/rssParser';
 import type { NewsArticle } from '../src/types/news';
 
 const maxAge = 2 * 60 * 60_000;

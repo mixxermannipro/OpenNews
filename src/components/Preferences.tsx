@@ -32,7 +32,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { TransparencyLogSection } from './settings/TransparencyLogSection';
 import { TopicChoices } from './TopicChoices';
 export { TopicChoices };
-import { formatBuildInfo } from '../lib/appVersion';
+import { formatBuildInfo } from '../lib/platform/appVersion';
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DEFAULT_PREFERENCES,
@@ -40,10 +40,10 @@ import {
   resolveRetention,
   type AppPreferences,
   type HomeTab,
-} from '../lib/preferences';
-import { APP_LANGUAGES, resolveLanguage, useI18n, type LanguageSetting } from '../lib/i18n';
-import { STARTER_PACKS, type StarterPack } from '../lib/catalog';
-import { RADIO_STATIONS } from '../lib/radioCatalog';
+} from '../lib/storage/preferences';
+import { APP_LANGUAGES, resolveLanguage, useI18n, type LanguageSetting } from '../lib/i18n/i18n';
+import { STARTER_PACKS, type StarterPack } from '../lib/feeds/catalog';
+import { RADIO_STATIONS } from '../lib/audio/radioCatalog';
 import {
   buildOnboardingRecommendations,
   detectUserRegionAndLanguages,
@@ -56,10 +56,10 @@ import {
   USER_REGIONS,
   type ContentFormat,
   type UserRegion,
-} from '../lib/regionFormat';
-import { getSettingsCopy } from '../lib/settingsCopy';
-import { triggerHaptic } from '../lib/haptics';
-import { searchSettings, type SettingsRouteTarget } from '../lib/settingsSearch';
+} from '../lib/i18n/regionFormat';
+import { getSettingsCopy } from '../lib/i18n/settingsCopy';
+import { triggerHaptic } from '../lib/platform/haptics';
+import { searchSettings, type SettingsRouteTarget } from '../lib/search/settingsSearch';
 import type {
   AIProviderConfig,
   AppLanguage,

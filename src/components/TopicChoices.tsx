@@ -1,6 +1,6 @@
 import React from 'react';
-import { useI18n } from '../lib/i18n';
-import { TOPICS } from '../lib/preferences';
+import { useI18n } from '../lib/i18n/i18n';
+import { TOPICS } from '../lib/storage/preferences';
 import type { NewsCategory } from '../types/news';
 
 export const TopicChoices = React.memo(function TopicChoices({

@@ -1,9 +1,9 @@
 import { Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PlayableMedia } from '../lib/articleMedia';
-import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
-import { formatMediaTime, isDoubleTap } from '../lib/clipsEngine';
-import { useI18n } from '../lib/i18n';
+import type { PlayableMedia } from '../lib/reader/articleMedia';
+import { claimAudioChannel, releaseAudioChannel } from '../lib/audio/audioCoordinator';
+import { formatMediaTime, isDoubleTap } from '../lib/search/clipsEngine';
+import { useI18n } from '../lib/i18n/i18n';
 
 const PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2, 0.75] as const;
 

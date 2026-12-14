@@ -1,14 +1,14 @@
 import { Capacitor } from '@capacitor/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_AI_CONFIG, migrateAIConfig } from '../lib/aiConfig';
-import { DEFAULT_TTS_CONFIG, migrateTTSConfig } from '../lib/ttsConfig';
-import { getSecureSecret, removeSecureSecret, setSecureSecret } from '../lib/secureSecrets';
+import { DEFAULT_AI_CONFIG, migrateAIConfig } from '../lib/ai/aiConfig';
+import { DEFAULT_TTS_CONFIG, migrateTTSConfig } from '../lib/audio/ttsConfig';
+import { getSecureSecret, removeSecureSecret, setSecureSecret } from '../lib/storage/secureSecrets';
 import {
   isWebKeyPersistenceEnabled,
   readWebSecret,
   setWebKeyPersistence,
   writeWebSecret,
-} from '../lib/webSecretStorage';
+} from '../lib/storage/webSecretStorage';
 import type { AIProviderConfig, TTSProviderConfig } from '../types/news';
 import { useLocalStorage } from './useLocalStorage';
 
