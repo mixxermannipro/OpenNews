@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, Moon, Share2, Sun, X } from 'lucide-react';
-import { useI18n } from '../../lib/i18n';
+import { useI18n } from '../../lib/i18n/i18n';
 import {
   buildShareCardModel,
   renderShareCardBlob,
   type ShareCardInput,
   type ShareCardTheme,
-} from '../../lib/shareCard';
+} from '../../lib/platform/shareCard';
 
 export const ShareCardModal: React.FC<{
   input: ShareCardInput;

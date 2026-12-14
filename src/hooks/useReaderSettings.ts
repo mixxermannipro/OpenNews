@@ -5,7 +5,7 @@ import {
   type ArticleHighlight,
   type AudioPositionEntry,
   type ReadingProgressEntry,
-} from '../lib/readerExtras';
+} from '../lib/reader/readerExtras';
 import type { ReaderFontFamily } from '../types/news';
 import { useLocalStorage } from './useLocalStorage';
 

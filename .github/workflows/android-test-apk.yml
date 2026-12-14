@@ -59,14 +59,14 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: Component tests
+        run: npm run test:components
+
       - name: Build web assets
         run: npm run build
 
       - name: Generate native Android project
         run: npx cap add android
-
-      - name: Install icon build tool
-        run: sudo apt-get update && sudo apt-get install -y imagemagick
 
       - name: Sync native web assets
         run: npm run android:sync

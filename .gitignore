@@ -20,6 +20,7 @@ coverage-summary.txt
 # Lokale Agenten-Tracking-Dateien (Issue-Notizen, nicht Teil des Repos)
 /ai-studio/
 *.aab
+*.pem
 *.jks
 *.keystore
 *.p12

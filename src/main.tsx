@@ -1,13 +1,15 @@
 import { createRoot } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import App from './App.tsx';
-import { ErrorBoundary } from './components/ErrorBoundary';
+import { ErrorBoundary } from './components/shell/ErrorBoundary';
 import './index.css';
-import { installDiagnostics } from './lib/diagnostics';
-import { loadLanguageDictionary, resolveLanguage } from './lib/i18n';
-import { prefetchInitialFeeds } from './lib/initialFeedPrefetch';
-import { notifyUpdateAvailable } from './lib/pwaUpdates';
-import { safeStorageGet } from './lib/storage';
+import { installDiagnostics } from './lib/platform/diagnostics';
+import { loadLanguageDictionary, resolveLanguage } from './lib/i18n/i18n';
+import { prefetchInitialFeeds } from './lib/feeds/initialFeedPrefetch';
+import { notifyUpdateAvailable } from './lib/platform/pwaUpdates';
+import { safeStorageGet } from './lib/storage/storage';
+import { runStorageMigrations } from './lib/storage/storageMigrations';
+import { warmFeedComputeWorker } from './lib/feeds/feedComputeClient';
 import { prewarmArticleStorage } from './hooks/useArticleStorage';
 
 installDiagnostics();
@@ -59,6 +61,8 @@ function scheduleServiceWorkerSetup() {
 }
 
 async function start() {
+  // Run storage schema migrations before reading preferences or starting background prefetches
+  runStorageMigrations(undefined, undefined, { isNative: Capacitor.isNativePlatform() });
   // Kick off IndexedDB open + first feed batch in parallel with locale loading before React mounts
   prewarmArticleStorage();
   prefetchInitialFeeds();
@@ -71,7 +75,8 @@ async function start() {
     </ErrorBoundary>,
   );
 
-  // Defer PWA service-worker registration until after first paint / load
+  // Defer Web Worker pre-warm & PWA service-worker registration until after first paint / load
+  warmFeedComputeWorker();
   scheduleServiceWorkerSetup();
 }
 

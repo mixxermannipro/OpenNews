@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { ErrorBoundary } from '../ErrorBoundary';
+import { ErrorBoundary } from '../shell/ErrorBoundary';
 
 function ExplodingChild({ shouldThrow }: { shouldThrow: boolean }) {
   if (shouldThrow) {

@@ -1,0 +1,246 @@
+/* ── Narrow Foldable Cover Screen Safeguards (<= 360px) ── */
+@media (max-width: 360px) {
+  .app-content {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .home-segmented {
+    width: 100%;
+  }
+
+  .home-segmented .choice-pill {
+    flex: 1 1 0%;
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 13px;
+  }
+
+  .reader-speech-para {
+    margin-left: -8px;
+    margin-right: -8px;
+    padding: 6px 10px;
+  }
+}
+
+/* ── Accessibility: Skip Link, High Contrast & Forced Colors ── */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 12px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: var(--card-shadow);
+}
+
+.skip-link:focus-visible {
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass-dock,
+  .glass-icon,
+  .app-header,
+  .reader-toolbar-glass,
+  .reader-actions,
+  .reader-audio-bar,
+  .mini-audio-player,
+  .undo-toast {
+    background: var(--panel);
+    border-color: var(--line);
+    box-shadow: var(--card-shadow);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .app-header,
+  .reader-toolbar-glass,
+  .reader-actions {
+    background: var(--canvas);
+    box-shadow: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --muted: #3f3d38;
+    --line: #8f8a80;
+    --border: #8f8a80;
+  }
+
+  .dark {
+    --muted: #cfd4df;
+    --line: #6b7280;
+    --border: #6b7280;
+  }
+}
+
+@media (forced-colors: active) {
+  button,
+  a,
+  input,
+  select,
+  .choice-pill,
+  .primary-action,
+  .glass-icon,
+  .settings-group {
+    forced-color-adjust: auto;
+    border: 1px solid ButtonText;
+  }
+
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+}
+
+/* ── Reduced Motion (System preference + App toggle [data-motion="reduced"]) ── */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dock-press-scale: 1;
+    --dock-spring-duration: 0.01ms;
+  }
+
+  html,
+  .scroll-smooth {
+    scroll-behavior: auto !important;
+  }
+
+  .tab-transition-enter {
+    animation: none;
+    will-change: auto;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-old(tab-content),
+  ::view-transition-new(tab-content) {
+    animation-duration: 0.01ms !important;
+  }
+
+  .mobile-navigation[data-scroll-hidden="true"]:not(:has(:focus-visible)):not([data-scrubbing="true"]),
+  .reader-actions[data-scroll-hidden="true"]:not(:has(:focus-visible, .reader-menu[open])) {
+    transform: none;
+  }
+
+  .mobile-navigation .liquid-glass-dock[data-dragging="true"] .dock-selection {
+    transform: translate3d(calc(var(--dock-x, 0) * 100%), 0, 0) scale(1);
+  }
+
+  .dock-selection {
+    transition: none !important;
+  }
+
+  .pull-indicator > svg,
+  .dock-tab:active > svg,
+  .article-card-interactive:active,
+  .reaction-btn:active,
+  .brand:active,
+  .desktop-nav-link:active,
+  .source-card:active,
+  .source-pack-card:active,
+  .media-short-card:active,
+  :is(.choice-pill, .primary-action, .glass-icon, .briefing-trigger, .settings-link, .source-toggle-btn, .tactile-press):active {
+    scale: 1;
+    transform: none;
+    filter: none;
+    rotate: none !important;
+  }
+
+  .image-shimmer::after,
+  .feed-progress-bar,
+  .clips-heart-burst,
+  .media-eq span {
+    animation: none !important;
+  }
+
+  :is(.settings-group, .reader-menu)::details-content {
+    transition-duration: 0.01ms;
+  }
+
+  .swipe-card-surface,
+  .mini-audio-player,
+  .reader-speech-para {
+    transition: none;
+  }
+
+  *, *::before, *::after, .motion-dialog::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+[data-motion="reduced"] {
+  --dock-press-scale: 1;
+  --dock-spring-duration: 0.01ms;
+}
+
+[data-motion="reduced"] .tab-transition-enter {
+  animation: none;
+  will-change: auto;
+}
+
+[data-motion="reduced"] ::view-transition-old(root),
+[data-motion="reduced"] ::view-transition-new(root),
+[data-motion="reduced"] ::view-transition-old(tab-content),
+[data-motion="reduced"] ::view-transition-new(tab-content) {
+  animation-duration: 0.01ms !important;
+}
+
+[data-motion="reduced"] .mobile-navigation[data-scroll-hidden="true"]:not([data-scrubbing="true"]),
+[data-motion="reduced"] .reader-actions[data-scroll-hidden="true"] {
+  transform: none;
+}
+
+[data-motion="reduced"] .mobile-navigation .liquid-glass-dock[data-dragging="true"] .dock-selection {
+  transform: translate3d(calc(var(--dock-x, 0) * 100%), 0, 0) scale(1);
+}
+
+[data-motion="reduced"] .dock-selection {
+  transition: none !important;
+}
+
+[data-motion="reduced"] :is(.pull-indicator > svg, .dock-tab:active > svg, .article-card-interactive:active, .reaction-btn:active,
+  .brand:active, .desktop-nav-link:active, .source-card:active, .source-pack-card:active, .media-short-card:active,
+  .choice-pill:active, .primary-action:active, .glass-icon:active, .briefing-trigger:active, .settings-link:active,
+  .source-toggle-btn:active, .tactile-press:active) {
+  scale: 1;
+  transform: none;
+  filter: none;
+  rotate: none !important;
+}
+
+[data-motion="reduced"] .image-shimmer::after,
+[data-motion="reduced"] .feed-progress-bar,
+[data-motion="reduced"] .clips-heart-burst,
+[data-motion="reduced"] .media-eq span {
+  animation: none !important;
+}
+
+[data-motion="reduced"] :is(.settings-group, .reader-menu)::details-content {
+  transition-duration: 0.01ms;
+}
+
+[data-motion="reduced"] .swipe-card-surface,
+[data-motion="reduced"] .mini-audio-player,
+[data-motion="reduced"] .reader-speech-para {
+  transition: none;
+}
+
+[data-motion="reduced"] *,
+[data-motion="reduced"] *::before,
+[data-motion="reduced"] *::after,
+[data-motion="reduced"] .motion-dialog::backdrop {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}

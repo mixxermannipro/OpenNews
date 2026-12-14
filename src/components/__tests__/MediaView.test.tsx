@@ -1,11 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider } from '../../lib/i18n';
-import { DEFAULT_AI_CONFIG } from '../../lib/aiClient';
-import { DEFAULT_SOURCES } from '../../lib/catalog';
-import { createDefaultProfile } from '../../lib/personalization';
+import { I18nProvider } from '../../lib/i18n/i18n';
+import { DEFAULT_SOURCES } from '../../lib/feeds/catalog';
+import { createDefaultProfile } from '../../lib/search/personalization';
 import type { NewsArticle } from '../../types/news';
-import { MediaView } from '../MediaView';
+import { MediaView } from '../media/MediaView';
 
 function makeAudioArticle(): NewsArticle {
   return {
@@ -39,7 +38,6 @@ describe('MediaView', () => {
     render(
       <I18nProvider lang="de">
         <MediaView
-          aiConfig={DEFAULT_AI_CONFIG}
           articles={[makeAudioArticle()]}
           sources={DEFAULT_SOURCES.slice(0, 12)}
           profile={createDefaultProfile()}
@@ -77,7 +75,6 @@ describe('MediaView', () => {
     render(
       <I18nProvider lang="de">
         <MediaView
-          aiConfig={DEFAULT_AI_CONFIG}
           articles={[]}
           sources={DEFAULT_SOURCES.slice(0, 6)}
           profile={createDefaultProfile()}

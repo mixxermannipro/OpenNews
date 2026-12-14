@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { safeStorageGet, safeStorageSet } from '../lib/storage';
+import { safeStorageGet, safeStorageSet } from '../lib/storage/storage';
 
 export function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((prev: T) => T)) => void] {
   const initialRef = useRef(initialValue);

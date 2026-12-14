@@ -1,8 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider } from '../../lib/i18n';
-import { DEFAULT_AI_CONFIG } from '../../lib/aiClient';
-import { MiniAudioPlayer, type ActiveAudioTrack } from '../MiniAudioPlayer';
+import { I18nProvider } from '../../lib/i18n/i18n';
+import { MiniAudioPlayer, type ActiveAudioTrack } from '../media/MiniAudioPlayer';
 
 function makeTrack(overrides?: Partial<ActiveAudioTrack>): ActiveAudioTrack {
   return {
@@ -40,7 +39,6 @@ describe('MiniAudioPlayer', () => {
         <MiniAudioPlayer
           track={makeTrack()}
           background={true}
-          aiConfig={DEFAULT_AI_CONFIG}
           onSavePosition={vi.fn()}
           onEngaged={vi.fn()}
           onOpenArticle={vi.fn()}
@@ -76,7 +74,6 @@ describe('MiniAudioPlayer', () => {
             },
           })}
           background={true}
-          aiConfig={DEFAULT_AI_CONFIG}
           onSavePosition={vi.fn()}
           onEngaged={vi.fn()}
           onOpenArticle={vi.fn()}

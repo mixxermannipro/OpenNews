@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
 import { Lock, Sparkles } from 'lucide-react';
 import type { NewsArticle, NewsSource } from '../../types/news';
-import { buildPerspectiveComparison } from '../../lib/perspectiveAnalysis';
-import { useI18n } from '../../lib/i18n';
-import { formatRegionBadge } from '../../lib/regionFormat';
-import { SourceIcon } from '../SourceIcon';
+import { buildPerspectiveComparison } from '../../lib/ai/perspectiveAnalysis';
+import { useI18n } from '../../lib/i18n/i18n';
+import { formatRegionBadge } from '../../lib/i18n/regionFormat';
+import { SourceIcon } from '../sources/SourceIcon';
 
 export const ReaderPerspectivesStrip: React.FC<{
   currentArticle: NewsArticle;

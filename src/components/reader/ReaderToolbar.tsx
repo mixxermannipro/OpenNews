@@ -1,9 +1,9 @@
 import React from 'react';
 import { ChevronLeft, Columns2, Newspaper, Type } from 'lucide-react';
-import { useI18n } from '../../lib/i18n';
-import { triggerHaptic } from '../../lib/haptics';
-import type { TextScale } from '../../lib/preferences';
-import type { ReaderCopy } from '../../lib/readerCopy';
+import { useI18n } from '../../lib/i18n/i18n';
+import { triggerHaptic } from '../../lib/platform/haptics';
+import type { TextScale } from '../../lib/storage/preferences';
+import type { ReaderCopy } from '../../lib/i18n/readerCopy';
 import type { ReaderFontFamily, ThemeMode } from '../../types/news';
 
 export function ReaderToolbar({

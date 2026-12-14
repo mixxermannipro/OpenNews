@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeAll } from 'vitest';
-import { loadLanguageDictionary } from '../../lib/i18n';
+import { loadLanguageDictionary } from '../../lib/i18n/i18n';
 
 beforeAll(async () => {
   await loadLanguageDictionary('de');

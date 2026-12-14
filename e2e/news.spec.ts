@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { NewsArticle, NewsSource } from '../src/types/news';
-import { DEFAULT_PREFERENCES } from '../src/lib/preferences';
+import { DEFAULT_PREFERENCES } from '../src/lib/storage/preferences';
 
 const title = 'Testmeldung aus dem lokalen Testfeed';
 

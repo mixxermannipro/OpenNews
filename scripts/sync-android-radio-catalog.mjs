@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NEWS_UPDATE_AUDIO_SOURCE_IDS, RADIO_STATIONS } from '../src/lib/radioCatalog.ts';
+import { NEWS_UPDATE_AUDIO_SOURCE_IDS, RADIO_STATIONS } from '../src/lib/audio/radioCatalog.ts';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const JAVA_PATH = join(ROOT, 'native', 'android', 'AutoAudioCatalog.java');
@@ -64,7 +64,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const generated = generateAutoAudioCatalogJava(current);
   if (checkOnly) {
     if (current !== generated) {
-      console.error('native/android/AutoAudioCatalog.java is out of sync with src/lib/radioCatalog.ts. Run: npm run radio:sync-android');
+      console.error('native/android/AutoAudioCatalog.java is out of sync with src/lib/audio/radioCatalog.ts. Run: npm run radio:sync-android');
       process.exit(1);
     }
     console.log(`AutoAudioCatalog.java is in sync (${RADIO_STATIONS.length} stations).`);

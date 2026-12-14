@@ -1,4 +1,4 @@
-import { RADIO_STATIONS } from '../src/lib/radioCatalog.ts';
+import { RADIO_STATIONS } from '../src/lib/audio/radioCatalog.ts';
 
 const CONCURRENCY = 8;
 const TIMEOUT_MS = 8000;

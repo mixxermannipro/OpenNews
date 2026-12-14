@@ -44,6 +44,7 @@ jobs:
         run: |
           npm run lint
           npm test
+          npm run test:components
           npm run docs:check
           npm run build:pages
 

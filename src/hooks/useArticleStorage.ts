@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { safeStorageGetRaw, safeStorageRemove } from '../lib/storage';
+import { safeStorageGetRaw, safeStorageRemove } from '../lib/storage/storage';
 
 type Update<T> = T | ((previous: T) => T);
 const storeName = 'articles';
@@ -149,5 +149,5 @@ export function useArticleStorage<T>(key: string, initialValue: T) {
     });
   }, []);
 
-  return [snapshot.value, update, failed, loaded.current] as const;
+  return [snapshot.value, update, failed, snapshot.ready] as const;
 }

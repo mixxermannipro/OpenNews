@@ -1,5 +1,5 @@
-import { DEFAULT_SOURCES } from '../src/lib/catalog.ts';
-import { RADIO_STATIONS } from '../src/lib/radioCatalog.ts';
+import { DEFAULT_SOURCES } from '../src/lib/feeds/catalog.ts';
+import { RADIO_STATIONS } from '../src/lib/audio/radioCatalog.ts';
 
 const CONCURRENCY = 10;
 const TIMEOUT_MS = 8000;
@@ -74,8 +74,11 @@ async function runPool(items) {
   return results;
 }
 
+const feedsOnly = process.argv.includes('--feeds-only');
 const feedUrls = [...new Set(DEFAULT_SOURCES.map((source) => source.url).filter((url) => url.startsWith('http')))];
-const radioUrls = [...new Set(RADIO_STATIONS.map((station) => station.streamUrl).filter((url) => url.startsWith('http')))];
+const radioUrls = feedsOnly
+  ? []
+  : [...new Set(RADIO_STATIONS.map((station) => station.streamUrl).filter((url) => url.startsWith('http')))];
 
 const targets = [
   ...feedUrls.map((url) => ({ kind: 'feed', url })),

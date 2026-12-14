@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Download, Globe, Loader2, Plus, Search, Upload } from 'lucide-react';
 import type { NewsCategory, NewsSource } from '../../types/news';
-import { useI18n } from '../../lib/i18n';
-import { discoverNativeFeeds, publicHttpUrl } from '../../lib/nativeFeed';
-import { exportOpml, importOpml } from '../../lib/opml';
+import { useI18n } from '../../lib/i18n/i18n';
+import { discoverNativeFeeds, publicHttpUrl } from '../../lib/feeds/nativeFeed';
+import { exportOpml, importOpml } from '../../lib/feeds/opml';
 
 const CUSTOM_CATEGORIES: ReadonlyArray<Exclude<NewsCategory, 'Alle' | 'Für dich'>> = [
   'Politik',

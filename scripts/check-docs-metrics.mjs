@@ -73,19 +73,46 @@ const catalogRaw = execFileSync(
     '--import',
     'tsx',
     '-e',
-    "import { DEFAULT_SOURCES, STARTER_PACKS } from './src/lib/catalog.ts'; import { RADIO_STATIONS } from './src/lib/radioCatalog.ts'; console.log(JSON.stringify({ sources: DEFAULT_SOURCES.length, packs: STARTER_PACKS.length, radio: RADIO_STATIONS.length }));",
+    "import { DEFAULT_SOURCES, STARTER_PACKS } from './src/lib/feeds/catalog.ts'; import { RADIO_STATIONS } from './src/lib/audio/radioCatalog.ts'; console.log(JSON.stringify({ sources: DEFAULT_SOURCES.length, packs: STARTER_PACKS.length, radio: RADIO_STATIONS.length }));",
   ],
   { cwd: root, encoding: 'utf8' },
 );
 const counts = JSON.parse(catalogRaw.trim());
 
-const unitTestFiles = fs.readdirSync(path.join(root, 'src/lib')).filter(f => f.endsWith('.test.ts')).length;
+function countFilesRecursive(dir, predicate) {
+  if (!fs.existsSync(dir)) return 0;
+  let total = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      total += countFilesRecursive(full, predicate);
+    } else if (entry.isFile() && predicate(entry.name)) {
+      total += 1;
+    }
+  }
+  return total;
+}
+
+function countAndroidTests(dir) {
+  if (!fs.existsSync(dir)) return 0;
+  let total = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      total += countAndroidTests(full);
+    } else if (entry.isFile() && entry.name.endsWith('.java')) {
+      const content = fs.readFileSync(full, 'utf8');
+      total += (content.match(/@Test\b/g) || []).length;
+    }
+  }
+  return total;
+}
+
+const unitTestFiles =
+  countFilesRecursive(path.join(root, 'src/lib'), f => f.endsWith('.test.ts')) +
+  countFilesRecursive(path.join(root, 'src/hooks'), f => f.endsWith('.test.ts'));
 const e2eFiles = fs.readdirSync(path.join(root, 'e2e')).filter(f => f.endsWith('.spec.ts')).length;
-const androidTestRaw = fs.readFileSync(
-  path.join(root, 'native/android/test/OpenNewsAndroidUnitTests.java'),
-  'utf8',
-);
-const androidTests = (androidTestRaw.match(/@Test\b/g) || []).length;
+const androidTests = countAndroidTests(path.join(root, 'native/android/test'));
 
 const expectedMetrics = [
   { label: 'catalog sources', pattern: new RegExp(`\\b${counts.sources}\\s+vorkonfigurierte Feeds\\b`), expected: `${counts.sources} vorkonfigurierte Feeds` },

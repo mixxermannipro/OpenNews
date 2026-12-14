@@ -161,8 +161,6 @@ jobs:
         if: hashFiles('capacitor.config.ts') != ''
         run: |
           npm ci --no-audit --no-fund
-          sudo apt-get update
-          sudo apt-get install -y imagemagick
           npm run build
           npx cap add android
           npm run android:sync
@@ -184,7 +182,7 @@ jobs:
 
           for var_name in SIGNING_KEYSTORE_BASE64 SIGNING_KEY_ALIAS SIGNING_STORE_PASSWORD SIGNING_KEY_PASSWORD PLAY_SERVICE_ACCOUNT_JSON; do
             if [ -z "${!var_name:-}" ]; then
-              echo "ERROR: Required GitHub Secret '$var_name' is missing or empty. See PLAY_RELEASE_SETUP.md." >&2
+              echo "ERROR: Required GitHub Secret '$var_name' is missing or empty. See docs/store/release-setup.md." >&2
               exit 1
             fi
           done

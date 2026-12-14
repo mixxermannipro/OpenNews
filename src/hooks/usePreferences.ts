@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
-import type { DailyBriefingSettings } from '../lib/dailyBriefing';
-import { resolveLanguage } from '../lib/i18n';
-import { setHapticsEnabled } from '../lib/haptics';
+import type { DailyBriefingSettings } from '../lib/audio/dailyBriefing';
+import { resolveLanguage } from '../lib/i18n/i18n';
+import { setHapticsEnabled } from '../lib/platform/haptics';
 import {
   DEFAULT_PREFERENCES,
   resolveFullTextSourceIds,
@@ -9,7 +9,7 @@ import {
   resolveRetention,
   type AppPreferences,
   type HomeTab,
-} from '../lib/preferences';
+} from '../lib/storage/preferences';
 import type { ThemeMode } from '../types/news';
 import { useLocalStorage } from './useLocalStorage';
 
@@ -18,7 +18,7 @@ import {
   resolveContentLanguages,
   resolvePreferredFormats,
   resolveUserRegion,
-} from '../lib/regionFormat';
+} from '../lib/i18n/regionFormat';
 
 export function usePreferences() {
   const [storedPreferences, setPreferences] = useLocalStorage<AppPreferences>('opennews_preferences', DEFAULT_PREFERENCES);

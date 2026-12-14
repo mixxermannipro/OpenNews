@@ -141,6 +141,21 @@ final class AutoAudioStore {
     private final Context appContext;
     private final SharedPreferences prefs;
 
+    // In-memory JSON parse caches keyed by raw preference string so repeated Auto browse/playback lookups avoid re-parsing.
+    private String cachedFeedsRaw;
+    private Map<String, FeedEntry> cachedFeedsById;
+    private String cachedRadioFavsRaw;
+    private List<String> cachedRadioFavs;
+    private String cachedQueueRaw;
+    private List<EpisodeEntry> cachedQueue;
+    private String cachedEpisodesRaw;
+    private Map<String, List<EpisodeEntry>> cachedEpisodesByFeed;
+    private String cachedPositionsRaw;
+    private JSONObject cachedPositions;
+    private String cachedLastPlayedRaw;
+    private String cachedLastPlayedMediaId;
+    private EpisodeEntry cachedLastPlayedEpisode;
+
     AutoAudioStore(Context context) {
         this.appContext = context.getApplicationContext();
         this.prefs = this.appContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
@@ -198,13 +213,25 @@ final class AutoAudioStore {
         if (!language.isEmpty()) editor.putString(KEY_LANGUAGE, language);
 
         JSONArray feeds = payload.optJSONArray("feeds");
-        if (feeds != null) editor.putString(KEY_FEEDS, feeds.toString());
+        if (feeds != null) {
+            editor.putString(KEY_FEEDS, feeds.toString());
+            cachedFeedsRaw = null;
+            cachedFeedsById = null;
+        }
 
         JSONArray favs = payload.optJSONArray("radioFavorites");
-        if (favs != null) editor.putString(KEY_RADIO_FAVS, favs.toString());
+        if (favs != null) {
+            editor.putString(KEY_RADIO_FAVS, favs.toString());
+            cachedRadioFavsRaw = null;
+            cachedRadioFavs = null;
+        }
 
         JSONArray queue = payload.optJSONArray("queue");
-        if (queue != null) editor.putString(KEY_QUEUE, queue.toString());
+        if (queue != null) {
+            editor.putString(KEY_QUEUE, queue.toString());
+            cachedQueueRaw = null;
+            cachedQueue = null;
+        }
 
         JSONObject incomingPositions = payload.optJSONObject("positions");
         if (incomingPositions != null) {
@@ -223,7 +250,11 @@ final class AutoAudioStore {
                     } catch (JSONException ignored) {}
                 }
             }
-            editor.putString(KEY_POSITIONS, prunePositions(merged).toString());
+            JSONObject pruned = prunePositions(merged);
+            String serialized = pruned.toString();
+            editor.putString(KEY_POSITIONS, serialized);
+            cachedPositionsRaw = serialized;
+            cachedPositions = pruned;
         }
         editor.apply();
     }
@@ -231,19 +262,25 @@ final class AutoAudioStore {
     synchronized List<FeedEntry> getActiveFeeds() {
         String mode = getMode();
         String lang = getLanguage();
-        Map<String, FeedEntry> syncedById = new LinkedHashMap<>();
-        JSONArray syncedArr = readJsonArray(prefs.getString(KEY_FEEDS, "[]"));
-        for (int i = 0; i < syncedArr.length(); i++) {
-            JSONObject obj = syncedArr.optJSONObject(i);
-            if (obj == null) continue;
-            String id = obj.optString("id");
-            String name = obj.optString("name");
-            String url = obj.optString("url");
-            if (id.isEmpty() || name.isEmpty() || !url.startsWith("https://")) continue;
-            boolean subscribed = obj.optBoolean("subscribed", false);
-            boolean newsUpdate = obj.optBoolean("newsUpdate", AutoAudioCatalog.isNewsUpdateFeed(id, name, url));
-            syncedById.put(id, new FeedEntry(id, name, url, obj.optString("language", "de"), subscribed, newsUpdate));
+        String rawFeeds = prefs.getString(KEY_FEEDS, "[]");
+        if (cachedFeedsById == null || !rawFeeds.equals(cachedFeedsRaw)) {
+            Map<String, FeedEntry> parsed = new LinkedHashMap<>();
+            JSONArray syncedArr = readJsonArray(rawFeeds);
+            for (int i = 0; i < syncedArr.length(); i++) {
+                JSONObject obj = syncedArr.optJSONObject(i);
+                if (obj == null) continue;
+                String id = obj.optString("id");
+                String name = obj.optString("name");
+                String url = obj.optString("url");
+                if (id.isEmpty() || name.isEmpty() || !url.startsWith("https://")) continue;
+                boolean subscribed = obj.optBoolean("subscribed", false);
+                boolean newsUpdate = obj.optBoolean("newsUpdate", AutoAudioCatalog.isNewsUpdateFeed(id, name, url));
+                parsed.put(id, new FeedEntry(id, name, url, obj.optString("language", "de"), subscribed, newsUpdate));
+            }
+            cachedFeedsRaw = rawFeeds;
+            cachedFeedsById = parsed;
         }
+        Map<String, FeedEntry> syncedById = cachedFeedsById;
 
         List<FeedEntry> result = new ArrayList<>();
         Set<String> added = new HashSet<>();
@@ -277,41 +314,56 @@ final class AutoAudioStore {
     }
 
     synchronized List<String> getRadioFavoriteIds() {
-        JSONArray arr = readJsonArray(prefs.getString(KEY_RADIO_FAVS, "[]"));
-        List<String> ids = new ArrayList<>();
-        for (int i = 0; i < arr.length(); i++) {
-            String id = arr.optString(i);
-            if (!id.isEmpty()) ids.add(id);
+        String raw = prefs.getString(KEY_RADIO_FAVS, "[]");
+        if (cachedRadioFavs == null || !raw.equals(cachedRadioFavsRaw)) {
+            JSONArray arr = readJsonArray(raw);
+            List<String> ids = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                String id = arr.optString(i);
+                if (!id.isEmpty()) ids.add(id);
+            }
+            cachedRadioFavsRaw = raw;
+            cachedRadioFavs = Collections.unmodifiableList(ids);
         }
-        return ids;
+        return new ArrayList<>(cachedRadioFavs);
     }
 
     synchronized List<EpisodeEntry> getQueueEpisodes() {
-        JSONArray arr = readJsonArray(prefs.getString(KEY_QUEUE, "[]"));
-        List<EpisodeEntry> list = new ArrayList<>();
-        for (int i = 0; i < arr.length() && list.size() < MAX_QUEUE; i++) {
-            EpisodeEntry ep = EpisodeEntry.fromJson(arr.optJSONObject(i));
-            if (ep != null) list.add(ep);
-        }
-        return list;
-    }
-
-    synchronized Map<String, List<EpisodeEntry>> getCachedEpisodesByFeed() {
-        JSONObject root = readJsonObject(prefs.getString(KEY_CACHED_EPISODES, "{}"));
-        Map<String, List<EpisodeEntry>> map = new HashMap<>();
-        Iterator<String> keys = root.keys();
-        while (keys.hasNext()) {
-            String feedId = keys.next();
-            JSONArray arr = root.optJSONArray(feedId);
-            if (arr == null) continue;
+        String raw = prefs.getString(KEY_QUEUE, "[]");
+        if (cachedQueue == null || !raw.equals(cachedQueueRaw)) {
+            JSONArray arr = readJsonArray(raw);
             List<EpisodeEntry> list = new ArrayList<>();
-            for (int i = 0; i < arr.length(); i++) {
+            for (int i = 0; i < arr.length() && list.size() < MAX_QUEUE; i++) {
                 EpisodeEntry ep = EpisodeEntry.fromJson(arr.optJSONObject(i));
                 if (ep != null) list.add(ep);
             }
-            map.put(feedId, list);
+            cachedQueueRaw = raw;
+            cachedQueue = Collections.unmodifiableList(list);
         }
-        return map;
+        return new ArrayList<>(cachedQueue);
+    }
+
+    synchronized Map<String, List<EpisodeEntry>> getCachedEpisodesByFeed() {
+        String raw = prefs.getString(KEY_CACHED_EPISODES, "{}");
+        if (cachedEpisodesByFeed == null || !raw.equals(cachedEpisodesRaw)) {
+            JSONObject root = readJsonObject(raw);
+            Map<String, List<EpisodeEntry>> map = new HashMap<>();
+            Iterator<String> keys = root.keys();
+            while (keys.hasNext()) {
+                String feedId = keys.next();
+                JSONArray arr = root.optJSONArray(feedId);
+                if (arr == null) continue;
+                List<EpisodeEntry> list = new ArrayList<>();
+                for (int i = 0; i < arr.length(); i++) {
+                    EpisodeEntry ep = EpisodeEntry.fromJson(arr.optJSONObject(i));
+                    if (ep != null) list.add(ep);
+                }
+                map.put(feedId, Collections.unmodifiableList(list));
+            }
+            cachedEpisodesRaw = raw;
+            cachedEpisodesByFeed = map;
+        }
+        return Collections.unmodifiableMap(cachedEpisodesByFeed);
     }
 
     synchronized List<EpisodeEntry> getCachedFeedEpisodes(String feedId) {
@@ -382,19 +434,31 @@ final class AutoAudioStore {
                 root.put(entry.getKey(), arr);
             } catch (JSONException ignored) {}
         }
+        String serialized = root.toString();
         prefs.edit()
-            .putString(KEY_CACHED_EPISODES, root.toString())
+            .putString(KEY_CACHED_EPISODES, serialized)
             .putLong(KEY_LAST_REFRESH, System.currentTimeMillis())
             .apply();
+        cachedEpisodesRaw = null;
+        cachedEpisodesByFeed = null;
     }
 
     synchronized void touchLastRefreshAt() {
         prefs.edit().putLong(KEY_LAST_REFRESH, System.currentTimeMillis()).apply();
     }
 
+    private JSONObject getPositionsObject() {
+        String raw = prefs.getString(KEY_POSITIONS, "{}");
+        if (cachedPositions == null || !raw.equals(cachedPositionsRaw)) {
+            cachedPositions = readJsonObject(raw);
+            cachedPositionsRaw = raw;
+        }
+        return cachedPositions;
+    }
+
     synchronized long getPlaybackPositionMs(String audioUrl) {
         if (audioUrl == null || audioUrl.isEmpty()) return 0L;
-        JSONObject positions = readJsonObject(prefs.getString(KEY_POSITIONS, "{}"));
+        JSONObject positions = getPositionsObject();
         JSONObject entry = positions.optJSONObject(audioUrl);
         if (entry == null) return 0L;
         long sec = entry.optLong("seconds", 0L);
@@ -407,7 +471,7 @@ final class AutoAudioStore {
         if (audioUrl == null || audioUrl.isEmpty() || positionMs < 3000L) return;
         long sec = positionMs / 1000L;
         long dur = durationMs > 0 ? durationMs / 1000L : 0L;
-        JSONObject positions = readJsonObject(prefs.getString(KEY_POSITIONS, "{}"));
+        JSONObject positions = getPositionsObject();
         try {
             if (dur > 0 && sec >= dur - 8) {
                 positions.remove(audioUrl);
@@ -419,15 +483,22 @@ final class AutoAudioStore {
                 positions.put(audioUrl, entry);
             }
         } catch (JSONException ignored) {}
-        prefs.edit().putString(KEY_POSITIONS, prunePositions(positions).toString()).apply();
+        JSONObject pruned = prunePositions(positions);
+        String serialized = pruned.toString();
+        cachedPositions = pruned;
+        cachedPositionsRaw = serialized;
+        prefs.edit().putString(KEY_POSITIONS, serialized).apply();
     }
 
     synchronized void clearPlaybackPosition(String audioUrl) {
         if (audioUrl == null || audioUrl.isEmpty()) return;
-        JSONObject positions = readJsonObject(prefs.getString(KEY_POSITIONS, "{}"));
+        JSONObject positions = getPositionsObject();
         if (positions.has(audioUrl)) {
             positions.remove(audioUrl);
-            prefs.edit().putString(KEY_POSITIONS, positions.toString()).apply();
+            String serialized = positions.toString();
+            cachedPositions = positions;
+            cachedPositionsRaw = serialized;
+            prefs.edit().putString(KEY_POSITIONS, serialized).apply();
         }
     }
 
@@ -440,17 +511,31 @@ final class AutoAudioStore {
             }
             obj.put("updatedAt", System.currentTimeMillis());
         } catch (JSONException ignored) {}
-        prefs.edit().putString(KEY_LAST_PLAYED, obj.toString()).apply();
+        String serialized = obj.toString();
+        prefs.edit().putString(KEY_LAST_PLAYED, serialized).apply();
+        cachedLastPlayedRaw = serialized;
+        cachedLastPlayedMediaId = mediaId != null ? mediaId : "";
+        cachedLastPlayedEpisode = episode;
+    }
+
+    private void ensureLastPlayedLoaded() {
+        String raw = prefs.getString(KEY_LAST_PLAYED, "{}");
+        if (cachedLastPlayedRaw == null || !raw.equals(cachedLastPlayedRaw)) {
+            JSONObject obj = readJsonObject(raw);
+            cachedLastPlayedRaw = raw;
+            cachedLastPlayedMediaId = obj.optString("mediaId", "");
+            cachedLastPlayedEpisode = EpisodeEntry.fromJson(obj.optJSONObject("episode"));
+        }
     }
 
     synchronized String getLastPlayedMediaId() {
-        JSONObject obj = readJsonObject(prefs.getString(KEY_LAST_PLAYED, "{}"));
-        return obj.optString("mediaId", "");
+        ensureLastPlayedLoaded();
+        return cachedLastPlayedMediaId != null ? cachedLastPlayedMediaId : "";
     }
 
     synchronized EpisodeEntry getLastPlayedEpisode() {
-        JSONObject obj = readJsonObject(prefs.getString(KEY_LAST_PLAYED, "{}"));
-        return EpisodeEntry.fromJson(obj.optJSONObject("episode"));
+        ensureLastPlayedLoaded();
+        return cachedLastPlayedEpisode;
     }
 
     synchronized void markAutoConnected() {

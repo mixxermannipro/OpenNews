@@ -1,15 +1,15 @@
 import { Capacitor } from '@capacitor/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { pushSources } from '../lib/catalog';
-import { useI18n } from '../lib/i18n';
-import type { MutedKeywordRule } from '../lib/keywordFilter';
-import { articleIdentity } from '../lib/newsFeed';
+import { pushSources } from '../lib/feeds/catalog';
+import { useI18n } from '../lib/i18n/i18n';
+import type { MutedKeywordRule } from '../lib/search/keywordFilter';
+import { articleIdentity } from '../lib/feeds/newsFeed';
 import {
   buildWebBreakingSyncPayload,
   findBreakingAlertCandidates,
   isWithinAlertWindow,
   syncWebBreakingAlertsToServiceWorker,
-} from '../lib/webBreakingAlerts';
+} from '../lib/platform/webBreakingAlerts';
 import type { NewsArticle, NewsSource, NotificationSettings } from '../types/news';
 import { useLocalStorage } from './useLocalStorage';
 
@@ -78,7 +78,7 @@ export function useNotifications({
     }
 
     try {
-      const { NewsPush } = await import('../lib/newsPush');
+      const { NewsPush } = await import('../lib/platform/newsPush');
       const feeds = activeSources
         .filter(source => source.format !== 'podcast')
         .slice(0, 25)
@@ -188,7 +188,7 @@ export function useNotifications({
       setRequestingPushPermission(true);
       setPushStatus('');
       try {
-        const { NewsPush } = await import('../lib/newsPush');
+        const { NewsPush } = await import('../lib/platform/newsPush');
         const { allowed } = await NewsPush.requestAccess();
         setPushPermissionDenied(!allowed);
         if (!allowed) {
@@ -214,6 +214,7 @@ export function useNotifications({
         if (perm === 'denied') {
           setPushPermissionDenied(true);
           setPushStatus(t('notifBrowserBlocked'));
+          return;
         } else if (perm === 'granted') {
           setPushPermissionDenied(false);
           setPushStatus(t('notifBrowserEnabled'));
@@ -234,7 +235,7 @@ export function useNotifications({
 
   const handleSendTestNotification = useCallback(() => {
     if (Capacitor.getPlatform() === 'android') {
-      void import('../lib/newsPush')
+      void import('../lib/platform/newsPush')
         .then(({ NewsPush }) => NewsPush.test())
         .catch(() => showAlert(t('notifAndroidBlockedAlert'), 'OpenNews · Test'));
     } else {

@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, beforeEach } from 'vitest';
-import { I18nProvider } from '../../lib/i18n';
+import { I18nProvider } from '../../lib/i18n/i18n';
 import { TransparencyLogSection } from '../settings/TransparencyLogSection';
-import { recordTransfer, getTransferLog } from '../../lib/transparencyLog';
+import { recordTransfer, getTransferLog } from '../../lib/storage/transparencyLog';
 
 describe('TransparencyLogSection (Issue #274)', () => {
   beforeEach(() => {

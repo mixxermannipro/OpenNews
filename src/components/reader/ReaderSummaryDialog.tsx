@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { ChevronDown, History, Loader2, Settings, Sparkles, X } from 'lucide-react';
-import { useI18n } from '../../lib/i18n';
-import type { ReaderCopy } from '../../lib/readerCopy';
-import { resolveSummaryStyle, SUMMARY_STYLES } from '../../lib/summaryStyles';
+import { useI18n } from '../../lib/i18n/i18n';
+import type { ReaderCopy } from '../../lib/i18n/readerCopy';
+import { resolveSummaryStyle, SUMMARY_STYLES } from '../../lib/ai/summaryStyles';
 import type { AIProviderConfig, AISummaryResult, NewsArticle, SummaryStyle } from '../../types/news';
-import { ArticlePerspectives } from '../ArticlePerspectives';
-import { ArticleQuestions } from '../ArticleQuestions';
-import { TranscriptSummary } from '../TranscriptSummary';
+import { ArticlePerspectives } from './ArticlePerspectives';
+import { ArticleQuestions } from './ArticleQuestions';
+import { TranscriptSummary } from './TranscriptSummary';
 
 export function ReaderSummaryDialog({
   dialogRef,

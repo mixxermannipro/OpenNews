@@ -1,10 +1,10 @@
 # Einheitliche & mehrsprachige Quellensuche
 
-Dieses Dokument beschreibt Architektur, Qualitätsmetriken und Datenschutz der einheitlichen Quellensuche (`src/lib/unifiedSearch.ts`, `src/lib/textTransliteration.ts`, `src/lib/sourceSearch.ts`).
+Dieses Dokument beschreibt Architektur, Qualitätsmetriken und Datenschutz der einheitlichen Quellensuche (`src/lib/search/unifiedSearch.ts`, `src/lib/search/textTransliteration.ts`, `src/lib/search/sourceSearch.ts`).
 
 ## Suchqualität Vorher / Nachher
 
-Basis ist das Benchmark-Fixture [`src/lib/__fixtures__/search-queries.json`](../../src/lib/__fixtures__/search-queries.json) mit **125 Testanfragen** (**52** Radio-, **73** Nachrichten-/Podcast-/Video-Anfragen inkl. Teilnamen, Tippfehler, Umlauten, Abkürzungen, Länder-/Typkombinationen sowie arabischen, kyrillischen und griechischen Schreibweisen):
+Basis ist das Benchmark-Fixture [`src/lib/search/__fixtures__/search-queries.json`](../../src/lib/search/__fixtures__/search-queries.json) mit **125 Testanfragen** (**52** Radio-, **73** Nachrichten-/Podcast-/Video-Anfragen inkl. Teilnamen, Tippfehler, Umlauten, Abkürzungen, Länder-/Typkombinationen sowie arabischen, kyrillischen und griechischen Schreibweisen):
 
 | Kennzahl | Vorher (`sourceSearch.ts` allein) | Nachher (`unifiedSearch.ts`) | Mindestziel (Unit-Test) |
 | --- | --- | --- | --- |

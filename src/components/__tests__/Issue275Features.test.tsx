@@ -1,12 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider } from '../../lib/i18n';
-import { createDefaultProfile } from '../../lib/personalization';
-import { createDefaultBookmarkCollections } from '../../lib/bookmarkCollections';
-import { DEFAULT_AI_CONFIG } from '../../lib/aiClient';
-import { DiscoverSearch } from '../DiscoverSearch';
-import { HomeView } from '../HomeView';
-import { SavedView } from '../SavedView';
+import { I18nProvider } from '../../lib/i18n/i18n';
+import { createDefaultProfile } from '../../lib/search/personalization';
+import { createDefaultBookmarkCollections } from '../../lib/storage/bookmarkCollections';
+import { DEFAULT_AI_CONFIG } from '../../lib/ai/aiClient';
+import { DiscoverSearch } from '../discover/DiscoverSearch';
+import { HomeView } from '../home/HomeView';
+import { SavedView } from '../saved/SavedView';
 import { SettingsNotificationsSection } from '../settings/SettingsNotificationsSection';
 import type { NewsArticle, NewsSource } from '../../types/news';
 

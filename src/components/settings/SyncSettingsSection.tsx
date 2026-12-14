@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
 import qrcode from 'qrcode-generator';
-import { useI18n } from '../../lib/i18n';
+import { useI18n } from '../../lib/i18n/i18n';
 import type { DeviceSyncApi } from '../../hooks/useDeviceSync';
 
 interface BarcodeDetectorConstructor {

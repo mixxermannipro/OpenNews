@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Eye } from 'lucide-react';
-import { useI18n } from '../../lib/i18n';
-import { clearTransferLog, getTransferLog, type TransferLogEntry } from '../../lib/transparencyLog';
+import { useI18n } from '../../lib/i18n/i18n';
+import { clearTransferLog, getTransferLog, type TransferLogEntry } from '../../lib/storage/transparencyLog';
 
 /**
  * Transparenz-Log (Issue #274): zeigt lokal, wann zuletzt was wohin ging –

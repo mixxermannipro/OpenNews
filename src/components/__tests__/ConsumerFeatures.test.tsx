@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { I18nProvider } from '../../lib/i18n';
+import { I18nProvider } from '../../lib/i18n/i18n';
 import type { NewsArticle, NewsSource } from '../../types/news';
-import { DailyBriefingCard } from '../DailyBriefingCard';
+import { DailyBriefingCard } from '../home/DailyBriefingCard';
 import { ReaderPerspectivesStrip } from '../reader/ReaderPerspectivesStrip';
 
 function makeSource(id: string, name: string, region: string): NewsSource {
