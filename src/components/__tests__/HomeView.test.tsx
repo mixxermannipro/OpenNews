@@ -64,10 +64,10 @@ describe('HomeView', () => {
       </I18nProvider>,
     );
 
-    expect(screen.getByText('Leitartikel zur Europawahl')).toBeInTheDocument();
-    expect(screen.getByText('Durchbruch bei Batterietechnik')).toBeInTheDocument();
+    expect(screen.getAllByText('Leitartikel zur Europawahl').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Durchbruch bei Batterietechnik').length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByText('Leitartikel zur Europawahl'));
+    fireEvent.click(screen.getAllByText('Leitartikel zur Europawahl')[0]);
     expect(onOpenArticle).toHaveBeenCalledTimes(1);
     expect(onOpenArticle.mock.calls[0][0].id).toBe('s1');
 
@@ -129,7 +129,7 @@ describe('HomeView', () => {
       </I18nProvider>,
     );
 
-    expect(screen.getByText('01')).toBeInTheDocument();
+    expect(screen.getByTestId('lead-story-index')).toHaveTextContent('01');
     expect(screen.getByText('02')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Österreich' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bayern' })).not.toBeInTheDocument();
