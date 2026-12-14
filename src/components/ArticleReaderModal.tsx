@@ -5,7 +5,9 @@ import { ReaderToolbar } from './reader/ReaderToolbar';
 import { ReaderHeader } from './reader/ReaderHeader';
 import { ReaderChapterBar } from './reader/ReaderChapterBar';
 import { ReaderPaywallNotice } from './reader/ReaderPaywallNotice';
+import { ReaderPerspectivesStrip } from './reader/ReaderPerspectivesStrip';
 import { ReaderSummaryDialog } from './reader/ReaderSummaryDialog';
+import type { ShareCardInput } from '../lib/shareCard';
 import { Capacitor } from '@capacitor/core';
 import { claimAudioChannel, releaseAudioChannel } from '../lib/audioCoordinator';
 import { splitTextWithHighlights } from '../lib/readerHighlights';
@@ -44,6 +46,7 @@ import type {
   AISummaryResult,
   AppLanguage,
   NewsArticle,
+  NewsSource,
   ReaderFontFamily,
   ThemeMode,
   TTSProviderConfig,
@@ -71,6 +74,10 @@ import { translateToGerman } from '../lib/localTranslation';
 import { safeHref } from '../lib/contentIdentity';
 import { ArticleMedia } from './ArticleMedia';
 import { MediaPlayer } from './MediaPlayer';
+
+const LazyShareCardModal = React.lazy(() =>
+  import('./reader/ShareCardModal').then(module => ({ default: module.ShareCardModal })),
+);
 
 const SPEECH_RATES = [0.85, 1, 1.15, 1.35, 1.5] as const;
 const SLEEP_OPTIONS = [0, 5, 15, 30] as const;
@@ -137,6 +144,9 @@ interface ArticleReaderModalProps {
   onSetBookmarkFolder?: (articleId: string, folderId: string | undefined) => void;
   onAddBookmarkTag?: (articleId: string, tag: string) => void;
   onRemoveBookmarkTag?: (articleId: string, tag: string) => void;
+  sources?: NewsSource[];
+  isSourceSubscribed?: boolean;
+  onToggleSubscribeSource?: (sourceId: string) => void;
 }
 
 function renderWithHighlights(text: string, quotes: string[]): React.ReactNode {
@@ -208,6 +218,9 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   onSetBookmarkFolder,
   onAddBookmarkTag,
   onRemoveBookmarkTag,
+  sources = [],
+  isSourceSubscribed,
+  onToggleSubscribeSource,
 }: ArticleReaderModalProps) => {
   const { lang, locale, t, categoryLabel, formatRelative } = useI18n();
   const copy = useMemo(() => getReaderCopy(lang), [lang]);
@@ -227,6 +240,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const [twoColumns, setTwoColumns] = useState(true);
   const [bookmarkOrganizeOpen, setBookmarkOrganizeOpen] = useState(false);
   const [readerTagDraft, setReaderTagDraft] = useState('');
+  const [shareCardInput, setShareCardInput] = useState<ShareCardInput | null>(null);
   const typographyRef = useRef<HTMLDivElement>(null);
 
   // Lock background page scroll cleanly while reader is open
@@ -1126,6 +1140,15 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                 setResumeBannerPct(null);
               }}
               onDismissResumeBanner={() => setResumeBannerPct(null)}
+              perspectiveCount={new Set([article.sourceId, ...perspectiveArticles.map(a => a.sourceId)]).size}
+              onJumpToPerspectives={() => {
+                scrollContainerRef.current?.querySelector('#reader-perspectives')?.scrollIntoView({
+                  behavior: reducedMotion ? 'auto' : 'smooth',
+                  block: 'start',
+                });
+              }}
+              isSourceSubscribed={isSourceSubscribed}
+              onToggleSubscribeSource={onToggleSubscribeSource}
               copy={copy}
             />
 
@@ -1305,6 +1328,15 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               onEnableFullText={onEnableFullText}
               onOpenArticle={onOpenArticle}
               onSearchTopic={onSearchTopic}
+            />
+
+            <ReaderPerspectivesStrip
+              currentArticle={article}
+              perspectiveArticles={perspectiveArticles}
+              sources={sources}
+              hasBYOKKey={hasCloudAI(aiConfig)}
+              onOpenArticle={onOpenArticle}
+              onOpenAISummary={onOpenSummary}
             />
 
             {/* Intelligent Related Cross-Media Links (Article -> Video / Clip / Podcast in-app) */}
@@ -1508,14 +1540,36 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         {(selectedQuote || quoteToast) && (
           <div className="pointer-events-none absolute inset-x-0 bottom-24 z-30 flex justify-center px-4">
             {selectedQuote ? (
-              <button
-                type="button"
-                onClick={handleSaveQuote}
-                className="pointer-events-auto primary-action inline-flex min-h-11 items-center gap-2 px-4 shadow-xl"
-              >
-                <Highlighter size={16} aria-hidden="true" />
-                {t('readerHighlightAdd')}
-              </button>
+              <div className="pointer-events-auto flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleSaveQuote}
+                  className="primary-action inline-flex min-h-11 items-center gap-2 px-4 shadow-xl"
+                >
+                  <Highlighter size={16} aria-hidden="true" />
+                  {t('readerHighlightAdd')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="reader-quote-card-btn"
+                  onClick={() => {
+                    const quoteText = selectedQuote;
+                    window.getSelection()?.removeAllRanges();
+                    setSelectedQuote('');
+                    setShareCardInput({
+                      quote: quoteText,
+                      title,
+                      sourceName: article.sourceName,
+                      categoryLabel: categoryLabel(article.category),
+                      publishedLabel: article.publishedAt ? new Date(article.publishedAt).toLocaleDateString(locale) : undefined,
+                    });
+                  }}
+                  className="liquid-glass-dock inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-[var(--ink)] shadow-xl"
+                >
+                  <Share2 size={15} aria-hidden="true" />
+                  <span>{t('readerQuoteAsCard')}</span>
+                </button>
+              </div>
             ) : (
               <span role="status" className="liquid-glass-dock rounded-full px-4 py-2 text-xs font-semibold text-[var(--ink)] shadow-lg">
                 {quoteToast}
@@ -1635,6 +1689,23 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               >
                 <ThumbsDown aria-hidden="true" /><span>{t('readerLessLikeThis')}</span>
               </button>
+              <button
+                type="button"
+                data-testid="reader-share-card-btn"
+                className="preference-row settings-link"
+                onClick={() => {
+                  if (menu.current) menu.current.open = false;
+                  setShareCardInput({
+                    title,
+                    summary,
+                    sourceName: article.sourceName,
+                    categoryLabel: categoryLabel(article.category),
+                    publishedLabel: article.publishedAt ? new Date(article.publishedAt).toLocaleDateString(locale) : undefined,
+                  });
+                }}
+              >
+                <Share2 aria-hidden="true" /><span>{t('readerShareAsCard')}</span>
+              </button>
               {safeArticleHref && (
                 <a href={safeArticleHref} target="_blank" rel="noopener noreferrer" className="preference-row settings-link">
                   <ExternalLink aria-hidden="true" /><span>{t('readerOpenOriginal')}</span>
@@ -1678,6 +1749,16 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         onOpenArticle={onOpenArticle}
         onClose={onClose}
       />
+
+      {shareCardInput && (
+        <React.Suspense fallback={null}>
+          <LazyShareCardModal
+            input={shareCardInput}
+            initialTheme={theme === 'dark' ? 'dark' : 'light'}
+            onClose={() => setShareCardInput(null)}
+          />
+        </React.Suspense>
+      )}
     </div>
   );
 };
