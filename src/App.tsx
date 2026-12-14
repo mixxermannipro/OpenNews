@@ -2317,6 +2317,11 @@ export default function App() {
               onCancelOfflinePack={handleCancelOfflinePack}
               mutedSourceIds={mutedSourceIds}
               onMuteSource={handleMuteSource}
+              userRegion={preferences.region}
+              hidePaywalled={Boolean(preferences.hidePaywalled)}
+              onToggleHidePaywalled={() =>
+                updatePreferences({ ...preferences, hidePaywalled: !preferences.hidePaywalled })
+              }
             />
           </ErrorBoundary>
         )}

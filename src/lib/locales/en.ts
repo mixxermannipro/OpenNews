@@ -732,4 +732,9 @@ export const EN: Dictionary = {
   aiPrivacyNote: 'Honestly: a summary sends title, source and up to ~6,000 characters of article text to the chosen provider (ask-the-article: up to ~12,000). On the web that goes through our server, which only passes your key through briefly and stores nothing; on Android directly to the provider. With “auto-summarize” this already happens when opening an article.',
   ttsPrivacyNote: 'Read-aloud sends up to ~2,800 characters of text per piece to the provider chosen above – on the web via our server (key only passed through briefly, nothing stored), on Android directly. The system voice works locally and sends nothing.',
   readerAiSentNote: 'Only title, source and up to ~6,000 characters of article text were sent to the provider named above. Details in the transparency log (Profile → Privacy).',
+  homeFreeOnly: 'Free to read',
+  settingsHidePaywalled: 'Show free-to-read articles only',
+  settingsHidePaywalledDesc: 'Hides paywalled articles from the feed and promotes free sources when multiple outlets cover a story.',
+  onboardingInstantStart: 'Start reading now',
+  onboardingInstantHint: 'Ready right away for {region} · {count} top free sources',
 };

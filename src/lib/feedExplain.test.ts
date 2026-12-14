@@ -30,7 +30,7 @@ test('explainFeedStory provides clear reasons for breaking, multi-source, person
 
   const breakingStory: HomeStory = { lead: makeArticle({ isBreaking: true }), reports: [makeArticle({ isBreaking: true })] };
   assert.match(
-    explainFeedStory(breakingStory, { tab: 'Heute', profile, lang: 'de', categoryLabel: c => c }),
+    explainFeedStory(breakingStory, { tab: 'Heute', profile, lang: 'de', categoryLabel: c => c }) ?? '',
     /Eilmeldung/i,
   );
 
@@ -55,9 +55,15 @@ test('explainFeedStory provides clear reasons for breaking, multi-source, person
     'Häufig gelesene Quelle: Tagesschau',
   );
 
+  const plainTodayStory: HomeStory = { lead: makeArticle({ category: 'Politik' }), reports: [makeArticle({ category: 'Politik' })] };
+  assert.equal(
+    explainFeedStory(plainTodayStory, { tab: 'Heute', profile, lang: 'de', categoryLabel: c => c }),
+    undefined,
+  );
+
   const latestStory: HomeStory = { lead: makeArticle({ category: 'Kultur' }), reports: [makeArticle({ category: 'Kultur' })] };
-  assert.match(
+  assert.equal(
     explainFeedStory(latestStory, { tab: 'Neueste', profile, lang: 'de', categoryLabel: c => c }),
-    /chronologisch/i,
+    undefined,
   );
 });

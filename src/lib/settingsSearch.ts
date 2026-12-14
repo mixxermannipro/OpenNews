@@ -78,6 +78,15 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryItem[] = [
     synonyms: ['startseite', 'start', 'home', 'heute', 'fuer dich', 'neueste', 'today', 'for you', 'latest', 'feed', 'aufbewahrung', 'retention', 'tage', 'days'],
   },
   {
+    id: 'content-hide-paywalled',
+    group: 'content',
+    groupLabelKey: 'settingsGroupContent',
+    titleKey: 'settingsHidePaywalled',
+    descKey: 'settingsHidePaywalledDesc',
+    target: { kind: 'profile', page: 'content' },
+    synonyms: ['paywall', 'bezahlschranke', 'frei', 'free', 'kostenlos', 'abo', 'nur frei lesbar'],
+  },
+  {
     id: 'content-hide-media',
     group: 'content',
     groupLabelKey: 'settingsGroupContent',

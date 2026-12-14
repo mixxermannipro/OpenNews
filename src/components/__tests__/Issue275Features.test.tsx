@@ -114,6 +114,7 @@ describe('Issue #275 Core Features', () => {
     expect(screen.getByTestId('feed-reason')).toBeInTheDocument();
     expect(screen.getByTestId('offline-ready-badge')).toBeInTheDocument();
 
+    fireEvent.click(screen.getByTestId('card-more-btn'));
     fireEvent.click(screen.getByTestId('mute-source-btn'));
     expect(onMuteSource).toHaveBeenCalledWith('tagesschau', 'Tagesschau');
 

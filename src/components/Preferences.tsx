@@ -693,6 +693,23 @@ export function ProfileView({
                 {t('offlinePackAutoDesc')}
               </p>
               <label className="preference-row min-h-[48px] justify-between">
+                <span>{t('settingsHidePaywalled')}</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  data-testid="settings-hide-paywalled-toggle"
+                  checked={Boolean(preferences.hidePaywalled)}
+                  aria-describedby="hide-paywalled-setting-help"
+                  onChange={event => {
+                    triggerHaptic('toggle');
+                    onPreferences({ ...preferences, hidePaywalled: event.target.checked });
+                  }}
+                />
+              </label>
+              <p id="hide-paywalled-setting-help" className="px-4 pb-3 text-xs leading-relaxed text-[var(--muted)]">
+                {t('settingsHidePaywalledDesc')}
+              </p>
+              <label className="preference-row min-h-[48px] justify-between">
                 <span>{t('settingsHideMedia')}</span>
                 <input
                   type="checkbox"
@@ -1451,8 +1468,26 @@ export function Onboarding({
       </div>
 
       <div className="space-y-3 pt-1">
+        {step === 0 && (
+          <div className="space-y-2 rounded-2xl border border-[var(--accent)]/25 bg-[var(--accent-soft)] p-3.5">
+            <p className="text-xs font-medium text-[var(--ink)] tabular-nums">
+              {t('onboardingInstantHint', {
+                region: getRegionName(selectedRegion, lang),
+                count: effectiveSourceCount,
+              })}
+            </p>
+            <button
+              type="button"
+              data-testid="onboarding-instant-start"
+              className="primary-action w-full"
+              onClick={() => completeWithTailoredSelection()}
+            >
+              {t('onboardingInstantStart')} <ArrowRight size={18} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         <button
-          className="primary-action w-full"
+          className={step === 0 ? 'choice-pill w-full justify-center py-2.5 text-sm font-semibold' : 'primary-action w-full'}
           type="button"
           onClick={() => {
             if (step < 2) {
