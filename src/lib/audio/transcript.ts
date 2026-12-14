@@ -11,7 +11,12 @@ export function parseTranscript(input: string, format: string) {
     } else if (!line.trim()) {
       inCue = false;
     } else if (inCue) {
-      const text = line.replace(/<[^>]+>/g, '').trim();
+      let text = line;
+      for (let prev = ''; prev !== text; ) {
+        prev = text;
+        text = text.replace(/<[^>]*>/g, '');
+      }
+      text = text.replace(/[<>]/g, '').trim();
       if (text && text !== cues.at(-1)) cues.push(text);
     }
   }

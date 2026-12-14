@@ -77,8 +77,8 @@ export function stripHtml(html: string): string {
   if (!html) return '';
   const stripped = html
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script\s*[^>]*>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style\s*[^>]*>/gi, ' ')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|h1|h2|h3|h4|li|blockquote)>/gi, '\n\n')
     .replace(/<[^>]+>/g, ' ');
@@ -424,7 +424,11 @@ function collectMedia(
   add(link, undefined, 'embed');
 
   for (const markup of new Set([html, htmlSummary])) {
-    const cleaned = markup.replace(/<!--[\s\S]*?-->|<(script|style|textarea)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+    let cleaned = markup;
+    for (let prev = ''; prev !== cleaned; ) {
+      prev = cleaned;
+      cleaned = cleaned.replace(/<!--[\s\S]*?-->|<(script|style|textarea)\b[^>]*>[\s\S]*?<\/\1\s*[^>]*>/gi, '');
+    }
     let parent: 'audio' | 'video' | undefined;
     for (const tag of cleaned.matchAll(/<(\/?)(audio|video|img|source|iframe)\b((?:"[^"]*"|'[^']*'|[^"'<>])*)>/gi)) {
       const name = tag[2].toLowerCase();

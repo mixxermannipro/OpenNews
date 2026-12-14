@@ -6,6 +6,15 @@ import { normalizeRegionCode, type ContentFormat, type UserRegion } from '../i18
 import { clusterStories } from './storyClusters';
 import { foldSearchText } from './textSearch';
 
+function isYouTubeThumbnail(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === 'ytimg.com' || host.endsWith('.ytimg.com');
+  } catch {
+    return false;
+  }
+}
+
 export type DiscoverSort = 'relevance' | 'newest';
 export type DiscoverSourceTab = 'discover' | 'international' | 'media';
 
@@ -123,7 +132,7 @@ export function curateDiscoverFeed(
   const reportEditorialScore = (report: NewsArticle) => {
     const publishedMs = Date.parse(report.publishedAt) || 0;
     const ageHours = publishedMs > 0 ? Math.max(0, (nowMs - publishedMs) / 3_600_000) : 48;
-    const hasLandscapeImg = Boolean(report.imageUrl) && !report.imageUrl!.includes('ytimg.com') && !report.media?.some(m => m.portrait);
+    const hasLandscapeImg = Boolean(report.imageUrl) && !isYouTubeThumbnail(report.imageUrl!) && !report.media?.some(m => m.portrait);
     return (
       (hasLandscapeImg ? 18 : report.imageUrl ? 12 : 0) +
       (report.summary && report.summary.trim().length >= 60 ? 8 : 0) +
@@ -192,7 +201,7 @@ export function curateDiscoverFeed(
         item =>
           !usedInTopFive.has(item.sourceId) &&
           Boolean(item.imageUrl) &&
-          !item.imageUrl!.includes('ytimg.com') &&
+          !isYouTubeThumbnail(item.imageUrl!) &&
           !item.media?.some(m => m.portrait),
       );
     }

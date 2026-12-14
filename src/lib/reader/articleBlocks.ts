@@ -15,9 +15,14 @@ export interface CleanArticleResult {
  */
 export function preStripHtml(html: string): string {
   if (!html) return '';
-  return html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|noscript|template|svg)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  let out = html;
+  for (let prev = ''; prev !== out; ) {
+    prev = out;
+    out = out
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<(script|style|noscript|template|svg)\b[^>]*>[\s\S]*?<\/\1\s*[^>]*>/gi, '');
+  }
+  return out;
 }
 
 function fixSplitDropCap(text: string): string {
