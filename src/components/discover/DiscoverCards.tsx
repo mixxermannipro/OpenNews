@@ -156,7 +156,7 @@ export const ExploreMosaicCard: React.FC<{
   if (!hasImage) {
     return (
       <article
-        className={`article-card article-card-interactive group relative overflow-hidden rounded-[16px] border border-[var(--line)] bg-[var(--surface)] transition-colors hover:border-[var(--line-strong)] ${className}`}
+        className={`article-card article-card-interactive group relative overflow-hidden rounded-[16px] border border-[var(--line)] bg-[var(--panel)] transition-colors hover:border-[var(--line)] ${className}`}
       >
         <button
           type="button"
@@ -165,7 +165,7 @@ export const ExploreMosaicCard: React.FC<{
           aria-label={`${t('openArticle')}: ${article.title}`}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold tracking-wide text-[var(--ink-faint)]">
+            <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold tracking-wide text-[var(--muted)]">
               <span
                 className="h-1.5 w-1.5 rounded-full shrink-0"
                 style={{ backgroundColor: article.sourceColor || 'var(--accent)' }}
@@ -175,7 +175,7 @@ export const ExploreMosaicCard: React.FC<{
             </span>
             {hasMedia && (
               <span
-                className="grid h-6 w-6 place-items-center rounded-full bg-[var(--surface-muted)] text-[var(--ink)]"
+                className="grid h-6 w-6 place-items-center rounded-full bg-[var(--control)] text-[var(--ink)]"
                 aria-hidden="true"
               >
                 <Play className="h-3 w-3 fill-current" />
@@ -197,7 +197,7 @@ export const ExploreMosaicCard: React.FC<{
             </h3>
             {article.summary && (
               <p
-                className={`text-[11.5px] leading-relaxed text-[var(--ink-muted)] ${
+                className={`text-[11.5px] leading-relaxed text-[var(--muted)] ${
                   variant === 'square' ? 'hidden sm:line-clamp-2' : 'line-clamp-2'
                 }`}
               >
@@ -206,8 +206,8 @@ export const ExploreMosaicCard: React.FC<{
             )}
           </div>
 
-          <div className="flex items-center gap-1 text-[10.5px] sm:text-[11px] text-[var(--ink-faint)] tabular-nums truncate">
-            <span className="truncate font-medium text-[var(--ink-muted)]">{article.sourceName}</span>
+          <div className="flex items-center gap-1 text-[10.5px] sm:text-[11px] text-[var(--muted)] tabular-nums truncate">
+            <span className="truncate font-medium text-[var(--muted)]">{article.sourceName}</span>
             <span aria-hidden="true">·</span>
             <span className="shrink-0">{formatRelative(article.publishedAt)}</span>
           </div>

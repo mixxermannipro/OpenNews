@@ -1,0 +1,106 @@
+:root:has([data-scale="small"]) { font-size: 93.75%; }
+:root:has([data-scale="large"]) { font-size: 112.5%; }
+
+.opennews-canvas {
+  min-height: 100dvh;
+  color: var(--ink);
+  background: var(--canvas);
+  accent-color: var(--accent);
+  --card-radius: 24px;
+  --radius-card: var(--card-radius);
+}
+
+.app-content h1, .screen-title {
+  font-size: clamp(1.9rem, 8vw, 2.75rem);
+  line-height: 1.09;
+  letter-spacing: -.04em;
+  font-weight: 780;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  text-wrap: balance;
+}
+
+.app-content h1:focus, .onboarding h1:focus { outline: none; }
+
+.screen-subtitle { margin-top: .25rem; color: var(--muted); }
+
+.screen-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+}
+
+.screen-heading p, .view-status-detail { color: var(--muted); font-size: .875rem; }
+
+.view-status {
+  padding: clamp(1rem, 5vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  background: var(--panel);
+  text-align: center;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  animation: screen-appear var(--motion-screen) var(--motion-ease);
+}
+
+.view-status-title { font-weight: 650; }
+.view-status-detail { margin-top: .375rem; }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.font-editorial-serif { font-family: var(--font-serif); }
+
+.settings-page, .onboarding {
+  max-width: 40rem;
+  margin-inline: auto;
+  display: grid;
+  gap: 1.15rem;
+}
+
+.settings-page-wide {
+  max-width: 60rem;
+}
+
+.settings-page { grid-template-columns: minmax(0, 1fr); }
+
+.onboarding {
+  width: min(calc(100% - 2rem), 29rem);
+  min-height: 100dvh;
+  align-content: center;
+  padding-block: max(2rem, env(safe-area-inset-top)) max(2rem, env(safe-area-inset-bottom));
+}
+
+.onboarding-step-icon {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--accent) 13%, var(--canvas));
+  color: var(--accent);
+}
+
+.onboarding-progress {
+  width: 12px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink) 24%, var(--canvas));
+  transform: scaleX(0.67);
+  opacity: 0.65;
+  transition:
+    transform var(--motion-slide) var(--motion-spring),
+    opacity var(--motion-screen) var(--motion-ease),
+    background-color var(--motion-screen) var(--motion-ease);
+}
+
+.onboarding-progress[data-current="true"] {
+  transform: scaleX(1.65);
+  opacity: 1;
+  background: var(--accent);
+}
+
+.onboarding .screen-title { font-size: clamp(2.1rem, 9vw, 3.45rem); }
+.onboarding > div:last-child > div { justify-content: center; }
+.onboarding > div:last-child .choice-pill { background: transparent; border-color: transparent; }
