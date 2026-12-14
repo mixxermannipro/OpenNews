@@ -18,9 +18,7 @@ export function preStripHtml(html: string): string {
   let out = html;
   for (let prev = ''; prev !== out; ) {
     prev = out;
-    out = out
-      .replace(/<!--[\s\S]*?-->/g, '')
-      .replace(/<(script|style|noscript|template|svg)\b[^>]*>[\s\S]*?<\/\1\s*[^>]*>/gi, '');
+    out = out.replace(/<!--[\s\S]*?-->|<(script|style|noscript|template|svg)\b[^>]*>[\s\S]*?<\/\1\s*[^>]*>/gi, '');
   }
   return out;
 }
