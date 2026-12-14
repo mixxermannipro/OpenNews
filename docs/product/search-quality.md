@@ -1,6 +1,6 @@
 # Einheitliche & mehrsprachige Quellensuche
 
-Dieses Dokument beschreibt Architektur, Qualitätsmetriken und Datenschutz der einheitlichen Quellensuche (`src/lib/unifiedSearch.ts`, `src/lib/textTransliteration.ts`, `src/lib/sourceSearch.ts`).
+Dieses Dokument beschreibt Architektur, Qualitätsmetriken und Datenschutz der einheitlichen Quellensuche (`src/lib/search/unifiedSearch.ts`, `src/lib/search/textTransliteration.ts`, `src/lib/search/sourceSearch.ts`).
 
 ## Suchqualität Vorher / Nachher
 

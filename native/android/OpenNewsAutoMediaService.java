@@ -34,10 +34,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 @OptIn(markerClass = UnstableApi.class)
 public class OpenNewsAutoMediaService extends MediaLibraryService {
@@ -56,6 +56,7 @@ public class OpenNewsAutoMediaService extends MediaLibraryService {
     private static final String KEY_CONTENT_STYLE_PLAYABLE = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT";
     private static final int CONTENT_STYLE_LIST = 1;
     private static final int CONTENT_STYLE_GRID = 2;
+    private static final int MAX_CONTEXT_ENTRIES = 24;
 
     private static volatile OpenNewsAutoMediaService activeInstance;
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
@@ -65,7 +66,14 @@ public class OpenNewsAutoMediaService extends MediaLibraryService {
     private MediaLibrarySession mediaSession;
     private CommandButton replay15Button;
     private CommandButton forward15Button;
-    private final Map<String, List<String>> parentContextOrder = new ConcurrentHashMap<>();
+    private final Map<String, List<String>> parentContextOrder = Collections.synchronizedMap(
+        new LinkedHashMap<String, List<String>>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, List<String>> eldest) {
+                return size() > MAX_CONTEXT_ENTRIES;
+            }
+        }
+    );
     private volatile String activeAudioUrl = "";
     private volatile boolean activeIsLive = false;
     private volatile long activeDurationMs = 0L;
@@ -448,6 +456,8 @@ public class OpenNewsAutoMediaService extends MediaLibraryService {
             MediaSession.ConnectionResult base = MediaLibrarySession.Callback.super.onConnect(session, controller);
             SessionCommand replayCmd = new SessionCommand(ACTION_REPLAY_15, Bundle.EMPTY);
             SessionCommand forwardCmd = new SessionCommand(ACTION_FORWARD_15, Bundle.EMPTY);
+            ExoPlayer activePlayer = player;
+            boolean isLive = activePlayer != null && isLiveMediaItem(activePlayer.getCurrentMediaItem());
             return new MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(
                     base.availableSessionCommands.buildUpon()
@@ -456,7 +466,7 @@ public class OpenNewsAutoMediaService extends MediaLibraryService {
                         .build()
                 )
                 .setAvailablePlayerCommands(base.availablePlayerCommands)
-                .setCustomLayout(isLiveMediaItem(player.getCurrentMediaItem())
+                .setCustomLayout(isLive
                     ? ImmutableList.of()
                     : ImmutableList.of(replay15Button, forward15Button))
                 .build();
@@ -470,15 +480,16 @@ public class OpenNewsAutoMediaService extends MediaLibraryService {
             @NonNull SessionCommand customCommand,
             @NonNull Bundle args
         ) {
+            ExoPlayer activePlayer = player;
             if (ACTION_REPLAY_15.equals(customCommand.customAction)) {
-                if (!isLiveMediaItem(player.getCurrentMediaItem())) {
-                    player.seekBack();
+                if (activePlayer != null && !isLiveMediaItem(activePlayer.getCurrentMediaItem())) {
+                    activePlayer.seekBack();
                 }
                 return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
             }
             if (ACTION_FORWARD_15.equals(customCommand.customAction)) {
-                if (!isLiveMediaItem(player.getCurrentMediaItem())) {
-                    player.seekForward();
+                if (activePlayer != null && !isLiveMediaItem(activePlayer.getCurrentMediaItem())) {
+                    activePlayer.seekForward();
                 }
                 return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
             }
@@ -850,7 +861,13 @@ public class OpenNewsAutoMediaService extends MediaLibraryService {
     }
 
     private void appendContextFollowers(String startedMediaId, List<MediaItem> target) {
-        for (List<String> order : parentContextOrder.values()) {
+        List<List<String>> snapshot;
+        synchronized (parentContextOrder) {
+            snapshot = new ArrayList<>(parentContextOrder.values());
+        }
+        // Iterate from most-recently-accessed context backwards so the active folder wins deterministically.
+        for (int c = snapshot.size() - 1; c >= 0; c--) {
+            List<String> order = snapshot.get(c);
             int idx = order.indexOf(startedMediaId);
             if (idx >= 0) {
                 int added = 0;

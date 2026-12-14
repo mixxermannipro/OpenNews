@@ -29,7 +29,7 @@ OpenNews bündelt Nachrichten, Videos, Podcasts und Live-Radio aus frei wählbar
 - **Quellen & Sprachen:** 164 vorkonfigurierte Feeds in 6 Sprachen (`de`, `en`, `fr`, `es`, `it`, `pt`), 13 Starterpakete, 72 HTTPS-Radiosender (nach Hörerzahlen 2026, Details in [`docs/features/radio-catalog.md`](docs/features/radio-catalog.md)), OPML-Import/-Export und beliebig viele eigene Feeds.
 - **Suche, Offline & Eilmeldungen:** Schnelle Artikel-Volltextsuche über Titel, Vorschau, Textabsätze und offline gespeicherte Volltexte mit Treffer-Hervorhebung, **Offline-Paket zum Mitnehmen** („Für unterwegs laden“ + optionales automatisches Nachladen), **Smart-Feeds**, transparente Feed-Erklärungen samt direktem Quellen-Stummschalten sowie themengefilterte Web-Eilmeldungen über den Service Worker (`public/sw-breaking.js`).
 - **Nachvollziehbarer Reader:** Volltext standardmäßig für freie/öffentlich-rechtliche Quellen aktiv (Opt-out pro Quelle jederzeit möglich), ehrliche Paywall-Kennzeichnung mit freien Alternativen, Lesefortschritt, Zeitungsmodus, Vorlesen (Systemstimme + optionales BYOK-TTS) und echte lokale Zusammenfassungen bzw. Vorschau.
-- **Sicherheit & Datenschutz by Design:** Strenge Origin-/Same-Origin-, Rate-Limit- und SSRF-Prüfungen in Web & Cloudflare Functions (`src/lib/apiCore.ts`). **Ehrlich zur Datenlage:** Im Web lädt unser OpenNews-Server die Feeds (er sieht IP-Adresse und abonnierte Quellen, speichert aber keine Zugriffsprotokolle; Direkt-Abruf nur mit deiner ausdrücklichen Bestätigung); auf Android lädt die App direkt. KI- und Vorlese-Texte gehen nur an den von dir gewählten Anbieter (bis ca. 6.000/2.800 Zeichen) – im Web kurz über `/api/ai/proxy` bzw. `/api/tts/proxy` (zustandslos, `Cache-Control: no-store`, Schlüssel/Text werden nicht gespeichert oder protokolliert), auf Android direkt an den Anbieter. **Transparenz-Log:** Die App zeigt dir lokal (Profil → Datenschutz), wann zuletzt was wohin ging – ohne Inhalte. Web-Schlüssel bleiben standardmäßig in `sessionStorage` (dauerhaft nur im Klartext im localStorage – mit deutlicher Warnung), auf Android im Keystore (`SecureSecrets`); Android-Push nutzt lokal `JobScheduler` bei explizit deaktivierten Firebase-Collection-/Analytics-Flags im Manifest. Details: [`docs/legal/datenschutz.md`](docs/legal/datenschutz.md) (Version 1.0, Stand 2026-12-12).
+- **Sicherheit & Datenschutz by Design:** Strenge Origin-/Same-Origin-, Rate-Limit- und SSRF-Prüfungen in Web & Cloudflare Functions (`src/lib/api/`). **Ehrlich zur Datenlage:** Im Web lädt unser OpenNews-Server die Feeds (er sieht IP-Adresse und abonnierte Quellen, speichert aber keine Zugriffsprotokolle; Direkt-Abruf nur mit deiner ausdrücklichen Bestätigung); auf Android lädt die App direkt. KI- und Vorlese-Texte gehen nur an den von dir gewählten Anbieter (bis ca. 6.000/2.800 Zeichen) – im Web kurz über `/api/ai/proxy` bzw. `/api/tts/proxy` (zustandslos, `Cache-Control: no-store`, Schlüssel/Text werden nicht gespeichert oder protokolliert), auf Android direkt an den Anbieter. **Transparenz-Log:** Die App zeigt dir lokal (Profil → Datenschutz), wann zuletzt was wohin ging – ohne Inhalte. Web-Schlüssel bleiben standardmäßig in `sessionStorage` (dauerhaft nur im Klartext im localStorage – mit deutlicher Warnung), auf Android im Keystore (`SecureSecrets`); Android-Push nutzt lokal `JobScheduler` bei explizit deaktivierten Firebase-Collection-/Analytics-Flags im Manifest. Details: [`docs/legal/datenschutz.md`](docs/legal/datenschutz.md) (Version 1.0, Stand 2026-12-12).
 
 ## Screenshots
 
@@ -51,15 +51,11 @@ npm run dev          # Web-App + Express-API unter http://localhost:3000
 Produktionsbuild & Prüfung:
 
 ```bash
-npm run lint
-npm test
-npm run test:components
+npm run verify         # Komplettprüfung: Lint, Tests, Build, Budget, Pages & Docs
 npm run test:coverage
 npm audit --omit=dev --audit-level=moderate
-NODE_ENV=production npm run build && node scripts/check-web-budget.mjs
 node scripts/perf-audit.mjs --enforce
 npm run test:e2e
-npm run docs:check
 ```
 
 Für die Produktwebsite im Verzeichnis `apps/website/`:
@@ -73,14 +69,16 @@ cd apps/website && npm ci && npm run verify
 ```text
 OpenNews/
 ├── src/
-│   ├── App.tsx                 # Shell, Navigation & Modale
-│   ├── hooks/                  # Ausgelagerte State- & Speicher-Hooks
-│   ├── components/             # Ansichten + reader/, settings/, sources/
-│   └── lib/                    # Fachlogik, apiCore, storage, settingsSearch, locales/
+│   ├── App.tsx                 # Schlanke Shell, Routing & Modale
+│   ├── hooks/                  # Domänen- & Speicher-Hooks
+│   ├── components/             # Feature-Ordner (home, reader, media, discover, saved, sources, settings, onboarding, shell, ui)
+│   ├── lib/                    # Domänenlogik (ai, api, audio, feeds, i18n, platform, reader, search, storage, ui)
+│   ├── styles/                 # Geordnete CSS-Partials (tokens → accessibility, gebündelt in index.css)
+│   └── types/                  # Aufgeteilte Typdefinitionen (news, feed, personalization, ai)
 ├── functions/api/[[path]].ts   # Cloudflare Pages Functions (/api/*)
 ├── server.ts                   # Express-Backend & Vite-/Produktionsserver
 ├── native/android/             # Capacitor-Plugins, Widget, Push (30/60 Min.), Android Auto
-├── apps/website/               # Produktwebsite für Cloudflare Pages
+├── apps/website/               # Produktwebsite für Cloudflare Pages (`src/sections/` & `src/content/`)
 ├── e2e/                        # Playwright-Browsertests
 ├── scripts/                    # Pages-Build, Budget-, Doku- & Feed-Prüfung
 └── docs/                       # Vertiefende Dokumentation

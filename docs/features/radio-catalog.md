@@ -1,6 +1,6 @@
 # Radio-Katalog
 
-`src/lib/radioCatalog.ts` ist die einzige Quelle für die 72 HTTPS-Radiosender. Jeder Eintrag hat `popularityRank` (1 = meistgehört) und optionale `aliases` für die Suche (z. B. „arabella münchen“).
+`src/lib/audio/radioCatalog.ts` ist die einzige Quelle für die 72 HTTPS-Radiosender. Jeder Eintrag hat `popularityRank` (1 = meistgehört) und optionale `aliases` für die Suche (z. B. „arabella münchen“).
 
 ## Rangfolge & Quellen (Stand 2026)
 

@@ -17,14 +17,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.xmlpull.v1.XmlPullParser;
 
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.StringReader;
 import java.net.HttpURLConnection;
-import java.net.InetAddress;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -32,18 +28,18 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class WidgetRefreshService extends JobService {
     static final int JOB_ID = 4109;
@@ -77,15 +73,12 @@ public class WidgetRefreshService extends JobService {
     static final long REFRESH_WALL_CLOCK_BUDGET_MS = 25_000L;
     private static final long PER_FUTURE_CAP_MS = 15_000L;
 
-    private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
-    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
-    private static final Pattern NUMERIC_ENTITY = Pattern.compile("&#(x?[0-9a-fA-F]+);");
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final AtomicBoolean MANUAL_IN_FLIGHT = new AtomicBoolean(false);
     private static final List<Runnable> PENDING_CALLBACKS = new ArrayList<>();
 
-    private final AtomicBoolean cancelled = new AtomicBoolean(false);
-    private volatile ExecutorService runner;
+    private final ConcurrentHashMap<Integer, AtomicBoolean> jobCancellations = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Integer, ExecutorService> jobRunners = new ConcurrentHashMap<>();
 
     static int intervalMinutes(SharedPreferences store, int widgetId) {
         int saved = store.getInt(PREF_REFRESH + widgetId, DEFAULT_INTERVAL_MINUTES);
@@ -159,11 +152,13 @@ public class WidgetRefreshService extends JobService {
         Thread schedulerThread = new Thread(() -> {
             SharedPreferences store = OpenNewsWidget.store(appContext);
             if (readFeeds(store).length() == 0) return;
-            store.edit().putBoolean(PREF_REFRESHING, true).apply();
-            notifyWidgetsUpdated(appContext);
 
             JobScheduler scheduler = appContext.getSystemService(JobScheduler.class);
             if (scheduler != null) {
+                if (!store.getBoolean(PREF_REFRESHING, false)) {
+                    store.edit().putBoolean(PREF_REFRESHING, true).apply();
+                    notifyWidgetsUpdated(appContext);
+                }
                 JobInfo job = new JobInfo.Builder(MANUAL_JOB_ID, new ComponentName(appContext, WidgetRefreshService.class))
                     .setMinimumLatency(0L)
                     .setOverrideDeadline(0L)
@@ -242,26 +237,33 @@ public class WidgetRefreshService extends JobService {
     @Override
     public boolean onStartJob(JobParameters params) {
         Context appContext = getApplicationContext();
+        boolean isManual = params != null && params.getJobId() == MANUAL_JOB_ID;
+        int jobKey = params != null ? params.getJobId() : JOB_ID;
         AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
         int[] ids = manager.getAppWidgetIds(new ComponentName(appContext, OpenNewsWidget.class));
         if (ids.length == 0) {
+            if (isManual) {
+                OpenNewsWidget.store(appContext).edit().putBoolean(PREF_REFRESHING, false).apply();
+            }
             cancel(appContext);
             return false;
         }
 
-        cancelled.set(false);
+        AtomicBoolean jobCancelled = new AtomicBoolean(false);
+        jobCancellations.put(jobKey, jobCancelled);
         ExecutorService executor = Executors.newSingleThreadExecutor();
-        runner = executor;
+        ExecutorService previous = jobRunners.put(jobKey, executor);
+        if (previous != null) previous.shutdownNow();
+
         executor.execute(() -> {
             SharedPreferences store = OpenNewsWidget.store(appContext);
-            boolean isManual = params != null && params.getJobId() == MANUAL_JOB_ID;
             try {
                 JSONArray feeds = readFeeds(store);
                 if (feeds.length() == 0) {
                     return;
                 }
-                boolean updated = refreshFeedsBlocking(appContext, store, feeds, cancelled);
-                if (updated && !cancelled.get()) {
+                boolean updated = refreshFeedsBlocking(appContext, store, feeds, jobCancelled);
+                if (updated && !jobCancelled.get()) {
                     notifyWidgetsUpdated(appContext);
                 }
             } catch (Throwable error) {
@@ -271,6 +273,8 @@ public class WidgetRefreshService extends JobService {
                     store.edit().putBoolean(PREF_REFRESHING, false).apply();
                     notifyWidgetsUpdated(appContext);
                 }
+                jobCancellations.remove(jobKey, jobCancelled);
+                jobRunners.remove(jobKey, executor);
                 jobFinished(params, false);
                 executor.shutdown();
             }
@@ -280,8 +284,10 @@ public class WidgetRefreshService extends JobService {
 
     @Override
     public boolean onStopJob(JobParameters params) {
-        cancelled.set(true);
-        ExecutorService executor = runner;
+        int jobKey = params != null ? params.getJobId() : JOB_ID;
+        AtomicBoolean flag = jobCancellations.get(jobKey);
+        if (flag != null) flag.set(true);
+        ExecutorService executor = jobRunners.get(jobKey);
         if (executor != null) executor.shutdownNow();
         return true;
     }
@@ -331,6 +337,45 @@ public class WidgetRefreshService extends JobService {
         JSONArray feeds,
         AtomicBoolean cancelledFlag
     ) {
+        FeedFetchResult batch = fetchFeedsBatched(store, feeds, readMutedKeywords(store), cancelledFlag);
+        if (cancelledFlag != null && cancelledFlag.get()) return false;
+
+        SharedPreferences.Editor editor = store.edit();
+        boolean changed = false;
+        long nowMs = System.currentTimeMillis();
+        JSONObject mergedSnapshot = null;
+        if (!batch.articles.isEmpty()) {
+            JSONObject existing = OpenNewsWidget.readSnapshot(context);
+            mergedSnapshot = mergeIntoSnapshot(existing, batch.articles, nowMs);
+            editor.putString("snapshot", mergedSnapshot.toString());
+            editor.putLong(PREF_LAST_REFRESH, nowMs);
+            changed = true;
+        } else if (batch.reachable) {
+            editor.putLong(PREF_LAST_REFRESH, nowMs);
+            changed = true;
+        }
+        editor.apply();
+        if (mergedSnapshot != null) {
+            WidgetImageCache.prefetchAsync(context, mergedSnapshot, () -> notifyWidgetsUpdated(context));
+        }
+        return changed;
+    }
+
+    static List<JSONObject> fetchFeedsOnce(
+        SharedPreferences httpStore,
+        JSONArray feeds,
+        List<String> muted,
+        AtomicBoolean cancelledFlag
+    ) {
+        return fetchFeedsBatched(httpStore, feeds, muted, cancelledFlag).articles;
+    }
+
+    private static FeedFetchResult fetchFeedsBatched(
+        SharedPreferences httpStore,
+        JSONArray feeds,
+        List<String> muted,
+        AtomicBoolean cancelledFlag
+    ) {
         int count = Math.min(feeds.length(), MAX_FEEDS);
         List<JSONObject> feedList = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
@@ -339,21 +384,20 @@ public class WidgetRefreshService extends JobService {
                 feedList.add(feed);
             }
         }
-        if (feedList.isEmpty()) return false;
+        if (feedList.isEmpty()) return new FeedFetchResult(Collections.emptyList(), false);
 
-        JSONObject httpCache = readJsonObject(store.getString(PREF_HTTP_CACHE, "{}"));
+        JSONObject httpCache = readJsonObject(httpStore.getString(PREF_HTTP_CACHE, "{}"));
         ExecutorService pool = Executors.newFixedThreadPool(Math.min(4, feedList.size()));
         List<Future<FeedFetchResult>> futures = new ArrayList<>(feedList.size());
         for (JSONObject feed : feedList) {
             futures.add(pool.submit(() -> fetchAndParseFeed(feed, httpCache, cancelledFlag)));
         }
 
-        List<String> muted = readMutedKeywords(store);
         List<JSONObject> fetched = new ArrayList<>();
         boolean anyReachable = false;
         long deadlineMs = System.currentTimeMillis() + REFRESH_WALL_CLOCK_BUDGET_MS;
         for (Future<FeedFetchResult> future : futures) {
-            if (cancelledFlag.get()) break;
+            if (cancelledFlag != null && cancelledFlag.get()) break;
             long waitMs = remainingBudgetMs(deadlineMs, System.currentTimeMillis(), PER_FUTURE_CAP_MS);
             if (waitMs <= 0L) break;
             try {
@@ -370,84 +414,39 @@ public class WidgetRefreshService extends JobService {
             }
         }
         pool.shutdownNow();
-
-        if (cancelledFlag.get()) return false;
-
-        SharedPreferences.Editor editor = store.edit();
-        boolean changed = false;
-        long nowMs = System.currentTimeMillis();
-        JSONObject mergedSnapshot = null;
-        if (!fetched.isEmpty()) {
-            JSONObject existing = OpenNewsWidget.readSnapshot(context);
-            mergedSnapshot = mergeIntoSnapshot(existing, fetched, nowMs);
-            editor.putString("snapshot", mergedSnapshot.toString());
-            editor.putLong(PREF_LAST_REFRESH, nowMs);
-            changed = true;
-        } else if (anyReachable) {
-            editor.putLong(PREF_LAST_REFRESH, nowMs);
-            changed = true;
-        }
         synchronized (httpCache) {
-            if (httpCache.length() > MAX_HTTP_CACHE_ENTRIES) {
-                editor.putString(PREF_HTTP_CACHE, "{}");
-            } else {
-                editor.putString(PREF_HTTP_CACHE, httpCache.toString());
-            }
+            trimHttpCache(httpCache, feedList);
+            httpStore.edit().putString(PREF_HTTP_CACHE, httpCache.toString()).apply();
         }
-        editor.apply();
-        if (mergedSnapshot != null) {
-            WidgetImageCache.prefetchAsync(context, mergedSnapshot, () -> notifyWidgetsUpdated(context));
-        }
-        return changed;
+        return new FeedFetchResult(fetched, anyReachable);
     }
 
-    static List<JSONObject> fetchFeedsOnce(
-        SharedPreferences httpStore,
-        JSONArray feeds,
-        List<String> muted,
-        AtomicBoolean cancelledFlag
-    ) {
-        int count = Math.min(feeds.length(), MAX_FEEDS);
-        List<JSONObject> feedList = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            JSONObject feed = feeds.optJSONObject(i);
-            if (feed != null && !feed.optString("url").isEmpty()) {
-                feedList.add(feed);
-            }
+    private static void trimHttpCache(JSONObject httpCache, List<JSONObject> activeFeeds) {
+        if (httpCache.length() <= MAX_HTTP_CACHE_ENTRIES) return;
+        Set<String> activeUrls = new HashSet<>(activeFeeds.size());
+        for (JSONObject feed : activeFeeds) {
+            String url = feed.optString("url");
+            if (!url.isEmpty()) activeUrls.add(url);
         }
-        if (feedList.isEmpty()) return Collections.emptyList();
-
-        JSONObject httpCache = readJsonObject(httpStore.getString(PREF_HTTP_CACHE, "{}"));
-        ExecutorService pool = Executors.newFixedThreadPool(Math.min(4, feedList.size()));
-        List<Future<FeedFetchResult>> futures = new ArrayList<>(feedList.size());
-        for (JSONObject feed : feedList) {
-            futures.add(pool.submit(() -> fetchAndParseFeed(feed, httpCache, cancelledFlag)));
+        List<String> dropKeys = new ArrayList<>();
+        Iterator<String> keys = httpCache.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            if (!activeUrls.contains(key)) dropKeys.add(key);
         }
-
-        List<JSONObject> fetched = new ArrayList<>();
-        long deadlineMs = System.currentTimeMillis() + REFRESH_WALL_CLOCK_BUDGET_MS;
-        for (Future<FeedFetchResult> future : futures) {
-            if (cancelledFlag != null && cancelledFlag.get()) break;
-            long waitMs = remainingBudgetMs(deadlineMs, System.currentTimeMillis(), PER_FUTURE_CAP_MS);
-            if (waitMs <= 0L) break;
-            try {
-                FeedFetchResult res = future.get(waitMs, TimeUnit.MILLISECONDS);
-                if (res == null) continue;
-                for (JSONObject item : res.articles) {
-                    if (!isMutedArticle(item.optString("title"), item.optString("summary"), muted)) {
-                        fetched.add(item);
-                    }
-                }
-            } catch (Exception ignored) {
-                // Skip individual failing feeds
-            }
+        int excess = httpCache.length() - MAX_HTTP_CACHE_ENTRIES;
+        for (int i = 0; i < dropKeys.size() && excess > 0; i++, excess--) {
+            httpCache.remove(dropKeys.get(i));
         }
-        pool.shutdownNow();
-        synchronized (httpCache) {
-            httpStore.edit().putString(PREF_HTTP_CACHE,
-                httpCache.length() > MAX_HTTP_CACHE_ENTRIES ? "{}" : httpCache.toString()).apply();
+        Iterator<String> remaining = httpCache.keys();
+        List<String> fallbackKeys = new ArrayList<>();
+        while (excess > 0 && remaining.hasNext()) {
+            fallbackKeys.add(remaining.next());
+            excess--;
         }
-        return fetched;
+        for (String key : fallbackKeys) {
+            httpCache.remove(key);
+        }
     }
 
     private static FeedFetchResult fetchAndParseFeed(
@@ -455,7 +454,7 @@ public class WidgetRefreshService extends JobService {
         JSONObject httpCache,
         AtomicBoolean cancelledFlag
     ) {
-        if (cancelledFlag.get()) return new FeedFetchResult(Collections.emptyList(), false);
+        if (cancelledFlag != null && cancelledFlag.get()) return new FeedFetchResult(Collections.emptyList(), false);
         String rawUrl = source.optString("url");
         if (!isSafeWebUrl(rawUrl)) return new FeedFetchResult(Collections.emptyList(), false);
 
@@ -469,73 +468,52 @@ public class WidgetRefreshService extends JobService {
             }
         }
 
-        String current = rawUrl;
-        for (int hops = 0; hops <= MAX_REDIRECTS; hops++) {
-            if (cancelledFlag.get()) return new FeedFetchResult(Collections.emptyList(), false);
-            HttpURLConnection conn = null;
-            try {
-                URL url = new URL(current);
-                if (!isSafeWebUrl(current) || !isPublicHost(url.getHost())) {
+        HttpURLConnection conn = null;
+        try {
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Accept", "application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml, application/json;q=0.9, */*;q=0.1");
+            if (!etag.isEmpty()) headers.put("If-None-Match", etag);
+            if (!lastModified.isEmpty()) headers.put("If-Modified-Since", lastModified);
+
+            conn = SafeHttp.openSafeConnection(rawUrl, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, MAX_REDIRECTS, headers);
+            if (cancelledFlag != null && cancelledFlag.get()) return new FeedFetchResult(Collections.emptyList(), false);
+
+            int status = conn.getResponseCode();
+            if (status == HttpURLConnection.HTTP_NOT_MODIFIED) {
+                return new FeedFetchResult(Collections.emptyList(), true);
+            }
+            if (status < 200 || status >= 300) {
+                return new FeedFetchResult(Collections.emptyList(), false);
+            }
+
+            String nextEtag = conn.getHeaderField("ETag");
+            String nextLastMod = conn.getHeaderField("Last-Modified");
+            try (InputStream in = conn.getInputStream()) {
+                byte[] rawBytes = SafeHttp.readBounded(in, MAX_BODY_BYTES);
+                if (cancelledFlag != null && cancelledFlag.get()) {
                     return new FeedFetchResult(Collections.emptyList(), false);
                 }
-
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setInstanceFollowRedirects(false);
-                conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                conn.setReadTimeout(READ_TIMEOUT_MS);
-                conn.setRequestProperty("User-Agent", "OpenNews-Widget/1.0");
-                conn.setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml, application/json;q=0.9, */*;q=0.1");
-                if (hops == 0 && !etag.isEmpty()) conn.setRequestProperty("If-None-Match", etag);
-                if (hops == 0 && !lastModified.isEmpty()) conn.setRequestProperty("If-Modified-Since", lastModified);
-
-                int status = conn.getResponseCode();
-                if (status == HttpURLConnection.HTTP_NOT_MODIFIED) {
-                    return new FeedFetchResult(Collections.emptyList(), true);
-                }
-                if (status >= 300 && status < 400) {
-                    String location = conn.getHeaderField("Location");
-                    if (location == null || location.isEmpty()) return new FeedFetchResult(Collections.emptyList(), false);
-                    current = new URL(url, location).toString();
-                    continue;
-                }
-                if (status < 200 || status >= 300) return new FeedFetchResult(Collections.emptyList(), false);
-
-                String nextEtag = conn.getHeaderField("ETag");
-                String nextLastMod = conn.getHeaderField("Last-Modified");
-                try (InputStream in = conn.getInputStream()) {
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    byte[] buffer = new byte[8192];
-                    int read;
-                    int total = 0;
-                    while ((read = in.read(buffer)) != -1) {
-                        if (cancelledFlag.get()) return new FeedFetchResult(Collections.emptyList(), false);
-                        total += read;
-                        if (total > MAX_BODY_BYTES) break;
-                        out.write(buffer, 0, read);
+                String body = new String(rawBytes, StandardCharsets.UTF_8);
+                if (body.isEmpty()) return new FeedFetchResult(Collections.emptyList(), false);
+                String trimmed = body.trim();
+                List<JSONObject> parsed = trimmed.startsWith("{")
+                    ? parseJsonFeed(trimmed, source)
+                    : parseXmlFeed(trimmed, source);
+                if (!parsed.isEmpty() && ((nextEtag != null && !nextEtag.isEmpty()) || (nextLastMod != null && !nextLastMod.isEmpty()))) {
+                    synchronized (httpCache) {
+                        JSONObject entry = new JSONObject();
+                        if (nextEtag != null && !nextEtag.isEmpty()) entry.put("etag", nextEtag);
+                        if (nextLastMod != null && !nextLastMod.isEmpty()) entry.put("lastModified", nextLastMod);
+                        httpCache.put(rawUrl, entry);
                     }
-                    String body = out.toString(StandardCharsets.UTF_8.name());
-                    if (body.isEmpty() || cancelledFlag.get()) return new FeedFetchResult(Collections.emptyList(), false);
-                    String trimmed = body.trim();
-                    List<JSONObject> parsed = trimmed.startsWith("{")
-                        ? parseJsonFeed(trimmed, source)
-                        : parseXmlFeed(trimmed, source);
-                    if (!parsed.isEmpty() && ((nextEtag != null && !nextEtag.isEmpty()) || (nextLastMod != null && !nextLastMod.isEmpty()))) {
-                        synchronized (httpCache) {
-                            JSONObject entry = new JSONObject();
-                            if (nextEtag != null && !nextEtag.isEmpty()) entry.put("etag", nextEtag);
-                            if (nextLastMod != null && !nextLastMod.isEmpty()) entry.put("lastModified", nextLastMod);
-                            httpCache.put(rawUrl, entry);
-                        }
-                    }
-                    return new FeedFetchResult(parsed, true);
                 }
-            } catch (Exception ignored) {
-                return new FeedFetchResult(Collections.emptyList(), false);
-            } finally {
-                if (conn != null) conn.disconnect();
+                return new FeedFetchResult(parsed, true);
             }
+        } catch (Exception ignored) {
+            return new FeedFetchResult(Collections.emptyList(), false);
+        } finally {
+            if (conn != null) conn.disconnect();
         }
-        return new FeedFetchResult(Collections.emptyList(), false);
     }
 
     private static JSONObject readJsonObject(String raw) {

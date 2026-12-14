@@ -53,18 +53,18 @@ Messungen vor und nach den Performance-, Ladezeit- und Stabilitätsoptimierungen
 ## Umgesetzte Maßnahmen (Überblick)
 
 1. **Ladezeit & PWA:**
-   - Alle 6 Sprachdateien (inkl. `de`) werden gezielt lazy geladen (`src/lib/i18n.tsx`); `ttsConfig.ts` und `TopicChoices.tsx` entkoppeln Startseiten- und Einstellungs-Bundles.
-   - Paralleler Frühstart vor dem React-Mount (`src/main.tsx`): `prewarmArticleStorage()` (IndexedDB) + `prefetchInitialFeeds()` (erster Feed-Batch via `src/lib/initialFeedPrefetch.ts`) laufen parallel zur Locale-Ladung; Service-Worker-Registrierung wird auf `load`/Idle verschoben.
-   - Explizite `width`/`height`, `loading="lazy"` und `fetchPriority` (`high` für Lead-Bilder, `low` für sekundäre Bilder) in `ArticleImage.tsx`, `SourceIcon.tsx`, `DiscoverView.tsx` und `App.tsx`.
+   - Alle 6 Sprachdateien (inkl. `de`) werden gezielt lazy geladen (`src/lib/i18n/i18n.tsx`); `ttsConfig.ts` und `TopicChoices.tsx` entkoppeln Startseiten- und Einstellungs-Bundles.
+   - Paralleler Frühstart vor dem React-Mount (`src/main.tsx`): `prewarmArticleStorage()` (IndexedDB) + `prefetchInitialFeeds()` (erster Feed-Batch via `src/lib/feeds/initialFeedPrefetch.ts`) laufen parallel zur Locale-Ladung; Service-Worker-Registrierung wird auf `load`/Idle verschoben.
+   - Explizite `width`/`height`, `loading="lazy"` und `fetchPriority` (`high` für Lead-Bilder, `low` für sekundäre Bilder) in `home/ArticleImage.tsx`, `sources/SourceIcon.tsx`, `discover/DiscoverView.tsx` und `App.tsx`.
    - Workbox-Caching (`vite.config.ts`): App-Shell sofort aus Precache (`cleanupOutdatedCaches`, `clientsClaim`), `StaleWhileRevalidate` für `/api/feeds/discover` & Lazy-Chunks, `NetworkOnly` für `/api/ai/*`, `/api/tts/*`, `/api/diagnostics` und `/version.json`.
    - Express-Produktionsserver (`server.ts`): Native `zlib`-Brotli/Gzip-Kompression mit In-Memory-Cache sowie `Cache-Control: public, max-age=31536000, immutable` für gehashte `/assets/*`.
 2. **Laufzeit & Rendering:**
    - `content-visibility: auto` gezielt für Elemente unterhalb des ersten Viewports (`.grid > :nth-child(n + 5)`, `.saved-quote-card`, `.media-video-card`, `.media-audio-card`, `.source-card`, `.clips-slide-item`) ohne Layout-Shifts im Hero-Bereich.
    - `React.memo` für `HomeView`, `startTransition` beim Tab-Wechsel auf Home, reduzierter Initial-Batch (`14` statt `20`), `useDeferredValue` für Suchfelder (`SavedView`, `DiscoverSearch`, `SourcesManager`, `Preferences`), `Set`-Lookups in `O(1)` für Lesezeichen/Likes.
-   - Web Worker (`src/workers/feedCompute.worker.ts`, gesteuert über `src/lib/feedComputeClient.ts`) mit Idle-Aufwärmung verlagert Clustering & Personalisierung (`buildHomeSections`) ab 36 Artikeln vom Hauptthread.
+   - Web Worker (`src/workers/feedCompute.worker.ts`, gesteuert über `src/lib/feeds/feedComputeClient.ts`) mit Idle-Aufwärmung verlagert Clustering & Personalisierung (`buildHomeSections`) ab 36 Artikeln vom Hauptthread.
 3. **Stabilität (Web & Android):**
    - Eigene `<ErrorBoundary inline resetKey={...}>` pro Hauptansicht (`HomeView`, `DiscoverView`, `SavedView`, `MediaView`, `ProfileView`, `SettingsView`, `AudioBriefing`, `MiniAudioPlayer`, `ArticleReaderModal`, `Onboarding`).
-   - Einheitliche Timeouts, `AbortController`-Abbruch und exponentielles Backoff (`src/lib/fetchWithRetry.ts`) für Feed-Abrufe (`/api/feeds/fetch`) sowie Timeouts auf `/api/article/extract`, `/api/feeds/discover` und `/api/diagnostics`.
+   - Einheitliche Timeouts, `AbortController`-Abbruch und exponentielles Backoff (`src/lib/api/fetchWithRetry.ts`) für Feed-Abrufe (`/api/feeds/fetch`) sowie Timeouts auf `/api/article/extract`, `/api/feeds/discover` und `/api/diagnostics`.
    - Alle direkten `localStorage`-Zugriffe auf `safeStorage*` umgestellt; `recoverStorageSpace` erhält `opennews_read_articles` (kein Verlust des Leseverlaufs bei Quota-Bereinigung).
    - **Android (`native/android/`):** Kollision von `JOB_ID` (`4109`) und `MANUAL_JOB_ID` (`4111`) in `WidgetRefreshService.java` behoben, `SharedPreferences`/JSON-Lesevorgänge aus dem Main-Thread verschoben und gemeinsames `25 s`-Wall-Clock-Zeitbudget für parallele Feed-Abrufe in `WidgetRefreshService.java` und `AutoFeedFetcher.java` eingeführt (abgesichert durch 2 neue JUnit-Tests).
 4. **Tests:**

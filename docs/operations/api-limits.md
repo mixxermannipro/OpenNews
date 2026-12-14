@@ -1,6 +1,6 @@
 # API-Grenzen, Rate-Limiting & Sicherheit (Express & Cloudflare Pages)
 
-Dieses Dokument beschreibt den Ist-Zustand der Schutzmechanismen für alle Endpunkte unter `/api/*` auf dem Node/Express-Server (`server.ts`) sowie den Cloudflare Pages Functions (`functions/api/[[path]].ts` → `src/lib/pagesApi.ts`).
+Dieses Dokument beschreibt den Ist-Zustand der Schutzmechanismen für alle Endpunkte unter `/api/*` auf dem Node/Express-Server (`server.ts`) sowie den Cloudflare Pages Functions (`functions/api/[[path]].ts` → `src/lib/api/pagesApi.ts`).
 
 ## 1. Übersicht der Rate-Limits
 
@@ -18,7 +18,7 @@ Beide Laufzeiten verwenden ein **60-Sekunden-Fenster** je Client-Schlüssel:
 
 ## 2. Herkunftsprüfung (`Origin` & `Sec-Fetch-Site`) und ihre Grenzen
 
-`checkApiOrigin` (`src/lib/apiCore.ts`) prüft alle `/api/*`-Endpunkte (außer `/api/health`, das nur explizit fremde Origins blockt) auf einen passenden `Origin`-Header oder `Sec-Fetch-Site: same-origin` und weist fremde/fehlende Werte mit HTTP `403` ab.
+`checkApiOrigin` (`src/lib/api/originGuard.ts`) prüft alle `/api/*`-Endpunkte (außer `/api/health`, das nur explizit fremde Origins blockt) auf einen passenden `Origin`-Header oder `Sec-Fetch-Site: same-origin` und weist fremde/fehlende Werte mit HTTP `403` ab.
 
 **Wichtige Einordnung:**
 - Im **Browser** verhindert dies Cross-Site-Anfragen durch fremde Websites (CSRF/Drive-by-Nutzung), weil Browser weder `Origin` noch `Sec-Fetch-*` fälschen lassen.
@@ -30,7 +30,7 @@ Beide Laufzeiten verwenden ein **60-Sekunden-Fenster** je Client-Schlüssel:
 - Nutzt `express-rate-limit` im Prozessspeicher (pro Instanz).
 - Hinter einem Reverse-Proxy muss `OPENNEWS_TRUST_PROXY` gesetzt werden (einzelne Proxy-IPs oder CIDRs), damit `req.ip` die echte Client-Adresse statt der Proxy-IP sieht.
 
-### Cloudflare Pages (`src/lib/pagesApi.ts`)
+### Cloudflare Pages (`src/lib/api/pagesApi.ts`)
 - **Client-Schlüssel:** Standardmäßig wird ausschließlich `CF-Connecting-IP` verwendet. `X-Forwarded-For` wird **ignoriert**, sofern nicht explizit `OPENNEWS_TRUST_XFF=1` (nur für lokale Tests oder vertraute Proxys) gesetzt ist.
 - **Optionale Rate-Limit-Bindings:**
   - `RATE_LIMIT_API`
@@ -51,7 +51,7 @@ Eine Vorlage ohne echte Account- oder Namespace-IDs liegt in [`wrangler.toml.exa
 
 ## 5. Worker-Isolation beim Volltext-Abruf (`/api/article/extract`)
 
-Auf dem Express-Server (`server.ts` → `src/lib/articleExtractPool.ts`) läuft das HTML-Parsing (JSDOM + Readability) isoliert in einem wiederverwendbaren `node:worker_threads`-Pool, sodass komplexe oder tief verschachtelte Seiten den Haupt-Event-Loop nicht blockieren:
+Auf dem Express-Server (`server.ts` → `src/lib/reader/articleExtractPool.ts`) läuft das HTML-Parsing (JSDOM + Readability) isoliert in einem wiederverwendbaren `node:worker_threads`-Pool, sodass komplexe oder tief verschachtelte Seiten den Haupt-Event-Loop nicht blockieren:
 
 | Grenze / Verhalten | Umgebungsvariable | Standard | HTTP-Status bei Überschreitung |
 | --- | --- | --- | --- |
