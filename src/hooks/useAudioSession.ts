@@ -1,5 +1,5 @@
 import { useCallback, useReducer, useState, type Dispatch, type SetStateAction } from 'react';
-import type { ActiveAudioTrack } from '../components/MiniAudioPlayer';
+import type { ActiveAudioTrack } from '../lib/audio/audioTypes';
 import { RADIO_PLAY_COUNTS_STORAGE_KEY, recordRadioPlay } from '../lib/audio/radioUsage';
 import type { PlayableMedia } from '../lib/reader/articleMedia';
 import { normalizeProfile, recordFormatInteraction } from '../lib/search/personalization';

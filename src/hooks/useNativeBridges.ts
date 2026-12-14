@@ -121,7 +121,7 @@ export function useNativeBridges({
   useEffect(() => {
     if (!onboarded) return;
     const timer = window.setTimeout(() => {
-      void import('../components/ArticleReaderModal').catch(() => {});
+      void import('../components/reader/ArticleReaderModal').catch(() => {});
     }, 2400);
     return () => window.clearTimeout(timer);
   }, [onboarded]);

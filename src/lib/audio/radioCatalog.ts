@@ -1,4 +1,4 @@
-import type { ActiveAudioTrack } from '../../components/MiniAudioPlayer';
+import type { ActiveAudioTrack } from '../../components/media/MiniAudioPlayer';
 import type { AppLanguage } from '../../types/news';
 import { foldSearchText as foldText } from '../search/textSearch.ts';
 

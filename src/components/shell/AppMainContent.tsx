@@ -23,16 +23,16 @@ import type { ContentFormat, UserRegion } from '../../lib/i18n/regionFormat';
 import { normalizeProfile } from '../../lib/search/personalization';
 import type { AppPreferences } from '../../lib/storage/preferences';
 import type { AppLanguage, NewsArticle, NewsCategory } from '../../types/news';
-import { ErrorBoundary } from '../ErrorBoundary';
-import { HomeView } from '../HomeView';
-import { ViewStatus } from '../ViewStatus';
+import { ErrorBoundary } from './ErrorBoundary';
+import { HomeView } from '../home/HomeView';
+import { ViewStatus } from './ViewStatus';
 import { BackupAndSyncControls } from './BackupAndSyncControls';
 
-const DiscoverView = lazy(() => import('../DiscoverView').then(m => ({ default: m.DiscoverView })));
-const SavedView = lazy(() => import('../SavedView').then(m => ({ default: m.SavedView })));
-const MediaView = lazy(() => import('../MediaView').then(m => ({ default: m.MediaView })));
-const SettingsView = lazy(() => import('../SettingsView').then(m => ({ default: m.SettingsView })));
-const ProfileView = lazy(() => import('../Preferences').then(m => ({ default: m.ProfileView })));
+const DiscoverView = lazy(() => import('../discover/DiscoverView').then(m => ({ default: m.DiscoverView })));
+const SavedView = lazy(() => import('../saved/SavedView').then(m => ({ default: m.SavedView })));
+const MediaView = lazy(() => import('../media/MediaView').then(m => ({ default: m.MediaView })));
+const SettingsView = lazy(() => import('../settings/SettingsView').then(m => ({ default: m.SettingsView })));
+const ProfileView = lazy(() => import('../settings/Preferences').then(m => ({ default: m.ProfileView })));
 
 export interface AppMainContentProps {
   prefs: ReturnType<typeof usePreferences>;
@@ -240,7 +240,6 @@ export function AppMainContent({
         {nav.activeTab === 'media' && (
           <ErrorBoundary inline resetKey="media"><Suspense fallback={<ViewStatus title={t('loadingView')} />}>
             <MediaView
-              aiConfig={ai.aiConfig}
               articles={feeds.mediaArticles}
               sources={src.sources}
               profile={personalization.normalizedProfile}

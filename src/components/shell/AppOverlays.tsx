@@ -14,13 +14,13 @@ import type { useUserCollections } from '../../hooks/useUserCollections';
 import { useI18n } from '../../lib/i18n/i18n';
 import type { AppPreferences } from '../../lib/storage/preferences';
 import type { NewsArticle } from '../../types/news';
-import { ErrorBoundary } from '../ErrorBoundary';
+import { ErrorBoundary } from './ErrorBoundary';
 import { ShortcutsHelpModal } from './ShortcutsHelpModal';
 import { UndoToastHost } from './UndoToastHost';
 
-const AudioBriefing = lazy(() => import('../AudioBriefing').then(m => ({ default: m.AudioBriefing })));
-const ArticleReaderModal = lazy(() => import('../ArticleReaderModal').then(m => ({ default: m.ArticleReaderModal })));
-const MiniAudioPlayer = lazy(() => import('../MiniAudioPlayer').then(m => ({ default: m.MiniAudioPlayer })));
+const AudioBriefing = lazy(() => import('../media/AudioBriefing').then(m => ({ default: m.AudioBriefing })));
+const ArticleReaderModal = lazy(() => import('../reader/ArticleReaderModal').then(m => ({ default: m.ArticleReaderModal })));
+const MiniAudioPlayer = lazy(() => import('../media/MiniAudioPlayer').then(m => ({ default: m.MiniAudioPlayer })));
 
 export function AppOverlays({
   prefs,
@@ -84,7 +84,6 @@ export function AppOverlays({
             togglePlaySignal={audio.audioToggleSignal}
             nextTrack={audio.audioQueue[0]}
             queue={audio.audioQueue}
-            aiConfig={ai.aiConfig}
             onNextTrack={audio.audioQueue.length > 0 ? audio.handleNextAudioTrack : undefined}
             onPlayQueuedTrack={audio.handlePlayQueuedTrack}
             onRemoveQueuedTrack={audio.handleRemoveQueuedTrack}

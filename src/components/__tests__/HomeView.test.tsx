@@ -4,7 +4,7 @@ import { I18nProvider } from '../../lib/i18n/i18n';
 import { createDefaultProfile } from '../../lib/search/personalization';
 import type { HomeStory } from '../../lib/feeds/newsFeed';
 import type { NewsArticle } from '../../types/news';
-import { HomeView } from '../HomeView';
+import { HomeView } from '../home/HomeView';
 
 function makeArticle(id: string, title: string, category: NewsArticle['category'] = 'Politik'): NewsArticle {
   return {

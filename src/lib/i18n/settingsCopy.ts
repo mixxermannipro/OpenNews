@@ -169,3 +169,102 @@ const COPY: Record<AppLanguage, SettingsCopy> = {
 export function getSettingsCopy(lang: AppLanguage): SettingsCopy {
   return COPY[lang] ?? COPY.de;
 }
+
+export interface AndroidAutoCopy {
+  heading: string;
+  modeLabel: string;
+  modeAll: string;
+  modeSubscribed: string;
+  autoplayLabel: string;
+  radioLabel: string;
+  refreshLabel: string;
+  wifiPrebufferLabel: string;
+  syncNow: string;
+  syncDone: (episodes: number, stations: number) => string;
+  hint: string;
+}
+
+const AUTO_COPY: Record<AppLanguage, AndroidAutoCopy> = {
+  de: {
+    heading: 'Android Auto',
+    modeLabel: 'Audio-Quellen im Auto',
+    modeAll: 'Alle Audio-Quellen & Updates',
+    modeSubscribed: 'Nur abonnierte Podcasts',
+    autoplayLabel: 'Nächste Folge automatisch abspielen',
+    radioLabel: 'Live-Radio im Auto anzeigen',
+    refreshLabel: 'Podcasts im Auto direkt per HTTPS laden',
+    wifiPrebufferLabel: 'Top-Updates im WLAN für Android Auto vorladen',
+    syncNow: 'Jetzt für Android Auto aktualisieren',
+    syncDone: (ep, st) => `${ep} Episoden & ${st} Radiosender bereit.`,
+    hint: 'Spielt im Auto Tagesschau 20 Uhr (auch vom Vortag), DLF, Podcasts und Live-Radio ab – direkt aus der Android-Auto-Oberfläche.',
+  },
+  en: {
+    heading: 'Android Auto',
+    modeLabel: 'Audio sources in car',
+    modeAll: 'All audio sources & updates',
+    modeSubscribed: 'Subscribed podcasts only',
+    autoplayLabel: 'Autoplay next episode in queue',
+    radioLabel: 'Show Live Radio in Android Auto',
+    refreshLabel: 'Fetch podcast feeds directly in car',
+    wifiPrebufferLabel: 'Preload top news updates over Wi-Fi',
+    syncNow: 'Refresh Android Auto now',
+    syncDone: (ep, st) => `${ep} episodes & ${st} radio stations ready.`,
+    hint: 'Play news updates, podcasts, and live radio straight from your car display.',
+  },
+  fr: {
+    heading: 'Android Auto',
+    modeLabel: 'Sources audio en voiture',
+    modeAll: 'Toutes les sources audio',
+    modeSubscribed: 'Podcasts abonnés uniquement',
+    autoplayLabel: 'Lecture automatique de la suite',
+    radioLabel: 'Afficher la radio en direct',
+    refreshLabel: 'Actualiser les flux en direct',
+    wifiPrebufferLabel: 'Précharger les flashs en Wi-Fi',
+    syncNow: 'Actualiser pour Android Auto',
+    syncDone: (ep, st) => `${ep} épisodes & ${st} radios prêts.`,
+    hint: 'Écoutez flashs info, podcasts et radios d’information directement sur l’écran de la voiture.',
+  },
+  es: {
+    heading: 'Android Auto',
+    modeLabel: 'Fuentes de audio en el coche',
+    modeAll: 'Todas las fuentes de audio',
+    modeSubscribed: 'Solo podcasts suscritos',
+    autoplayLabel: 'Reproducir siguiente episodio',
+    radioLabel: 'Mostrar radio en directo',
+    refreshLabel: 'Actualizar feeds directamente en el coche',
+    wifiPrebufferLabel: 'Precargar boletines por Wi-Fi',
+    syncNow: 'Actualizar para Android Auto',
+    syncDone: (ep, st) => `${ep} episodios y ${st} emisoras listos.`,
+    hint: 'Escucha boletines, podcasts y radios de noticias directamente desde la pantalla del coche.',
+  },
+  it: {
+    heading: 'Android Auto',
+    modeLabel: 'Fonti audio in auto',
+    modeAll: 'Tutte le fonti audio',
+    modeSubscribed: 'Solo podcast seguiti',
+    autoplayLabel: 'Riproduci episodio successivo',
+    radioLabel: 'Mostra radio in diretta',
+    refreshLabel: 'Aggiorna i feed direttamente in auto',
+    wifiPrebufferLabel: 'Precarica i notiziari in Wi-Fi',
+    syncNow: 'Aggiorna per Android Auto',
+    syncDone: (ep, st) => `${ep} episodi e ${st} radio pronti.`,
+    hint: 'Ascolta notiziari, podcast e radio live direttamente dallo schermo dell’auto.',
+  },
+  pt: {
+    heading: 'Android Auto',
+    modeLabel: 'Fontes de áudio no carro',
+    modeAll: 'Todas as fontes de áudio',
+    modeSubscribed: 'Apenas podcasts subscritos',
+    autoplayLabel: 'Reproduzir episódio seguinte',
+    radioLabel: 'Mostrar rádio ao vivo',
+    refreshLabel: 'Atualizar feeds diretamente no carro',
+    wifiPrebufferLabel: 'Pré-carregar boletins por Wi-Fi',
+    syncNow: 'Atualizar para Android Auto',
+    syncDone: (ep, st) => `${ep} episódios e ${st} rádios prontos.`,
+    hint: 'Ouça boletins, podcasts e rádios de notícias diretamente no ecrã do carro.',
+  },
+};
+
+export function getAndroidAutoCopy(lang: AppLanguage): AndroidAutoCopy {
+  return AUTO_COPY[lang] ?? AUTO_COPY.de;
+}

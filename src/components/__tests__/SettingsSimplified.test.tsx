@@ -4,7 +4,7 @@ import { I18nProvider } from '../../lib/i18n/i18n';
 import { DEFAULT_AI_CONFIG } from '../../lib/ai/aiClient';
 import { DEFAULT_TTS_CONFIG } from '../../lib/audio/ttsClient';
 import { DEFAULT_PREFERENCES } from '../../lib/storage/preferences';
-import { ProfileView, type ProfilePage } from '../Preferences';
+import { ProfileView, type ProfilePage } from '../settings/Preferences';
 import { ReaderSummaryDialog } from '../reader/ReaderSummaryDialog';
 import { getReaderCopy } from '../../lib/i18n/readerCopy';
 import type { NewsArticle } from '../../types/news';

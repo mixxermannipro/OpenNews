@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useEffect, useRef, useState } from 'react';
-import type { ProfilePage } from '../components/Preferences';
-import type { SettingsSectionTab } from '../components/SettingsView';
+import type { ProfilePage } from '../components/settings/Preferences';
+import type { SettingsSectionTab } from '../components/settings/SettingsView';
 import type { HomeTab } from '../lib/storage/preferences';
 import { trackNavigationScroll } from '../lib/ui/scrollNavigation';
 import { resolveTabTransition, type TabTransitionMotion, type TabTransitionVia } from '../lib/ui/tabTransition';

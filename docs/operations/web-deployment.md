@@ -19,7 +19,7 @@ Daraus beziehen alle Zielsysteme ihren Stand:
 | **Web-App (`dist/`, `dist-pages/app/`)** | [`vite.config.ts`](../../vite.config.ts) injiziert `__APP_VERSION__`, `__APP_VERSION_CODE__`, `__APP_COMMIT__` und `__APP_BUILT_AT__` über [`scripts/lib/appVersion.mjs`](../../scripts/lib/appVersion.mjs) und erzeugt `/version.json`. |
 | **Express-Server** | [`server.ts`](../../server.ts) liefert unter `GET /version.json` die laufende Version mit `Cache-Control: no-store`. |
 | **Cloudflare Pages (`dist-pages/`)** | [`scripts/build-pages.mjs`](../../scripts/build-pages.mjs) schreibt `/version.json` und `/app/version.json` und konfiguriert `Cache-Control: no-store` bzw. `no-cache` in `_headers`. |
-| **In-App-Anzeige** | Unter **Einstellungen → Über** ([`Preferences.tsx`](../../src/components/Preferences.tsx)) erscheint `Version <version> · Build <commit> · <datum>`. |
+| **In-App-Anzeige** | Unter **Einstellungen → Über** ([`Preferences.tsx`](../../src/components/settings/Preferences.tsx)) erscheint `Version <version> · Build <commit> · <datum>`. |
 | **Doku-, Link- & Manifest-Check** | [`scripts/check-docs-metrics.mjs`](../../scripts/check-docs-metrics.mjs) prüft Versionen, README-Länge, Changelog und Live-Metriken; [`scripts/check-docs-links.mjs`](../../scripts/check-docs-links.mjs) prüft alle lokalen Markdown-Links. `npm run docs:check` führt beides aus. |
 
 ## 2. Auslieferung nach Cloudflare Pages
@@ -37,4 +37,4 @@ Die Web-App nutzt `vite-plugin-pwa` mit `registerType: 'prompt'` ([`vite.config.
 
 - `/version.json` ist über `navigateFallbackDenylist: [/^\/api\//, /\/version\.json$/]` und `_headers` (`Cache-Control: no-store`) vom Service-Worker-Cache ausgenommen.
 - `/app/sw.js` und `/app/registerSW.js` werden mit `Cache-Control: no-cache` ausgeliefert.
-- Erkennt `registerSW({ onNeedRefresh })` in [`src/main.tsx`](../../src/main.tsx) einen neuen Service Worker, erscheint am unteren Bildschirmrand ein Banner (`PWAUpdateBanner` in [`PWAInstallButton.tsx`](../../src/components/PWAInstallButton.tsx)) mit den Aktionen **Neu laden** (`updateSW(true)`) und **Später**.
+- Erkennt `registerSW({ onNeedRefresh })` in [`src/main.tsx`](../../src/main.tsx) einen neuen Service Worker, erscheint am unteren Bildschirmrand ein Banner (`PWAUpdateBanner` in [`PWAInstallButton.tsx`](../../src/components/settings/PWAInstallButton.tsx)) mit den Aktionen **Neu laden** (`updateSW(true)`) und **Später**.

@@ -63,14 +63,14 @@ async function collectBundleBreakdown() {
 
   const routeTargets = [
     ['Home / Shell (Entry)', null],
-    ['DiscoverView', 'src/components/DiscoverView.tsx'],
-    ['MediaView', 'src/components/MediaView.tsx'],
-    ['SavedView', 'src/components/SavedView.tsx'],
-    ['Preferences / Settings', 'src/components/Preferences.tsx'],
-    ['SettingsView', 'src/components/SettingsView.tsx'],
-    ['ArticleReaderModal', 'src/components/ArticleReaderModal.tsx'],
-    ['MiniAudioPlayer', 'src/components/MiniAudioPlayer.tsx'],
-    ['AudioBriefing', 'src/components/AudioBriefing.tsx'],
+    ['DiscoverView', 'src/components/discover/DiscoverView.tsx'],
+    ['MediaView', 'src/components/media/MediaView.tsx'],
+    ['SavedView', 'src/components/saved/SavedView.tsx'],
+    ['Preferences / Settings', 'src/components/settings/Preferences.tsx'],
+    ['SettingsView', 'src/components/settings/SettingsView.tsx'],
+    ['ArticleReaderModal', 'src/components/reader/ArticleReaderModal.tsx'],
+    ['MiniAudioPlayer', 'src/components/media/MiniAudioPlayer.tsx'],
+    ['AudioBriefing', 'src/components/media/AudioBriefing.tsx'],
     ['Locale DE', 'src/lib/i18n/locales/de.ts'],
     ['Locale EN', 'src/lib/i18n/locales/en.ts'],
   ];

@@ -1,9 +1,9 @@
 import { Clapperboard, Compass, Home, User } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { MobileDock, type DockActionMeta } from './components/MobileDock';
-import { OfflineIndicator, PWAUpdateBanner } from './components/PWAInstallButton';
-import { ViewStatus } from './components/ViewStatus';
+import { ErrorBoundary } from './components/shell/ErrorBoundary';
+import { MobileDock, type DockActionMeta } from './components/shell/MobileDock';
+import { OfflineIndicator, PWAUpdateBanner } from './components/settings/PWAInstallButton';
+import { ViewStatus } from './components/shell/ViewStatus';
 import { AlertBanner } from './components/shell/AlertBanner';
 import { AppMainContent } from './components/shell/AppMainContent';
 import { AppOverlays } from './components/shell/AppOverlays';
@@ -37,7 +37,7 @@ import { resolveHomeTab, type AppPreferences } from './lib/storage/preferences';
 import { resolveTabTransitionVia } from './lib/ui/tabTransition';
 import type { AppLanguage, NewsArticle, NewsCategory } from './types/news';
 
-const Onboarding = lazy(() => import('./components/Preferences').then(m => ({ default: m.Onboarding })));
+const Onboarding = lazy(() => import('./components/settings/Preferences').then(m => ({ default: m.Onboarding })));
 
 const INITIAL_ANDROID_AUTO_SETTINGS: AndroidAutoSettings = {
   mode: 'all_audio',
@@ -290,7 +290,7 @@ function AppContent({ prefs }: { prefs: ReturnType<typeof usePreferences> }) {
       data-feed-images={!prefs.preferences.compactMode}>
       {!prefs.onboarded ? <ErrorBoundary inline><Suspense fallback={<ViewStatus title={t('loadingView')} />}><Onboarding
         theme={prefs.theme} onTheme={prefs.setTheme} preferences={prefs.preferences} onPreferences={updatePreferences}
-        sources={src.sources} onToggleSource={src.toggleSubscribe} onSetSourceSubscriptions={src.setSourceSubscriptions}
+        sources={src.sources} onSetSourceSubscriptions={src.setSourceSubscriptions}
         onApplyStarterPack={applyStarterPack}
         onCompleteTailored={opts => { applyTailoredSelection(opts); prefs.setOnboarded(true); }}
         onFinish={() => { if (!src.sources.some(s => s.subscribed)) handleLoadDefaultFeed(); prefs.setOnboarded(true); }}

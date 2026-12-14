@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import App from './App.tsx';
-import { ErrorBoundary } from './components/ErrorBoundary';
+import { ErrorBoundary } from './components/shell/ErrorBoundary';
 import './index.css';
 import { installDiagnostics } from './lib/platform/diagnostics';
 import { loadLanguageDictionary, resolveLanguage } from './lib/i18n/i18n';

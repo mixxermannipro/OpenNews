@@ -1,7 +1,7 @@
 import { Keyboard, Search } from 'lucide-react';
 import { useI18n } from '../../lib/i18n/i18n';
 import type { AppTab } from '../../types/news';
-import type { DockActionMeta } from '../MobileDock';
+import type { DockActionMeta } from './MobileDock';
 
 export interface DesktopNavItem {
   readonly id: string;
