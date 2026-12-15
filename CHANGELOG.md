@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen an **OpenNews** werden in dieser Datei dokumentier
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-15
+
+### Hinzugefügt
+- **Alltags-Verlässlichkeit:** klassifizierte Feed-Fehler (Timeout, Anbieter-Limit mit Retry-After, ungültige Daten) mit Stale-Cache und Zeitstempel statt leerer Fehleransichten, Video-Health-Check mit Fehlerschwelle, Release-Artefakt-Verifikation vor der Veröffentlichung (Version/Commit im Bundle), Dock-Rückkehr nach kurzem Scroll-up mit Fokus-Reveal, axe-Accessibility-Checks, zentrale Perf-Budgets mit Median-Messung.
+
 ## [0.4.0] - 2026-12-14
 
 ### Hinzugefügt
