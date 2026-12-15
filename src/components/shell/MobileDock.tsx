@@ -90,6 +90,17 @@ export function MobileDock({
     dockEl.style.setProperty('--dock-x', String(safeActiveIndex));
   }, [safeActiveIndex]);
 
+  /**
+   * The scroll-hidden dock stays in the tab order and accessibility tree on
+   * purpose (main navigation must remain reachable). Any focus landing on a
+   * dock button — keyboard Tab or screen-reader swipe, which does not trigger
+   * CSS `:focus-visible` — reveals it again immediately.
+   */
+  const revealOnFocus = () => {
+    navRef.current?.setAttribute('data-scroll-hidden', 'false');
+    navRef.current?.closest('[data-nav-hidden]')?.removeAttribute('data-nav-hidden');
+  };
+
   const endGestureUI = () => {
     setPressed(false);
     setDragging(false);
@@ -145,7 +156,7 @@ export function MobileDock({
     setPressed(true);
     setScrubbing(true);
     navRef.current?.setAttribute('data-scrubbing', 'true');
-    navRef.current?.setAttribute('data-scroll-hidden', 'false');
+    revealOnFocus();
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -254,6 +265,7 @@ export function MobileDock({
       data-scroll-hidden="false"
       data-scrubbing={scrubbing ? 'true' : 'false'}
       inert={inert ? true : undefined}
+      onFocusCapture={revealOnFocus}
     >
       <div
         ref={dockRef}

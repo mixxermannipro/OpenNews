@@ -50,6 +50,7 @@
     "undici": "^8.14.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "2.6.11",
     "@capacitor/cli": "8.6.3",
     "@playwright/test": "^1.65.2",

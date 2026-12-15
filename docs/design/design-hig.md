@@ -32,6 +32,11 @@ Grundsatz für OpenNews (Issue #241): **Kein Redesign.** Layout, Farbpalette, Ty
 | **Haptics** | Haptik vollständig durch Nutzende in den Darstellungs-Einstellungen abschaltbar (`preferences.haptics`) sowie automatisch unterdrückt bei reduzierter Bewegung | ja | `src/lib/storage/preferences.ts`, `src/hooks/usePreferences.ts`, `src/components/settings/AppearanceSection.tsx`, `src/lib/i18n/settingsCopy.ts`, `src/lib/search/settingsSearch.ts` | umgesetzt |
 | **iOS Native APIs** | SwiftUI / UIKit `glassEffect(_:in:)` & Core Haptics (AHAP) | nein (OpenNews ist eine Web-/PWA- & Android-Capacitor-App) | — | nicht zutreffend |
 
+## Manuelle Accessibility-Prüfung
+
+- Automatische axe-Checks: `e2e/accessibility.spec.ts` (Heute, Reader, Medien, Einstellungen; 390 px, 320 px dunkel + große Schrift).
+- Manuelle Screenreader-/Tastatur-Checkliste: [`accessibility-checklist.md`](accessibility-checklist.md) — ein grüner Automatismus ersetzt keinen TalkBack-/VoiceOver-Test auf dem Gerät.
+
 ## Hinweise zur Umsetzung
 
 - **Keine neuen Laufzeit-Abhängigkeiten:** Alle Animationen, View Transitions und Liquid-Glass-Flächen nutzen natives CSS und Browser-/Capacitor-APIs (Web-Bundle bleibt innerhalb des 210-KiB-Initial-JS-Budgets). Für die Komponententests kommen ausschließlich Dev-Abhängigkeiten (`vitest`, Testing Library, `happy-dom`) hinzu.

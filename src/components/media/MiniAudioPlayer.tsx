@@ -104,7 +104,7 @@ export function MiniAudioPlayer({
   const externalHref = safeHref(track.article.linkIsFeed ? track.media.url : track.article.link) ?? safeHref(track.media.url);
 
   return (
-    <aside aria-label={t('mediaNowPlaying')} className="mini-audio-player">
+    <aside aria-label={t('mediaNowPlaying')} className={`mini-audio-player${expanded && !isLive ? ' mini-audio-player--expanded' : ''}`}>
       {!nativeMode && (
         <audio
           ref={audioRef}
@@ -251,7 +251,7 @@ export function MiniAudioPlayer({
             </button>
           )}
 
-          <div className="flex shrink-0 items-center gap-0.5">
+          <div className="mini-player-transport flex shrink-0 items-center gap-0.5">
             {!isLive && (
               <button
                 type="button"
