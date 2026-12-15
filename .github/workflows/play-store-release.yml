@@ -136,14 +136,23 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add version.properties package.json apps/website/package.json src/lib/platform/appVersion.ts
-          git commit -m "chore(release): bump version to v${new_name} (code ${new_code}) [skip ci]"
+          # NOTE: no [skip ci] here on purpose. The bump commit/PR must run
+          # the required "web" status check, otherwise the fallback merge
+          # below is blocked ("Required status check \"web\" is expected")
+          # and the release dies before building. The extra CI run also
+          # deploys the matching web version via web-deploy.
+          git commit -m "chore(release): bump version to v${new_name} (code ${new_code})"
           if ! git push origin HEAD:main; then
             echo "Direct push to main blocked by branch protection; creating and merging release PR..."
             release_branch="chore/release-v${new_name}-c${new_code}"
             git push -f origin "HEAD:refs/heads/${release_branch}"
             pr_url=$(gh pr create --base main --head "${release_branch}" \
-              --title "chore(release): bump version to v${new_name} (code ${new_code}) [skip ci]" \
+              --title "chore(release): bump version to v${new_name} (code ${new_code})" \
               --body "Automated version bump from Play Store Release workflow.")
+            # Wait for the required checks, then merge. The merge itself
+            # still enforces branch protection (a red required check keeps
+            # the PR unmergeable and this step fails loudly).
+            gh pr checks "$pr_url" --watch --interval 15 || true
             gh pr merge "$pr_url" --squash --delete-branch
             git fetch origin main
             git checkout -B main origin/main
