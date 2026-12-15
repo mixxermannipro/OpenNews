@@ -39,6 +39,20 @@ export function useAppNavigation({
   reducedMotion: boolean;
 }) {
   const [location, setLocation] = useState<AppLocation>(HOME_LOCATION);
+  // Re-evaluate the mobile/desktop dock breakpoint on rotation/resize instead
+  // of only once at setup; drives the scroll-listener effect below.
+  const [hasWideViewport, setHasWideViewport] = useState<boolean>(() =>
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 48rem)').matches
+      : false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(min-width: 48rem)');
+    const onChange = () => setHasWideViewport(query.matches);
+    onChange();
+    query.addEventListener?.('change', onChange);
+    return () => query.removeEventListener?.('change', onChange);
+  }, []);
   const locationRef = useRef<AppLocation>(location);
   locationRef.current = location;
   const { tab: activeTab, settings: settingsSection, profile: profilePage, saved: savedPage, article: activeArticle } = location;
@@ -152,7 +166,7 @@ export function useAppNavigation({
     canvas?.removeAttribute('data-nav-hidden');
     mobileNav?.setAttribute('data-scroll-hidden', 'false');
     if (!onboarded || activeArticle) return;
-    if (typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 48rem)').matches) return;
+    if (hasWideViewport) return;
 
     const scroller = document.scrollingElement ?? document.documentElement;
     const trackScroll = trackNavigationScroll(Math.max(0, scroller.scrollTop));
@@ -170,7 +184,7 @@ export function useAppNavigation({
 
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
-  }, [location, activeArticle, onboarded, homeCategory]);
+  }, [location, activeArticle, onboarded, homeCategory, hasWideViewport]);
 
   const scrollToTop = useCallback(() => {
     window.scrollTo({ top: 0, behavior: reducedMotion ? 'instant' : 'smooth' });

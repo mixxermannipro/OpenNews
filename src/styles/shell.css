@@ -85,6 +85,15 @@
   background: var(--accent);
 }
 
+/* Single source for the dock height (54px tab + 2×5px padding + border,
+   measured 66px): mini-player, undo toast and content padding derive
+   their offsets from this instead of drifting fallback values. */
+@media (max-width: 767px) {
+  :root {
+    --mobile-nav-height: 66px;
+  }
+}
+
 .app-content {
   width: min(100%, var(--measure-app));
   margin-inline: auto;
@@ -151,7 +160,8 @@
 }
 
 .dock-label {
-  font-size: 10.5px;
+  /* rem so the large-text setting (root 112.5%) scales dock labels too */
+  font-size: 0.65625rem;
   line-height: 1.1;
   font-weight: 600;
   letter-spacing: -0.01em;

@@ -2,9 +2,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ErrorBoundary } from '../shell/ErrorBoundary';
 
-function ExplodingChild({ shouldThrow }: { shouldThrow: boolean }) {
+function ExplodingChild({ shouldThrow, message }: { shouldThrow: boolean; message?: string }) {
   if (shouldThrow) {
-    throw new Error('Synthetic render failure');
+    throw new Error(message ?? 'Synthetic render failure');
   }
   return <div data-testid="healthy-child">Ansicht geladen</div>;
 }
@@ -59,6 +59,28 @@ describe('ErrorBoundary', () => {
     );
     expect(screen.getByTestId('healthy-child')).toBeInTheDocument();
 
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('never logs a (placeholder) API key contained in the error message', () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const placeholderKey = 'sk-test-placeholder-1234567890';
+
+    render(
+      <ErrorBoundary inline resetKey="secret-check">
+        <ExplodingChild shouldThrow message={`Upstream rejected key ${placeholderKey}`} />
+      </ErrorBoundary>,
+    );
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    // Scope to our own log line: React's dev-mode reporter also prints the
+    // original message with a component stack, which is outside our control.
+    const logged = consoleErrorSpy.mock.calls
+      .filter((args) => String(args[0]).includes('OpenNews UI boundary'))
+      .map((args) => args.map((a) => (a instanceof Error ? a.message : a)).join(' '))
+      .join('\n');
+    expect(logged).not.toContain(placeholderKey);
+    expect(logged).toContain('[REDACTED]');
     consoleErrorSpy.mockRestore();
   });
 });

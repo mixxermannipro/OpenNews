@@ -169,3 +169,32 @@ test('mobile dock supports tap, continuous scrub from tab 1 to tab 3, cancel res
 
   expect(errors).toEqual([]);
 });
+
+test('dock hides on scroll down, returns after a short scroll up, and reveals on focus', async ({ page }) => {
+  await enterMobileApp(page);
+
+  // Make the page actually scrollable (the mocked feed is short).
+  await page.evaluate(() => {
+    const spacer = document.createElement('div');
+    spacer.style.height = '2400px';
+    document.body.appendChild(spacer);
+  });
+
+  const nav = page.getByRole('navigation', { name: 'Mobile Navigation' });
+  await expect(nav).toHaveAttribute('data-scroll-hidden', 'false');
+
+  // Scroll down beyond the hide threshold.
+  await page.evaluate(() => window.scrollTo({ top: 500, behavior: 'instant' }));
+  await expect.poll(() => nav.getAttribute('data-scroll-hidden')).toBe('true');
+
+  // A short scroll back up (12px) brings the dock back — no trip to the top.
+  await page.evaluate(() => window.scrollTo({ top: 488, behavior: 'instant' }));
+  await expect.poll(() => nav.getAttribute('data-scroll-hidden')).toBe('false');
+
+  // Hide again, then land focus on a dock button (keyboard / screen reader):
+  // the dock must become visible instead of staying invisible-but-focusable.
+  await page.evaluate(() => window.scrollTo({ top: 700, behavior: 'instant' }));
+  await expect.poll(() => nav.getAttribute('data-scroll-hidden')).toBe('true');
+  await page.getByRole('button', { name: 'Profil' }).focus();
+  await expect.poll(() => nav.getAttribute('data-scroll-hidden')).toBe('false');
+});

@@ -84,4 +84,27 @@ describe('MiniAudioPlayer', () => {
 
     expect(screen.getAllByText(/LIVE/i).length).toBeGreaterThan(0);
   });
+
+  it('marks the expanded state on the player element so content padding can adapt', () => {
+    const { container } = render(
+      <I18nProvider lang="de">
+        <MiniAudioPlayer
+          track={makeTrack()}
+          background={true}
+          onSavePosition={vi.fn()}
+          onEngaged={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    const aside = container.querySelector('aside.mini-audio-player');
+    expect(aside).not.toBeNull();
+    expect(aside?.className).not.toContain('mini-audio-player--expanded');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aktuell läuft & Warteschlange anzeigen' }));
+
+    expect(aside?.className).toContain('mini-audio-player--expanded');
+  });
 });

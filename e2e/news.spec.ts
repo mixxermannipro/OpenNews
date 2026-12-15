@@ -334,12 +334,17 @@ test('keeps home tabs usable with large text on a narrow screen', async ({ page 
   }
 });
 
-test('shows a rate limit without marking feeds as failed', async ({ page }) => {
+test('shows a rate limit banner and marks the affected feeds as temporarily unreachable', async ({ page }) => {
   await page.route('**/api/feeds/fetch', route => route.fulfill({ status: 429 }));
   await page.reload();
   await enterApp(page);
   await expect(page.getByText('Der Server erhält zu viele Anfragen.', { exact: false })).toBeVisible();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('opennews_feed_health') ?? '{}'))).toEqual({});
+  // The batch that hit the limit is recorded as rate-limited (so the sources
+  // list can say "temporarily unreachable" instead of silently pretending
+  // the feeds are healthy); remaining batches are not attempted.
+  const health = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opennews_feed_health') ?? '{}')) as Array<{ ok: boolean; lastErrorKind?: string }>);
+  expect(health.length).toBeGreaterThan(0);
+  expect(health.every(entry => entry.ok === false && entry.lastErrorKind === 'rate-limited')).toBe(true);
 });
 
 test('moves between home sections while respecting both reduced-motion settings', async ({ page }) => {

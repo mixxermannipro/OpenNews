@@ -61,3 +61,17 @@ Auf dem Express-Server (`server.ts` → `src/lib/reader/articleExtractPool.ts`) 
 | Maximale Warteschlange | `OPENNEWS_ARTICLE_PARSE_MAX_QUEUE` | `8` | `503` JSON mit `Retry-After: 5` |
 
 - `GET /api/article/extract` prüft Robots-Direktiven und Paywall-Marker vor dem Einreihen in einen Worker-Thread; auf Cloudflare Pages nutzt der Endpunkt statt JSDOM den streamingfähigen `HTMLRewriter` mit demselben `1 MiB`-Limit.
+
+## 6. Feed-Abruf: Fehlerklassen und Cache-Verhalten
+
+`POST /api/feeds/fetch` antwortet immer mit HTTP `200` und je Feed einem Eintrag in `feedStatuses`. Statt nur `ok`/`count` meldet der Server jetzt, *warum* ein Feed fehlgeschlagen ist, damit ein Anbieter-Ausfall (z. B. ein YouTube-Feed) weder die Anzeige leert noch den Rest blockiert:
+
+| Feld | Bedeutung |
+| --- | --- |
+| `errorKind` | `timeout` (5,5 s je Feed), `rate-limited` (HTTP 429), `http` (sonstiger HTTP-Fehler inkl. `status`), `network`, `invalid` (HTTP 200, aber kein Feed-Format — wird nicht gecacht) |
+| `status` | Upstream-HTTP-Status, wenn bekannt |
+| `retryAfterSeconds` | `Retry-After` des Anbieters (Delta-Sekunden oder HTTP-Datum, auf 1 Tag begrenzt); der Client wartet ihn bei `503` ab (bis 30 s) und zeigt die Pause an |
+| `stale` + `lastSuccessAt` | Liefert der Anbieter aktuell einen Fehler, werden die Artikel des letzten erfolgreichen Abrufs mitgeliefert (`stale: true`, Zeitstempel in `lastSuccessAt`) statt einer leeren Fehlerantwort |
+| — (kein Fehler, `count: 0`) | Gültiger Feed ohne neue Beiträge („keine neuen Beiträge“ ist kein Fehler) |
+
+Verhalten je Pfad: Server (Express/Pages, geteilter Handler `src/lib/api/feedsHandler.ts`) wie oben, ein Spezial-Retry nur bei `403` mit Browser-`User-Agent`; Web-Client begrenzte Wiederholungen (`fetchWithRetry`, kein Retry bei `429`); Android-Direktabruf klassifiziert HTTP-Fehler ebenso; der Android-Hintergrunddienst (Widget/Push, Java-Parser) verwirft Status/`Retry-After` weiterhin — dort greifen nur das 25-s-Zeitbudget und der JobScheduler-Backoff. Es gibt keine zusätzlichen Polling-Intervalle: Auslöser bleiben Abo-Änderungen, manuelle Aktualisierung und die bestehenden ≥15-Minuten-Hintergrundpfade. Der wöchentliche Health-Check (`scripts/check-feeds.mjs`) prüft Feed- und Video-Pfade getrennt (inkl. Body-/Entry-Validierung) und meldet erst nach 2 aufeinanderfolgenden Ausfallwochen.

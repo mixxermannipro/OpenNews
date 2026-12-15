@@ -11,6 +11,11 @@ export interface FetchWithRetryOptions {
   fetchImpl?: typeof fetch;
 }
 
+import { parseRetryAfterSeconds } from './retryAfter.ts';
+
+/** Longest Retry-After hint we will actually wait out before retrying. */
+const MAX_RETRY_WAIT_MS = 30_000;
+
 const RETRYABLE_HTTP_STATUSES = new Set([408, 500, 502, 503, 504]);
 
 function isAbortError(error: unknown): boolean {
@@ -54,6 +59,7 @@ export async function fetchWithRetry(
 
   let lastError: unknown;
   let lastResponse: Response | null = null;
+  let pendingRetryAfterMs = 0;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (externalSignal?.aborted) {
@@ -77,6 +83,18 @@ export async function fetchWithRetry(
       if (!RETRYABLE_HTTP_STATUSES.has(response.status) || attempt === maxRetries) {
         return response;
       }
+      // Respect Retry-After: wait at least the hinted pause before retrying.
+      // Hints beyond the cap mean "come back much later" — return the
+      // response instead of parking the caller, and let the caller surface
+      // the pause (the header remains readable on the returned response).
+      pendingRetryAfterMs = 0;
+      const retryAfterSeconds = parseRetryAfterSeconds(response.headers.get('retry-after'));
+      if (retryAfterSeconds !== undefined) {
+        if (retryAfterSeconds * 1000 > MAX_RETRY_WAIT_MS) {
+          return response;
+        }
+        pendingRetryAfterMs = retryAfterSeconds * 1000;
+      }
       lastResponse = response;
     } catch (error) {
       clearTimeout(timer);
@@ -91,7 +109,8 @@ export async function fetchWithRetry(
     }
 
     const jitter = Math.round(Math.random() * 120);
-    const delayMs = baseDelayMs * 2 ** attempt + jitter;
+    const delayMs = Math.max(baseDelayMs * 2 ** attempt + jitter, pendingRetryAfterMs);
+    pendingRetryAfterMs = 0;
     await waitWithSignal(delayMs, externalSignal);
   }
 

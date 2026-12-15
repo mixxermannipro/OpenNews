@@ -42,7 +42,26 @@ export interface NativeFeedSource {
   shortCode: string;
 }
 
-export type FeedResult = { sourceId: string; ok: boolean; count: number };
+export type FeedErrorKind = 'timeout' | 'rate-limited' | 'http' | 'network' | 'invalid';
+
+export type FeedResult = {
+  sourceId: string;
+  ok: boolean;
+  count: number;
+  notModified?: boolean;
+  etag?: string;
+  lastModified?: string;
+  /** Why the fetch failed; absent on success. */
+  errorKind?: FeedErrorKind;
+  /** Upstream HTTP status when known. */
+  status?: number;
+  /** Upstream `Retry-After` hint in seconds, when sent. */
+  retryAfterSeconds?: number;
+  /** Articles come from the last successful fetch, not the current one. */
+  stale?: boolean;
+  /** When the stale payload was fetched successfully (ms epoch). */
+  lastSuccessAt?: number;
+};
 
 export type FeedHealth = {
   url: string;
@@ -51,4 +70,8 @@ export type FeedHealth = {
   consecutiveFailures: number;
   count: number;
   ok: boolean;
+  lastErrorKind?: FeedErrorKind;
+  lastStatus?: number;
+  retryAfterSeconds?: number;
+  stale?: boolean;
 };

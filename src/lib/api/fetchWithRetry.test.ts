@@ -122,4 +122,49 @@ describe('fetchWithRetry', () => {
     );
     assert.equal(calls, 0);
   });
+
+  it('waits at least the Retry-After hint before retrying a 503', async () => {
+    let calls = 0;
+    const started = Date.now();
+    const res = await fetchWithRetry(
+      'https://example.org/api/feeds/fetch',
+      {},
+      {
+        maxRetries: 1,
+        baseDelayMs: 5,
+        timeoutMs: 5000,
+        fetchImpl: async () => {
+          calls += 1;
+          if (calls === 1) {
+            return new Response('busy', { status: 503, headers: { 'Retry-After': '1' } });
+          }
+          return new Response('ok', { status: 200 });
+        },
+      },
+    );
+    assert.equal(res.status, 200);
+    assert.equal(calls, 2);
+    assert.ok(Date.now() - started >= 900, `elapsed ${Date.now() - started}ms should respect Retry-After: 1`);
+  });
+
+  it('does not retry when Retry-After exceeds the wait cap, but returns the response', async () => {
+    let calls = 0;
+    const started = Date.now();
+    const res = await fetchWithRetry(
+      'https://example.org/api/feeds/fetch',
+      {},
+      {
+        maxRetries: 2,
+        baseDelayMs: 5,
+        timeoutMs: 5000,
+        fetchImpl: async () => {
+          calls += 1;
+          return new Response('busy', { status: 503, headers: { 'Retry-After': '3600' } });
+        },
+      },
+    );
+    assert.equal(res.status, 503);
+    assert.equal(calls, 1);
+    assert.ok(Date.now() - started < 900, 'must not park the caller for an hour');
+  });
 });

@@ -54,10 +54,11 @@ export function readAppVersion(rootDir = process.cwd()) {
  * @returns {string}
  */
 export function readGitShortSha(rootDir = process.cwd()) {
-  const envSha = (process.env.GITHUB_SHA || process.env.CF_PAGES_COMMIT_SHA || '').trim();
-  if (SHA_RE.test(envSha)) {
-    return envSha.slice(0, 7).toLowerCase();
-  }
+  // Prefer the actual checked-out HEAD: release flows (Play Store bump)
+  // commit *after* dispatch, so GITHUB_SHA can point at the pre-bump
+  // commit while the artifact is built from the bump commit. In CI
+  // checkouts HEAD equals GITHUB_SHA anyway; the env vars remain the
+  // fallback for source trees without git metadata (e.g. tarballs).
   try {
     const sha = execSync('git rev-parse --short=7 HEAD', {
       cwd: rootDir,
@@ -67,6 +68,10 @@ export function readGitShortSha(rootDir = process.cwd()) {
     if (SHA_RE.test(sha)) return sha.toLowerCase();
   } catch {
     // Fallback when git metadata is unavailable
+  }
+  const envSha = (process.env.GITHUB_SHA || process.env.CF_PAGES_COMMIT_SHA || '').trim();
+  if (SHA_RE.test(envSha)) {
+    return envSha.slice(0, 7).toLowerCase();
   }
   return 'dev';
 }

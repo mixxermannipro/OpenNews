@@ -1,5 +1,6 @@
 import React from 'react';
 import { recordDiagnostic } from '../../lib/platform/diagnostics';
+import { redactSecrets } from '../../lib/platform/redactSecrets';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -80,7 +81,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
   componentDidCatch(error: unknown) {
     recordDiagnostic('app-error');
-    console.error('OpenNews UI boundary caught error:', error);
+    // Never log the raw error object: its message could embed a user-supplied
+    // API key (e.g. from an upstream error). Name + redacted message only.
+    const name = error instanceof Error ? error.name : 'UnknownError';
+    const message = error instanceof Error ? error.message : String(error ?? '');
+    console.error('OpenNews UI boundary caught error:', name, redactSecrets(message).slice(0, 200));
   }
 
   render() {

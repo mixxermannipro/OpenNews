@@ -94,7 +94,7 @@
   z-index: 44;
   left: max(12px, env(safe-area-inset-left));
   right: max(12px, env(safe-area-inset-right));
-  bottom: calc(var(--mobile-nav-height, 64px) + max(env(safe-area-inset-bottom, 0px), 10px) + 12px);
+  bottom: calc(var(--mobile-nav-height, 66px) + max(env(safe-area-inset-bottom, 0px), 10px) + 12px);
   border-radius: var(--card-radius);
   border: 1px solid var(--glass-edge);
   background: var(--glass-tint);
@@ -103,7 +103,7 @@
   box-shadow: var(--glass-shadow), var(--glass-edge-hairline);
   overflow: hidden;
   animation: opennews-toast-in var(--motion-enter) var(--motion-spring) both;
-  transition: transform var(--motion-enter) var(--motion-spring), opacity var(--motion-exit) var(--motion-ease);
+  transition: transform var(--motion-enter) var(--motion-spring), opacity var(--motion-exit) var(--motion-ease), bottom var(--motion-enter) var(--motion-spring);
 }
 
 @media (min-width: 768px) {
@@ -116,7 +116,22 @@
 }
 
 .has-mini-player .app-content {
-  padding-bottom: calc(var(--mobile-nav-height, 64px) + 124px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(var(--mobile-nav-height, 66px) + 124px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Expanded player (shownotes/queue, up to 42vh) must not cover the last
+   content: reserve its full height in the scroll padding as well. */
+.has-mini-player:has(.mini-audio-player--expanded) .app-content {
+  padding-bottom: calc(var(--mobile-nav-height, 66px) + 124px + 42vh + env(safe-area-inset-bottom, 0px));
+}
+
+/* Very narrow screens: let the transport row wrap instead of clipping
+   buttons against the truncated title. */
+@media (max-width: 400px) {
+  .mini-player-transport {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 
 @media (min-width: 768px) {

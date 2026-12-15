@@ -2,6 +2,7 @@ import {
   buildFallbackFeedCandidates,
   detectFeedFormat,
   extractAlternateFeeds,
+  isFeedPayloadLike,
   normalizeDiscoverUrl,
   resolveYouTubeChannelFeed,
   type DiscoveredFeedItem,
@@ -11,7 +12,17 @@ import { isSafeHttpUrl } from './publicHttpUrl.ts';
 import { OPENNEWS_USER_AGENT } from './publisherPolicy.ts';
 import { parseFeedPayload, repairTruncatedFeedXml } from '../feeds/rssParser.ts';
 import type { NewsArticle, NewsSource } from '../../types/news.ts';
+import { parseRetryAfterSeconds } from './retryAfter.ts';
 import { BROWSER_RETRY_USER_AGENT, type ApiResult, type ApiRuntimeDeps } from './types.ts';
+
+export type FeedErrorKind = 'timeout' | 'rate-limited' | 'http' | 'network' | 'invalid';
+
+function classifyFetchError(error: unknown): FeedErrorKind {
+  if (error instanceof Error && (error.name === 'TimeoutError' || /timeout|timed out/i.test(error.message))) {
+    return 'timeout';
+  }
+  return 'network';
+}
 
 export { runWithConcurrency };
 
@@ -20,6 +31,23 @@ export interface FeedCacheEntry {
   etag?: string;
   lastModified?: string;
   fresh: boolean;
+  /** When this raw payload was fetched successfully (ms epoch); drives the stale display. */
+  fetchedAt?: number;
+}
+
+interface FeedFetchOutcome {
+  sourceId: string;
+  ok: boolean;
+  count: number;
+  notModified?: boolean;
+  etag?: string;
+  lastModified?: string;
+  errorKind?: FeedErrorKind;
+  status?: number;
+  retryAfterSeconds?: number;
+  stale?: boolean;
+  lastSuccessAt?: number;
+  articles: NewsArticle[];
 }
 
 export async function handleFeedsFetch(
@@ -46,7 +74,7 @@ export async function handleFeedsFetch(
   const results = await runWithConcurrency(
     limitedFeeds,
     concurrency,
-    async (source) => {
+    async (source): Promise<FeedFetchOutcome> => {
       if (options.signal?.aborted) {
         return {
           sourceId: typeof source?.id === 'string' ? source.id : 'unknown',
@@ -91,6 +119,31 @@ export async function handleFeedsFetch(
       if (cached) {
         return { sourceId: source.id, ok: true, count: cached.length, articles: cached };
       }
+
+      // One bad feed must not lose its last good content: on any upstream
+      // failure we serve the (possibly stale) cached payload and say so,
+      // instead of reporting an empty failure while good articles exist.
+      const failure = (
+        errorKind: FeedErrorKind,
+        extra: { status?: number; retryAfterSeconds?: number } = {},
+      ) => {
+        if (cachedEntry?.rawText) {
+          const articles = parseFeedPayload(cachedEntry.rawText, source).map(slimFeedArticle);
+          if (articles.length) {
+            return {
+              sourceId: source.id,
+              ok: false,
+              count: articles.length,
+              stale: true,
+              errorKind,
+              ...(cachedEntry.fetchedAt ? { lastSuccessAt: cachedEntry.fetchedAt } : {}),
+              ...extra,
+              articles,
+            };
+          }
+        }
+        return { sourceId: source.id, ok: false, count: 0, errorKind, ...extra, articles: [] as NewsArticle[] };
+      };
 
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 5500);
@@ -146,15 +199,25 @@ export async function handleFeedsFetch(
         }
         if (!response.ok) {
           await response.body?.cancel();
-          return { sourceId: source.id, ok: false, count: 0, articles: [] as NewsArticle[] };
+          const retryAfterSeconds = parseRetryAfterSeconds(response.headers.get('retry-after'));
+          return failure(response.status === 429 ? 'rate-limited' : 'http', {
+            status: response.status,
+            ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+          });
         }
         const rawText = repairTruncatedFeedXml(
           await deps.readPublicText(response, 1_800_000, { truncateOnLimit: true }),
         );
+        const articles = parseFeedPayload(rawText, source).map(slimFeedArticle);
+        // A 200 that is not a feed at all (HTML error page, empty body, …) is
+        // "invalid data", distinct from a valid feed with no new items. Do
+        // not cache it or hand it to onSourceResult consumers.
+        if (articles.length === 0 && !isFeedPayloadLike(rawText, response.headers.get('content-type') || '')) {
+          return failure('invalid', { status: response.status });
+        }
         const etag = response.headers.get('etag')?.trim() || undefined;
         const lastModified = response.headers.get('last-modified')?.trim() || undefined;
         options.onRawFeed?.(normalizedUrl, rawText, { etag, lastModified });
-        const articles = parseFeedPayload(rawText, source).map(slimFeedArticle);
         options.onSourceResult?.(source, response, articles);
         return {
           sourceId: source.id,
@@ -164,8 +227,9 @@ export async function handleFeedsFetch(
           lastModified,
           articles,
         };
-      } catch {
-        return { sourceId: source.id, ok: false, count: 0, articles: [] as NewsArticle[] };
+      } catch (error) {
+        const timedOutByUs = controller.signal.aborted && !options.signal?.aborted;
+        return failure(timedOutByUs ? 'timeout' : classifyFetchError(error));
       } finally {
         clearTimeout(timeout);
         options.signal?.removeEventListener('abort', onOuterAbort);
@@ -174,13 +238,20 @@ export async function handleFeedsFetch(
   );
 
   const allArticles = results.flatMap((r) => r.articles);
-  const feedStatuses = results.map(({ sourceId, ok, count, notModified, etag, lastModified }) => ({
+  const feedStatuses = results.map(({
+    sourceId, ok, count, notModified, etag, lastModified, errorKind, status, retryAfterSeconds, stale, lastSuccessAt,
+  }) => ({
     sourceId,
     ok,
     count,
     ...(notModified ? { notModified: true } : {}),
     ...(etag ? { etag } : {}),
     ...(lastModified ? { lastModified } : {}),
+    ...(errorKind ? { errorKind } : {}),
+    ...(status !== undefined ? { status } : {}),
+    ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+    ...(stale ? { stale: true } : {}),
+    ...(lastSuccessAt !== undefined ? { lastSuccessAt } : {}),
   }));
   return {
     status: 200,

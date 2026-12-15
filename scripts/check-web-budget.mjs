@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
+import { PERF_BUDGETS } from './lib/perfBudgets.mjs';
 
 const manifest = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8'));
 const visited = new Set();
@@ -19,10 +20,8 @@ let compressedBytes = 0;
 for (const file of files) {
   compressedBytes += gzipSync(await readFile(`dist/${file}`)).byteLength;
 }
-// Initial-JS-Budget (Entry + statische Imports, gzip). Am 2026-12-11 von 170 auf
-// 210 KiB angehoben: Die Features #282-#284 haben das Bundle legitime wachsen
-// lassen. Die massgeblichen Performance-Budgets (LCP/INP/CLS/TBT) bleiben strikt
-// und werden separat im perf-audit geprueft.
-const budget = 210 * 1024;
+// Initial-JS-Budget (Entry + statische Imports, gzip) aus der gemeinsamen
+// Budget-Quelle (siehe scripts/lib/perfBudgets.mjs zur Begründung).
+const budget = PERF_BUDGETS.initialJsGzipKiB * 1024;
 console.log(`Initial JavaScript: ${(compressedBytes / 1024).toFixed(1)} KiB gzip / ${budget / 1024} KiB`);
 if (compressedBytes > budget) process.exitCode = 1;

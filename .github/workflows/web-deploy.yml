@@ -52,12 +52,13 @@ jobs:
         run: |
           node -e '
             import fs from "node:fs";
-            import { readAppVersion } from "./scripts/lib/appVersion.mjs";
+            import { readAppVersion, readGitShortSha } from "./scripts/lib/appVersion.mjs";
             const expected = readAppVersion();
+            const expectedCommit = readGitShortSha();
             for (const p of ["dist-pages/version.json", "dist-pages/app/version.json"]) {
               const data = JSON.parse(fs.readFileSync(p, "utf8"));
-              if (data.version !== expected.version || data.versionCode !== expected.versionCode || !data.commit) {
-                throw new Error(`Invalid version payload in ${p}: ${JSON.stringify(data)}`);
+              if (data.version !== expected.version || data.versionCode !== expected.versionCode || !data.commit || data.commit === "dev" || data.commit !== expectedCommit) {
+                throw new Error(`Invalid version payload in ${p}: ${JSON.stringify(data)} (expected commit ${expectedCommit})`);
               }
               console.log(`Verified ${p}:`, data);
             }

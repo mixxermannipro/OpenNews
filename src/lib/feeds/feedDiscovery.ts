@@ -33,6 +33,26 @@ export function detectFeedFormat(contentType: string, body: string): 'rss' | 'at
   return null;
 }
 
+/**
+ * True when a response body plausibly is a feed (RSS/Atom/JSON Feed).
+ * Used to distinguish "invalid data" (HTML error page, empty body) from a
+ * valid feed that simply has no new items.
+ */
+export function isFeedPayloadLike(rawText: string, contentType = ''): boolean {
+  if (!rawText.trim()) return false;
+  if (detectFeedFormat(contentType, rawText)) return true;
+  const trimmed = rawText.trimStart();
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as { items?: unknown };
+      return Array.isArray(parsed?.items);
+    } catch {
+      return false;
+    }
+  }
+  return /<(item|entry|channel)\b/i.test(rawText);
+}
+
 function decodeAttrEntities(value: string): string {
   return value
     .replace(/&quot;/gi, '"')

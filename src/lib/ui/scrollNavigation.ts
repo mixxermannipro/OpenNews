@@ -1,5 +1,12 @@
 const HIDE_DISTANCE = 36;
 const SHOW_DISTANCE = 12;
+/**
+ * Counter-movements of at most this many pixels are finger jitter (touch
+ * settling/bounce), not a direction change: they neither reset nor add to
+ * the accumulated distance. Without this, a short upward flick that ends
+ * with a 1–2px settle bounce would leave the dock hidden until the top.
+ */
+const JITTER_TOLERANCE_PX = 2;
 
 export function trackNavigationScroll(initialTop: number) {
   let previousTop = initialTop;
@@ -15,9 +22,14 @@ export function trackNavigationScroll(initialTop: number) {
       distance = 0;
       hidden = false;
     } else if (delta !== 0) {
-      distance = Math.sign(delta) === Math.sign(distance) ? distance + delta : delta;
-      if (distance >= HIDE_DISTANCE) hidden = true;
-      if (distance <= -SHOW_DISTANCE) hidden = false;
+      const isCounterJitter = distance !== 0
+        && Math.sign(delta) !== Math.sign(distance)
+        && Math.abs(delta) <= JITTER_TOLERANCE_PX;
+      if (!isCounterJitter) {
+        distance = Math.sign(delta) === Math.sign(distance) ? distance + delta : delta;
+        if (distance >= HIDE_DISTANCE) hidden = true;
+        if (distance <= -SHOW_DISTANCE) hidden = false;
+      }
     }
 
     return hidden;

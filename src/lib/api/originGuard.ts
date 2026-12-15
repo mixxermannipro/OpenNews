@@ -1,3 +1,4 @@
+import { redactSecrets } from '../platform/redactSecrets.ts';
 import type { RateLimitDecision, RateLimiter } from './types.ts';
 
 export function createSlidingWindowLimiter(options: {
@@ -47,21 +48,9 @@ export function createSlidingWindowLimiter(options: {
   };
 }
 
-export function redactSecrets(input: string, apiKey?: string): string {
-  if (!input) return '';
-  let redacted = input
-    .replace(/\bAIza[A-Za-z0-9_-]{10,}\b/g, '[REDACTED]')
-    .replace(/\bsk-(?:proj-|ant-|or-|live-|test-)?[A-Za-z0-9_-]{10,}\b/g, '[REDACTED]')
-    .replace(/\bsk_[A-Za-z0-9_-]{10,}\b/g, '[REDACTED]')
-    .replace(/\bgsk_[A-Za-z0-9_-]{10,}\b/g, '[REDACTED]')
-    .replace(/\bmistral-[A-Za-z0-9_-]{8,}\b/g, '[REDACTED]')
-    .replace(/\bBearer\s+[A-Za-z0-9._:/+=-]{8,}/gi, 'Bearer [REDACTED]');
-  const trimmedKey = apiKey?.trim();
-  if (trimmedKey && trimmedKey.length >= 6) {
-    redacted = redacted.split(trimmedKey).join('[REDACTED]');
-  }
-  return redacted;
-}
+// Canonical implementation lives in platform/ so the client error boundary
+// can reuse it without pulling server code into the browser bundle.
+export { redactSecrets };
 
 export function safeUpstreamErrorMessage(raw: unknown, fallback: string, apiKey: string): string {
   const text = typeof raw === 'string' && raw.trim() ? raw.trim().slice(0, 300) : fallback;
