@@ -21,16 +21,32 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
+      # Consecutive-failure counters across weekly runs: a feed/video source
+      # is only reported after failing in 2 runs in a row (see
+      # scripts/lib/feedHealthCheck.mjs). Restore last run's state first.
+      - name: Restore health-check failure counters
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .feed-health-state.json
+          key: feed-health-counts-v1-${{ github.run_id }}
+          restore-keys: |
+            feed-health-counts-v1-
       - name: Check catalog feeds and radio streams
         run: |
-          node scripts/check-feeds.mjs --feeds-only | tee feed-report.txt
+          node scripts/check-feeds.mjs --feeds-only --state-file .feed-health-state.json | tee feed-report.txt
           node scripts/check-radio-streams.mjs | tee -a feed-report.txt
+      - name: Save health-check failure counters
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .feed-health-state.json
+          key: feed-health-counts-v1-${{ github.run_id }}
       - name: Open or update issue on failures
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          failing=$(grep -E '^- \[(feed|radio)\]' feed-report.txt || true)
+          failing=$(grep -E '^- \[(feed|video|radio)\]' feed-report.txt || true)
           if [ -z "$failing" ]; then
             echo "All feeds and streams healthy."
             exit 0
