@@ -98,16 +98,18 @@ Android-Build & Signierung:
 ```bash
 npm run android:sync
 cd android && ./gradlew testDebugUnitTest assembleDebug
-# Release-AAB (Version-Code angeben):
-npm run android:release -- 10
+# Release-AAB (Version-Code muss zu version.properties passen, z. B. aktuell 15):
+npm run android:release -- 15
+# Artefakt-Identität eines gebauten Bundles prüfen (vor jeder Veröffentlichung):
+node scripts/verify-android-artifact.mjs --file build/android-release/OpenNews-15.aab
 ```
 
 ## Tests & Qualitätssicherung
 
-- **Web-Unit-Tests:** 380 Tests in 65 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI)
-- **Web-Komponenten-Tests:** 25 Tests in 9 Dateien (`npm run test:components`, Vitest + Testing Library)
+- **Web-Unit-Tests:** 418 Tests in 70 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI und Script-Tests in `scripts/lib/`)
+- **Web-Komponenten-Tests:** 29 Tests in 10 Dateien (`npm run test:components`, Vitest + Testing Library)
 - **Android-JUnit-Tests:** 26 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
-- **Playwright E2E:** 31 Browsertests in 9 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `mobile-dock-scrub.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`, `personalization-onboarding.spec.ts`, `settings-overhaul.spec.ts`, `offline-and-resilience.spec.ts`)
+- **Playwright E2E:** 34 Browsertests in 10 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `mobile-dock-scrub.spec.ts`, `accessibility.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`, `personalization-onboarding.spec.ts`, `settings-overhaul.spec.ts`, `offline-and-resilience.spec.ts`)
 - **CI & Sicherheit:** Web-Budget-Limit (`210 KiB` gzip) & Performance-Audit (`scripts/perf-audit.mjs --enforce`), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrik- und Linkprüfung
 
 ## Dokumentation

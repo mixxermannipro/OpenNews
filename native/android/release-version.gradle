@@ -13,6 +13,13 @@ if (!(releaseCode ==~ /[1-9][0-9]{0,9}/) || releaseCode.toLong() > 2100000000) {
 }
 def releaseName = (versionProps.getProperty('versionName') ?: packageJson.version).trim()
 
+// Tripwire: the native versionName must never drift from package.json
+// (the Play bump step updates both carriers together). A mismatch here
+// means the web and native identities of the artifact would disagree.
+if (versionPropsFile.isFile() && packageJson.version && releaseName != packageJson.version) {
+    throw new GradleException("versionName '${releaseName}' (version.properties) != package.json version '${packageJson.version}'; sync the version carriers before building")
+}
+
 def envKeystorePath = System.getenv('SIGNING_KEYSTORE_PATH')
 def envKeyAlias = System.getenv('SIGNING_KEY_ALIAS')
 def envStorePassword = System.getenv('SIGNING_STORE_PASSWORD')

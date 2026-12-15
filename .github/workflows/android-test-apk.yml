@@ -95,7 +95,11 @@ jobs:
           keytool -genkeypair -storetype PKCS12 -keystore "$OPENNEWS_UPLOAD_KEYSTORE" \
             -storepass:env OPENNEWS_CI_KEY_PASSWORD -alias "$OPENNEWS_UPLOAD_ALIAS" \
             -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=OpenNews CI only'
-          npm run android:release -- 1 <<< "$OPENNEWS_CI_KEY_PASSWORD"
+          # Non-publishing proof: builds the real release code from
+          # version.properties and verifies the artifact identity
+          # (build-release.sh runs scripts/verify-android-artifact.mjs).
+          release_code=$(grep -E '^versionCode=' version.properties | head -n 1 | cut -d= -f2- | tr -dc '0-9')
+          npm run android:release -- "$release_code" <<< "$OPENNEWS_CI_KEY_PASSWORD"
 
       - name: Save APK as workflow artifact
         # Always keep debug test builds non-public by default (7-day artifact retention).

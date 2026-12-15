@@ -5,6 +5,7 @@ import {
   buildVersionPayload,
   parseVersionProperties,
   readAppVersion,
+  readGitShortSha,
 } from '../../../scripts/lib/appVersion.mjs';
 import { APP_VERSION, APP_VERSION_CODE, formatBuildInfo } from './appVersion.ts';
 import {
@@ -47,6 +48,36 @@ describe('appVersion helpers', () => {
       commit: 'abc1234',
       builtAt: '2026-12-07T00:00:00.000Z',
     });
+  });
+
+  it('prefers the actual git HEAD over a stale GITHUB_SHA env var', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const pathModule = await import('node:path');
+    const dir = fs.mkdtempSync(pathModule.join(os.tmpdir(), 'opennews-sha-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      execFileSync('git', ['config', 'user.email', 'test@example.org'], { cwd: dir });
+      execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
+      fs.writeFileSync(pathModule.join(dir, 'file.txt'), 'x');
+      execFileSync('git', ['add', '.'], { cwd: dir });
+      execFileSync('git', ['commit', '-qm', 'one'], { cwd: dir });
+      const headShort = execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+      // Simulate the Play Store flow: GITHUB_SHA still points at the
+      // pre-bump dispatch commit while HEAD is the bump commit that the
+      // artifact must identify itself with.
+      const previous = process.env.GITHUB_SHA;
+      process.env.GITHUB_SHA = '0000000000000000000000000000000000000000';
+      try {
+        assert.equal(readGitShortSha(dir), headShort);
+      } finally {
+        if (previous === undefined) delete process.env.GITHUB_SHA;
+        else process.env.GITHUB_SHA = previous;
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('formats build info string with version and commit', () => {

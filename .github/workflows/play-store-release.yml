@@ -118,9 +118,24 @@ jobs:
           printf 'versionCode=%s\nversionName=%s\n' "$new_code" "$new_name" > version.properties
           echo "Updated version: ${current_name} (${current_code}) -> ${new_name} (${new_code})"
 
+          # Keep every version carrier in sync in the same commit, so the
+          # native artifact, the web build and docs:check cannot drift
+          # apart (previously only version.properties was bumped).
+          NEW_NAME="$new_name" node -e "
+            const fs = require('fs');
+            for (const f of ['package.json', 'apps/website/package.json']) {
+              const text = fs.readFileSync(f, 'utf8');
+              const next = text.replace(/\"version\"\\s*:\\s*\"[^\"]*\"/, '\"version\": \"' + process.env.NEW_NAME + '\"');
+              if (next === text) { console.error('no version field replaced in ' + f); process.exit(1); }
+              fs.writeFileSync(f, next);
+            }
+          "
+          sed -i -E "s/(__APP_VERSION__ : ')[^']+/\1${new_name}/" src/lib/platform/appVersion.ts
+          sed -i -E "s/(__APP_VERSION_CODE__ : )[0-9]+/\1${new_code}/" src/lib/platform/appVersion.ts
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add version.properties
+          git add version.properties package.json apps/website/package.json src/lib/platform/appVersion.ts
           git commit -m "chore(release): bump version to v${new_name} (code ${new_code}) [skip ci]"
           if ! git push origin HEAD:main; then
             echo "Direct push to main blocked by branch protection; creating and merging release PR..."
@@ -215,7 +230,43 @@ jobs:
             printf '%s\n' "$INPUT_RELEASE_NOTES" > "${notes_dir}/default.txt"
           done
 
-      - name: Build signed AAB and publish to Google Play
+      - name: Build signed AAB
+        env:
+          SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/release-keystore.jks
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          PLAY_SERVICE_ACCOUNT_JSON_PATH: ${{ runner.temp }}/play-service-account.json
+          PLAY_TRACK: ${{ inputs.track }}
+        run: |
+          set -euo pipefail
+          if [ -f capacitor.config.ts ]; then
+            cd android
+          fi
+          chmod +x gradlew
+          ./gradlew :app:bundleRelease --no-daemon
+
+      # Identity gate BEFORE anything is published: the bundle in hand must
+      # carry exactly the bumped versionName/versionCode and the bump
+      # commit. A mismatch fails the run with the bundle still unpublished.
+      - name: Verify AAB identity against the intended release
+        env:
+          EXPECTED_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          EXPECTED_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          if [ -f capacitor.config.ts ]; then
+            bundle="android/app/build/outputs/bundle/release/app-release.aab"
+          else
+            bundle="app/build/outputs/bundle/release/app-release.aab"
+          fi
+          node scripts/verify-android-artifact.mjs \
+            --file "$bundle" \
+            --version-name "$EXPECTED_VERSION_NAME" \
+            --version-code "$EXPECTED_VERSION_CODE" \
+            --commit "$(git rev-parse HEAD)"
+
+      - name: Publish verified AAB to Google Play
         env:
           SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/release-keystore.jks
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}

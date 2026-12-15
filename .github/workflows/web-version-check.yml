@@ -21,8 +21,9 @@ jobs:
       - name: Compare live /version.json against version.properties
         run: |
           node --input-type=module -e '
-            import { readAppVersion } from "./scripts/lib/appVersion.mjs";
+            import { readAppVersion, readGitShortSha } from "./scripts/lib/appVersion.mjs";
             const expected = readAppVersion();
+            const expectedCommit = readGitShortSha();
             const endpoints = [
               "https://opennews-app.pages.dev/version.json",
               "https://opennews-app.pages.dev/app/version.json",
@@ -37,6 +38,11 @@ jobs:
               if (payload.version !== expected.version || payload.versionCode !== expected.versionCode) {
                 throw new Error(
                   `Version mismatch at ${url}: expected ${expected.version} (${expected.versionCode}), got ${payload.version} (${payload.versionCode})`,
+                );
+              }
+              if (!payload.commit || payload.commit === "dev" || payload.commit !== expectedCommit) {
+                throw new Error(
+                  `Commit mismatch at ${url}: expected ${expectedCommit} (main HEAD), got ${payload.commit} — deploy lags behind main or was built from an untraceable tree`,
                 );
               }
             }
