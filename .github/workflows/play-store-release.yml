@@ -118,6 +118,9 @@ jobs:
               ;;
           esac
 
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           # version_bump=none: build the version already committed on main
           # as-is (used to resume after a bump PR was merged manually —
           # token-created PRs do not trigger CI, so the required check may
@@ -159,8 +162,6 @@ jobs:
             }
           "
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add version.properties package.json apps/website/package.json src/lib/platform/appVersion.ts README.md PRODUCT.md CHANGELOG.md
           # NOTE: no CI-skip marker here on purpose. A skip marker would
           # suppress the required "web" check connection entirely; for
