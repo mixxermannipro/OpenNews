@@ -34,7 +34,7 @@ Diese Referenz dokumentiert alle Funktionen, Verzeichnisse, Speicher-Schlüssel,
 - `functions/api/[[path]].ts` & `server.ts`: Gemeinsamer `/api/*`-Endpunkt für Cloudflare Pages Functions und Express.
 - `native/android/`: Native Android-Erweiterungen, Widget, Push-Monitor, Android Auto, `OpenNewsHaptics.java`, `NativeDiagnostics.java` und JUnit-4-Tests (`native/android/test/OpenNewsAndroidUnitTests.java`).
 - `apps/website/`: Produktwebsite für Cloudflare Pages (`npm run verify`).
-- `scripts/`: `build-pages.mjs`, `check-web-budget.mjs`, `check-docs-metrics.mjs`, `check-docs-links.mjs`, `check-feeds.mjs`, `push-news.ts`.
+- `scripts/`: `build-pages.mjs`, `check-web-budget.mjs`, `check-docs-metrics.mjs`, `check-docs-links.mjs`, `check-feeds.mjs`, `verify-android-artifact.mjs`, `perf-audit.mjs`, `push-news.ts`.
 - `e2e/`: Playwright-Browsertests (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `mobile-dock-scrub.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`, `personalization-onboarding.spec.ts`, `settings-overhaul.spec.ts`, `offline-and-resilience.spec.ts`).
 
 ## Server-API (`/api/*`)

@@ -28,6 +28,7 @@ OpenNews bündelt Nachrichten, Videos, Podcasts und Live-Radio aus frei wählbar
 - **Kein Konto, keine Cloud-Pflicht:** Quellenwahl, Reaktionen, Lesezeichen (mit Ordnern & Tags), Smart-Feeds, Gewichte und Einstellungen liegen lokal auf dem Gerät (Schema v5, 14 Tage Standard-Aufbewahrung, Quota-Schutz und vollständige JSON-Profil-Datei bis 5 MB – alle Einstellungen, Abos, Lesezeichen, Verlauf und Interessen, nie API-Schlüssel). **Geräte-Abgleich ohne Cloud** (optional, Standard aus, Issue #273): eigene Geräte im selben WLAN gleichen sich nach QR-Kopplung im Hintergrund ab – ohne Konto, ohne fremden Server, neuere Änderung gewinnt.
 - **Quellen & Sprachen:** 164 vorkonfigurierte Feeds in 6 Sprachen (`de`, `en`, `fr`, `es`, `it`, `pt`), 13 Starterpakete, 72 HTTPS-Radiosender (nach Hörerzahlen 2026, Details in [`docs/features/radio-catalog.md`](docs/features/radio-catalog.md)), OPML-Import/-Export und beliebig viele eigene Feeds.
 - **Suche, Offline & Eilmeldungen:** Schnelle Artikel-Volltextsuche über Titel, Vorschau, Textabsätze und offline gespeicherte Volltexte, **2-Minuten-Tagesbriefing** direkt auf *Heute*, **„Frei lesbar“**-Filter gegen Paywalls, **Offline-Paket zum Mitnehmen**, **Smart-Feeds**, direktes Quellen-Stummschalten sowie Web-Eilmeldungen (`public/sw-breaking.js`).
+- **Verlässliche Feeds im Alltag:** Jeder Abruf wird unterschieden als erfolgreich, **veraltet** (letzte erfolgreiche Aktualisierung mit Zeitstempel), **vorübergehend nicht erreichbar** (inkl. Anbieter-`Retry-After`-Pause), **ungültige Daten** oder einfach **keine neuen Beiträge**. Ein defekter Feed — etwa ein YouTube-Video-Feed — leert seine Ansicht nicht komplett, bleibt mit dem letzten guten Stand sichtbar und blockiert nie die übrigen Quellen. Details: [`docs/operations/api-limits.md`](docs/operations/api-limits.md#6-feed-abruf-fehlerklassen-und-cache-verhalten).
 - **Nachvollziehbarer Reader & Teilen:** Volltext für freie/öffentlich-rechtliche Quellen aktiv, Paywall-Kennzeichnung mit freien Alternativen, **Zero-API-Perspektivenvergleich („So berichten N Quellen“)**, Zeitungsmodus, Vorlesen, **Tracking-freie Links** und teilbare **Zitat-/Artikel-Karten (PNG)**.
 - **Sicherheit & Datenschutz by Design:** Strenge Origin-/Same-Origin-, Rate-Limit- und SSRF-Prüfungen in Web & Cloudflare Functions (`src/lib/api/`). **Ehrlich zur Datenlage:** Im Web lädt unser OpenNews-Server die Feeds (er sieht IP-Adresse und abonnierte Quellen, speichert aber keine Zugriffsprotokolle; Direkt-Abruf nur mit deiner ausdrücklichen Bestätigung); auf Android lädt die App direkt. KI- und Vorlese-Texte gehen nur an den von dir gewählten Anbieter (bis ca. 6.000/2.800 Zeichen) – im Web kurz über `/api/ai/proxy` bzw. `/api/tts/proxy` (zustandslos, `Cache-Control: no-store`, Schlüssel/Text werden nicht gespeichert oder protokolliert), auf Android direkt an den Anbieter. **Transparenz-Log:** Die App zeigt dir lokal (Profil → Datenschutz), wann zuletzt was wohin ging – ohne Inhalte. Web-Schlüssel bleiben standardmäßig in `sessionStorage` (dauerhaft nur im Klartext im localStorage – mit deutlicher Warnung), auf Android im Keystore (`SecureSecrets`); Android-Push nutzt lokal `JobScheduler` bei explizit deaktivierten Firebase-Collection-/Analytics-Flags im Manifest. Details: [`docs/legal/datenschutz.md`](docs/legal/datenschutz.md) (Version 1.0, Stand 2026-12-12).
 
@@ -54,7 +55,7 @@ Produktionsbuild & Prüfung:
 npm run verify         # Komplettprüfung: Lint, Tests, Build, Budget, Pages & Docs
 npm run test:coverage
 npm audit --omit=dev --audit-level=moderate
-node scripts/perf-audit.mjs --enforce
+node scripts/perf-audit.mjs --enforce --runs=3
 npm run test:e2e
 ```
 
@@ -110,7 +111,7 @@ node scripts/verify-android-artifact.mjs --file build/android-release/OpenNews-1
 - **Web-Komponenten-Tests:** 29 Tests in 10 Dateien (`npm run test:components`, Vitest + Testing Library)
 - **Android-JUnit-Tests:** 26 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
 - **Playwright E2E:** 34 Browsertests in 10 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `mobile-dock-scrub.spec.ts`, `accessibility.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`, `personalization-onboarding.spec.ts`, `settings-overhaul.spec.ts`, `offline-and-resilience.spec.ts`)
-- **CI & Sicherheit:** Web-Budget-Limit (`210 KiB` gzip) & Performance-Audit (`scripts/perf-audit.mjs --enforce`), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed-Health-Check & Doku-Metrik- und Linkprüfung
+- **CI & Sicherheit:** Web-Budget-Limit (`210 KiB` gzip) & Performance-Audit (`scripts/perf-audit.mjs --enforce --runs=3`, Median), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed- & Video-Health-Check (Meldung erst nach 2 Ausfallwochen in Folge) & Doku-Metrik- und Linkprüfung
 
 ## Dokumentation
 

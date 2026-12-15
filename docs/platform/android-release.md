@@ -58,6 +58,19 @@ Für jedes Paket den Commit, `versionName`, `versionCode`, die Ziel-API und den 
 
 Der lokale Debug-Build und das CI-Testpaket haben unterschiedliche Signaturen. Bei einem Update muss die Signatur der installierten App passen. Für die Abnahme im Play-Testkanal dieselbe App-Signatur wie bei späteren Store-Updates verwenden.
 
+## Artefakt-Identität vor jeder Veröffentlichung prüfen
+
+Web- und Android-Releases dürfen unterschiedlich schnell sein, aber ein Artefakt darf nie unter falschem Tag oder Versionscode landen. Deshalb wird das gebaute Bundle vor jeder Veröffentlichung geprüft (`scripts/verify-android-artifact.mjs`):
+
+- `build-release.sh` verweigert einen `versionCode`-Override, der von `version.properties` abweicht, und Builds aus einem ungeputzten (dirty) Tree; nach dem Signieren prüft es das Artefakt und schreibt eine Provenance-Datei (`OpenNews-<code>.aab.sha256` + `.provenance.json` mit Commit, Version und SHA-256 daneben).
+- Der Play-Workflow bumpt alle Versionsträger in einem Commit (`version.properties`, `package.json`, `apps/website/package.json`, TS-Fallbacks), **baut zuerst, verifiziert dann** (Dateiname/`version.json` im Bundle: Versionsname, Versionscode, Commit) und veröffentlicht erst danach. `release-version.gradle` bricht den Build ab, wenn `package.json` und `version.properties` auseinanderlaufen.
+- Der native Manifest-Wert (Name/Code) stammt aus derselben `version.properties` und ist damit konstruktionsbedingt identisch; die abschließende Manifest-Sichtprüfung mit `bundletool` (unten) bleibt ein manueller Schritt.
+- Nicht-veröffentlichender Proof: Der PR-Workflow `android-test-apk.yml` baut mit Wegwerf-Schlüssel den echten Versionscode aus `version.properties` und durchläuft dieselbe Verifikation, ohne etwas zu veröffentlichen. Lokal geht das ebenso mit einem temporären Schlüssel außerhalb des Repos.
+
+```sh
+node scripts/verify-android-artifact.mjs --file build/android-release/OpenNews-<code>.aab
+```
+
 ## Ziel-API und 16-KB-Seitengröße prüfen
 
 Verwende für die Abnahme das signierte App Bundle aus dem Freigabeprotokoll. Prüfe seine Einstellungen und das zusammengeführte Manifest mit Androids `bundletool`.
