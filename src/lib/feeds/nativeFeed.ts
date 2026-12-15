@@ -7,10 +7,12 @@ import {
   buildFallbackFeedCandidates,
   detectFeedFormat,
   extractAlternateFeeds,
+  isFeedPayloadLike,
   normalizeDiscoverUrl,
   resolveYouTubeChannelFeed,
   type DiscoveredFeedItem,
 } from './feedDiscovery';
+import { parseRetryAfterSeconds } from '../api/retryAfter';
 import { hasPaywallMarkup, hasRobotsNoArchiveOrNoAi, isPublisherOptedOut } from '../api/publisherPolicy';
 
 type DiscoveredFeed = DiscoveredFeedItem;
@@ -22,6 +24,37 @@ export interface NativeHttpResponse {
   status: number;
   text: string;
   headers: Record<string, string>;
+}
+
+/** HTTP failure from the native fetcher, keeping status + Retry-After for classification. */
+export class NativeHttpError extends Error {
+  readonly status: number;
+  readonly retryAfterSeconds?: number;
+
+  constructor(status: number, retryAfterSeconds?: number) {
+    super(`HTTP ${status}`);
+    this.name = 'NativeHttpError';
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+function classifyNativeError(error: unknown): { errorKind: FeedResult['errorKind']; status?: number; retryAfterSeconds?: number } {
+  if (error instanceof NativeHttpError) {
+    return {
+      errorKind: error.status === 429 ? 'rate-limited' : 'http',
+      status: error.status,
+      retryAfterSeconds: error.retryAfterSeconds,
+    };
+  }
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  const httpMatch = /^HTTP (\d{3})$/.exec(message.trim());
+  if (httpMatch) {
+    const status = Number(httpMatch[1]);
+    return { errorKind: status === 429 ? 'rate-limited' : 'http', status };
+  }
+  if (/timeout|timed out/i.test(message)) return { errorKind: 'timeout' };
+  return { errorKind: 'network' };
 }
 
 async function getNativeResponse(
@@ -48,7 +81,9 @@ async function getNativeResponse(
   if (response.status === 304) {
     return { status: 304, text: '', headers };
   }
-  if (response.status < 200 || response.status >= 300) throw new Error(`HTTP ${response.status}`);
+  if (response.status < 200 || response.status >= 300) {
+    throw new NativeHttpError(response.status, parseRetryAfterSeconds(headers['retry-after']));
+  }
   const text = typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
   return { status: response.status, text, headers };
 }
@@ -97,9 +132,13 @@ export async function fetchNativeFeeds(
           : raw;
         const articles = parseFeedPayload(content, source);
         if (articles.length) onArticles(articles);
-        onResult?.({ sourceId: source.id, ok: true, count: articles.length });
-      } catch {
-        if (!signal.aborted) onResult?.(failure);
+        if (articles.length === 0 && !isFeedPayloadLike(content)) {
+          onResult?.({ ...failure, errorKind: 'invalid' });
+        } else {
+          onResult?.({ sourceId: source.id, ok: true, count: articles.length });
+        }
+      } catch (error) {
+        if (!signal.aborted) onResult?.({ ...failure, ...classifyNativeError(error) });
       }
     }
   }

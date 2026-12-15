@@ -389,6 +389,7 @@ export async function handlePagesApiRequest(
             etag: cached.etag,
             lastModified: cached.lastModified,
             fresh: !forceRefresh && now - cached.fetchedAt < PAGES_FEED_CACHE_TTL_MS,
+            fetchedAt: cached.fetchedAt,
           };
         },
         onRawFeed: (normalizedUrl, rawText, validators) => {

@@ -1,6 +1,8 @@
 import { Capacitor } from '@capacitor/core';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { fetchWithRetry } from '../lib/api/fetchWithRetry';
+import { parseRetryAfterSeconds } from '../lib/api/retryAfter';
+import { applyFeedResultsToHealth } from '../lib/feeds/feedHealthMerge';
 import { computeHomeSectionsAsync } from '../lib/feeds/feedComputeClient';
 import { planFeedBatches, runWithConcurrency } from '../lib/feeds/feedRefresh';
 import { consumeInitialFeedPrefetch } from '../lib/feeds/initialFeedPrefetch';
@@ -26,7 +28,7 @@ import { resolveNeighborArticles } from '../lib/reader/readerExtras';
 import type { HomeTab, Retention } from '../lib/storage/preferences';
 import { STORAGE_QUOTA_EVENT } from '../lib/storage/storage';
 import { recordTransfer } from '../lib/storage/transparencyLog';
-import type { AppTab, FeedHealth, FeedResult, NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
+import type { AppTab, FeedErrorKind, FeedHealth, FeedResult, NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
 import { useArticleStorage } from './useArticleStorage';
 
 export function useFeedEngine({
@@ -80,6 +82,7 @@ export function useFeedEngine({
   );
 
   const [feedRateLimited, setFeedRateLimited] = useState(false);
+  const [feedRateLimitedRetryAfterSeconds, setFeedRateLimitedRetryAfterSeconds] = useState<number | null>(null);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const [readerFeedSnapshot, setReaderFeedSnapshot] = useState<ReturnType<typeof buildHomeSections>[HomeTab] | null>(null);
   useEffect(() => { setReaderFeedSnapshot(null); }, [activeTab, homeCategory]);
@@ -178,6 +181,7 @@ export function useFeedEngine({
     refresh.current = controller;
     setIsLoadingFeeds(true);
     setFeedRateLimited(false);
+    setFeedRateLimitedRetryAfterSeconds(null);
 
     if (activeTab === 'home' && window.scrollY > 240 && latestHomeStories.current.length > 0) {
       setReaderFeedSnapshot(previous => previous ?? latestHomeStories.current);
@@ -212,44 +216,57 @@ export function useFeedEngine({
         recordDiagnostic('feed-failed');
       }
       const checkedAt = Date.now();
-      setFeedHealth(previous => {
-        const next = { ...previous };
-        for (const result of results) {
-          const source = activeSources.find(item => item.id === result.sourceId);
-          if (!source) continue;
-          const last = previous[source.id]?.url === source.url ? previous[source.id] : undefined;
-          next[source.id] = {
-            url: source.url,
-            checkedAt,
-            ok: result.ok,
-            count: result.count,
-            lastSuccess: result.ok ? checkedAt : last?.lastSuccess,
-            consecutiveFailures: result.ok ? 0 : (last?.consecutiveFailures ?? 0) + 1,
-          };
-        }
-        return next;
-      });
+      const urlsBySourceId = Object.fromEntries(activeSources.map(item => [item.id, item.url]));
+      setFeedHealth(previous => applyFeedResultsToHealth(previous, results, urlsBySourceId, checkedAt));
+    };
+
+    const recordBatchFailure = (batch: NewsSource[], failure: { errorKind: FeedErrorKind; status?: number; retryAfterSeconds?: number }) => {
+      recordDiagnostic('feed-failed');
+      recordResults(batch.map(source => ({
+        sourceId: source.id,
+        ok: false,
+        count: 0,
+        errorKind: failure.errorKind,
+        status: failure.status,
+        retryAfterSeconds: failure.retryAfterSeconds,
+      })));
     };
 
     const fetchBatch = async (batch: NewsSource[], rateLimitedRef: { current: boolean }) => {
       if (controller.signal.aborted || rateLimitedRef.current) return;
-      const resp = await fetchWithRetry(
-        '/api/feeds/fetch',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ feeds: batch, force }),
-        },
-        {
-          timeoutMs: 12_000,
-          maxRetries: 2,
-          baseDelayMs: 400,
-          signal: controller.signal,
-        },
-      );
+      let resp: Response;
+      try {
+        resp = await fetchWithRetry(
+          '/api/feeds/fetch',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ feeds: batch, force }),
+          },
+          {
+            timeoutMs: 12_000,
+            maxRetries: 2,
+            baseDelayMs: 400,
+            signal: controller.signal,
+          },
+        );
+      } catch (error) {
+        // A dead batch must not leave fake "healthy" health behind, and must
+        // not stop the remaining batches (or the direct-fetch fallback).
+        if (!controller.signal.aborted) {
+          const timedOut = error instanceof Error && /timed? ?out|timeout/i.test(error.message);
+          recordBatchFailure(batch, { errorKind: timedOut ? 'timeout' : 'network' });
+        }
+        return;
+      }
       if (resp.status === 429) {
         rateLimitedRef.current = true;
-        if (!controller.signal.aborted) setFeedRateLimited(true);
+        const retryAfterSeconds = parseRetryAfterSeconds(resp.headers.get('retry-after'));
+        if (!controller.signal.aborted) {
+          setFeedRateLimited(true);
+          setFeedRateLimitedRetryAfterSeconds(retryAfterSeconds ?? null);
+        }
+        recordBatchFailure(batch, { errorKind: 'rate-limited', status: 429, retryAfterSeconds });
         return;
       }
       if (resp.ok) {
@@ -257,6 +274,12 @@ export function useFeedEngine({
         const data = await resp.json();
         if (Array.isArray(data.articles)) applyArticles(data.articles);
         if (Array.isArray(data.feedStatuses)) recordResults(data.feedStatuses);
+      } else {
+        recordBatchFailure(batch, {
+          errorKind: 'http',
+          status: resp.status,
+          retryAfterSeconds: parseRetryAfterSeconds(resp.headers.get('retry-after')),
+        });
       }
     };
 
@@ -279,6 +302,7 @@ export function useFeedEngine({
               if (prefetched.rateLimited) {
                 rateLimitedRef.current = true;
                 setFeedRateLimited(true);
+                recordBatchFailure(batches[0], { errorKind: 'rate-limited', status: 429 });
               } else {
                 anySuccess = true;
                 if (Array.isArray(prefetched.articles)) applyArticles(prefetched.articles);
@@ -375,20 +399,12 @@ export function useFeedEngine({
           controller.signal,
           undefined,
           result => {
-            setFeedHealth(prev => {
-              const last = prev[source.id]?.url === source.url ? prev[source.id] : undefined;
-              return {
-                ...prev,
-                [source.id]: {
-                  url: source.url,
-                  checkedAt,
-                  ok: result.ok,
-                  count: result.count,
-                  lastSuccess: result.ok ? checkedAt : last?.lastSuccess,
-                  consecutiveFailures: result.ok ? 0 : (last?.consecutiveFailures ?? 0) + 1,
-                },
-              };
-            });
+            setFeedHealth(prev => applyFeedResultsToHealth(
+              prev,
+              [result],
+              { [source.id]: source.url },
+              checkedAt,
+            ));
           },
         );
         return;
@@ -402,7 +418,23 @@ export function useFeedEngine({
         },
         { timeoutMs: 12_000, maxRetries: 1, baseDelayMs: 350, signal: controller.signal },
       );
-      if (!resp.ok || controller.signal.aborted) return;
+      if (controller.signal.aborted) return;
+      if (!resp.ok) {
+        const retryAfterSeconds = parseRetryAfterSeconds(resp.headers.get('retry-after'));
+        if (resp.status === 429) {
+          setFeedRateLimited(true);
+          setFeedRateLimitedRetryAfterSeconds(retryAfterSeconds ?? null);
+        }
+        setFeedHealth(prev => applyFeedResultsToHealth(prev, [{
+          sourceId: source.id,
+          ok: false,
+          count: 0,
+          errorKind: resp.status === 429 ? 'rate-limited' : 'http',
+          status: resp.status,
+          retryAfterSeconds,
+        }], { [source.id]: source.url }, checkedAt));
+        return;
+      }
       const data = await resp.json();
       if (controller.signal.aborted) return;
       if (Array.isArray(data.articles) && data.articles.length) {
@@ -411,24 +443,26 @@ export function useFeedEngine({
       if (Array.isArray(data.feedStatuses)) {
         const status = data.feedStatuses.find((item: FeedResult) => item.sourceId === source.id);
         if (status) {
-          setFeedHealth(prev => {
-            const last = prev[source.id]?.url === source.url ? prev[source.id] : undefined;
-            return {
-              ...prev,
-              [source.id]: {
-                url: source.url,
-                checkedAt,
-                ok: status.ok,
-                count: status.count,
-                lastSuccess: status.ok ? checkedAt : last?.lastSuccess,
-                consecutiveFailures: status.ok ? 0 : (last?.consecutiveFailures ?? 0) + 1,
-              },
-            };
-          });
+          setFeedHealth(prev => applyFeedResultsToHealth(
+            prev,
+            [status],
+            { [source.id]: source.url },
+            checkedAt,
+          ));
         }
       }
-    } catch {
-      // Keep existing feedHealth on transient network error or abort
+    } catch (error) {
+      // Record the failure (kind only) instead of pretending the source is
+      // still healthy; aborts from a superseding retry stay silent.
+      if (!controller.signal.aborted) {
+        const timedOut = error instanceof Error && /timed? ?out|timeout/i.test(error.message);
+        setFeedHealth(prev => applyFeedResultsToHealth(prev, [{
+          sourceId: source.id,
+          ok: false,
+          count: 0,
+          errorKind: timedOut ? 'timeout' : 'network',
+        }], { [source.id]: source.url }, checkedAt));
+      }
     } finally {
       if (singleSourceRefreshRef.current === controller) {
         singleSourceRefreshRef.current = null;
@@ -566,6 +600,7 @@ export function useFeedEngine({
     setReadArticles,
     historyStorageFailed,
     feedRateLimited,
+    feedRateLimitedRetryAfterSeconds,
     lastUpdatedAt,
     readerFeedSnapshot,
     setReaderFeedSnapshot,

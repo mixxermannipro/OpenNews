@@ -104,7 +104,11 @@ export function AppMainContent({
         <p className="px-5 py-3 text-sm" role="status">{t('storageFailedBanner')}</p>
       )}
       {feeds.feedRateLimited && (
-        <p className="settings-group mb-4 px-4 py-3 text-sm" role="status">{t('rateLimitBanner')}</p>
+        <p className="settings-group mb-4 px-4 py-3 text-sm" role="status">
+          {feeds.feedRateLimitedRetryAfterSeconds
+            ? t('rateLimitBannerRetryAfter', { seconds: feeds.feedRateLimitedRetryAfterSeconds })
+            : t('rateLimitBanner')}
+        </p>
       )}
       <div
         key={nav.activeTab}

@@ -436,6 +436,7 @@ export function createApp(options: ServerAppOptions = {}) {
             etag: cached.etag,
             lastModified: cached.lastModified,
             fresh: !forceRefresh && now - cached.fetchedAt < FEED_CACHE_TTL_MS,
+            fetchedAt: cached.fetchedAt,
           };
         },
         onRawFeed: (normalizedUrl, rawText, validators) => {

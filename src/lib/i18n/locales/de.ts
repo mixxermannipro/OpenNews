@@ -150,7 +150,13 @@ export const DE = {
   sourcesHealthPaused: 'Nach fünf Fehlern pausiert',
   sourcesHealthFailed: 'Abruf fehlgeschlagen ({count}×)',
   sourcesHealthArticles: '{count} Artikel',
-  sourcesHealthReachable: 'Erreichbar · 0 Artikel',
+  sourcesHealthReachable: 'Erreichbar · keine neuen Beiträge',
+  sourcesHealthLastSuccess: 'letzter Erfolg {date}',
+  sourcesHealthStale: 'Veraltet (letzte erfolgreiche Aktualisierung)',
+  sourcesHealthRateLimited: 'Vorübergehend nicht erreichbar (Anbieter-Limit)',
+  sourcesHealthInvalid: 'Ungültige Daten vom Anbieter',
+  sourcesHealthUnreachable: 'Vorübergehend nicht erreichbar',
+  sourcesHealthRetryAfter: 'Pause ca. {seconds} s',
 
   // Discover
   discoverTitle: 'Entdecken',
@@ -313,6 +319,7 @@ export const DE = {
   settingsSourceCode: 'Quellcode',
   offlineBanner: 'Offline-Modus — Zwischengespeicherte Nachrichten aktiv',
   rateLimitBanner: 'Der Server erhält zu viele Anfragen. Bitte versuche die Feed-Aktualisierung später erneut.',
+  rateLimitBannerRetryAfter: 'Zu viele Anfragen an den Server. Bitte in ca. {seconds} Sekunden erneut aktualisieren.',
   storageFailedBanner: 'Artikel konnten nicht dauerhaft gespeichert werden. Prüfe den freien Speicher deines Geräts.',
   installApp: 'App installieren',
   installedApp: 'Als App installiert',

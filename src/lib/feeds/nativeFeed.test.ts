@@ -34,6 +34,37 @@ test('loads sources past 20 while one slow request is still pending', async () =
   assert.equal(received.size, 21);
 });
 
+test('classifies HTTP 429 and timeout failures instead of a generic failure', async () => {
+  const [limited, slow] = DEFAULT_SOURCES;
+  const results = new Map<string, unknown>();
+  await fetchNativeFeeds(
+    [limited, slow],
+    () => {},
+    new AbortController().signal,
+    async (url) => {
+      if (url === limited.url) throw new Error('HTTP 429');
+      throw new Error('Connection timeout after 6500ms');
+    },
+    result => results.set(result.sourceId, result),
+  );
+  assert.deepEqual(results.get(limited.id), { sourceId: limited.id, ok: false, count: 0, errorKind: 'rate-limited', status: 429 });
+  assert.deepEqual(results.get(slow.id), { sourceId: slow.id, ok: false, count: 0, errorKind: 'timeout' });
+});
+
+test('reports invalid (non-feed) bodies as invalid data, not as reachable-empty', async () => {
+  const source = DEFAULT_SOURCES[0];
+  const results: Array<{ sourceId: string; ok: boolean; errorKind?: string }> = [];
+  await fetchNativeFeeds(
+    [source],
+    () => {},
+    new AbortController().signal,
+    async () => '<html><body>Please wait</body></html>',
+    result => results.push(result),
+  );
+  assert.equal(results[0].ok, false);
+  assert.equal(results[0].errorKind, 'invalid');
+});
+
 test('checks public URLs before native fetch and removes fragments', () => {
   assert.equal(publicHttpUrl('https://example.org/rss#fragment'), 'https://example.org/rss');
   assert.equal(publicHttpUrl('https://1.1.1.1/rss'), 'https://1.1.1.1/rss');

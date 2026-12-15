@@ -223,12 +223,32 @@ export const SourcesManager: React.FC<SourcesManagerProps> = ({
     if (!source.subscribed && health.consecutiveFailures >= 5) {
       return t('sourcesHealthPaused');
     }
+    const formatWhen = (ts?: number) => (ts
+      ? new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }).format(ts)
+      : null);
+    const lastSuccess = formatWhen(health.lastSuccess)
+      ? ` · ${t('sourcesHealthLastSuccess', { date: formatWhen(health.lastSuccess) as string })}`
+      : '';
     if (!health.ok) {
-      return t('sourcesHealthFailed', { count: health.consecutiveFailures });
+      // Distinguish stale content, temporary unavailability (with the
+      // provider's requested pause) and invalid data — all three used to
+      // collapse into the same "failed" label.
+      if (health.stale) {
+        return `${t('sourcesHealthStale')}${lastSuccess}`;
+      }
+      const kindText = health.lastErrorKind === 'rate-limited'
+        ? t('sourcesHealthRateLimited')
+        : health.lastErrorKind === 'invalid'
+          ? t('sourcesHealthInvalid')
+          : t('sourcesHealthUnreachable');
+      const pause = health.retryAfterSeconds
+        ? ` · ${t('sourcesHealthRetryAfter', { seconds: health.retryAfterSeconds })}`
+        : '';
+      return `${kindText}${pause}${lastSuccess} (${health.consecutiveFailures}×)`;
     }
     return health.count
       ? t('sourcesHealthArticles', { count: health.count })
-      : t('sourcesHealthReachable');
+      : `${t('sourcesHealthReachable')}${lastSuccess}`;
   };
 
   const unselectedVisibleIds = useMemo(
