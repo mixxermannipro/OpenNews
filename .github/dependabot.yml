@@ -5,6 +5,20 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    # Capacitor 9 requires Node >=24 (CI runs Node 22) and helmet 9 is a
+    # major update needing its own migration — hold both majors back until
+    # a dedicated upgrade PR lands, instead of weekly red PRs.
+    ignore:
+      - dependency-name: "@capacitor/android"
+        versions: [">=9.0.0"]
+      - dependency-name: "@capacitor/core"
+        versions: [">=9.0.0"]
+      - dependency-name: "@capacitor/ios"
+        versions: [">=9.0.0"]
+      - dependency-name: "@capacitor/cli"
+        versions: [">=9.0.0"]
+      - dependency-name: "helmet"
+        versions: [">=9.0.0"]
     groups:
       dependencies:
         patterns:
