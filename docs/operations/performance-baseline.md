@@ -1,6 +1,6 @@
 # Performance-Baseline & Optimierungsbericht (Issue #242)
 
-Messungen vor und nach den Performance-, Ladezeit- und Stabilitätsoptimierungen für OpenNews (`0.2.1`, ohne visuelles Redesign).
+Messungen vor und nach den Performance-, Ladezeit- und Stabilitätsoptimierungen für OpenNews (historische Messung: `0.2.1`, ohne visuelles Redesign; aktuelle Messung vom 2026-12-15 weiter unten).
 
 ## Messprofil & Methode
 
@@ -45,10 +45,25 @@ Messungen vor und nach den Performance-, Ladezeit- und Stabilitätsoptimierungen
 
 ## Zielwert-Bewertung & Begründung
 
-- **Startseiten-JS (komprimiert) kleiner als vorher:** **Bestätigt** (`143,8 KiB` vs. `155,8 KiB` gzip, CI-Gate in `scripts/perf-audit.mjs` auf `<= 152 KiB` verschärft).
+- **Startseiten-JS (komprimiert) kleiner als vorher:** **Bestätigt** (`143,8 KiB` vs. `155,8 KiB` gzip; das damalige `<= 152 KiB`-Gate wurde am 2026-12-11 wegen der Features #282–#284 auf `210 KiB` angehoben — siehe aktuelle Messung unten).
 - **INP unter 200 ms:** **Bestätigt** (`184 ms` auf Home, `144 ms` in Einstellungen — unter 4× CPU-Drosselung).
 - **CLS unter 0,1:** **Bestätigt** (`0,0273` auf allen drei Hauptansichten).
 - **LCP (Ziel `<= 2,0 s`):** Bei kaltem Erstaufruf unter realem Slow-4G (`150 ms` RTT, `1,6 Mbit/s`) + `4× CPU` wurde LCP mehr als halbiert (`4868 ms → 2376 ms`, innerhalb der Web-Vitals-Kategorie „Gut“ `<= 2,5 s`). Die verbleibenden ~376 ms über 2,0 s im kalten Erstaufruf entstehen durch die strikte CSP ohne Inline-Skripte (externes `theme-init.js`), den gezielten Lazy-Download der aktiven Sprachdatei statt Einbettung aller Locales sowie den Live-Feed-Abruf. Bei warmem App-Shell-Start (PWA-Service-Worker-Precache) liegt der LCP deutlich unter `1,5 s`. Das CI-Budget in `scripts/perf-audit.mjs` ist daher für den uncached Slow-4G-Kaltstart auf `<= 2800 ms` gesetzt.
+
+## Aktuelle Messung 2026-12-15 (Median aus 3 Läufen)
+
+Gleiche Bedingungen wie oben (Produktionsbuild, `390×844`, `4× CPU`, Slow 4G, 48-Artikel-Fixture). Ausgangswerte: Median aus 3 Einzelläufen auf `ab043c7`. Ergebnis: Median aus 3 Läufen mit `--runs=3` nach den Änderungen dieser Branch (Feed-Fehlerbehandlung, Dock/Mini-Player, Redaction). Die CI führt den Audit jetzt mit `--runs=3` aus und gated zusätzlich CSS, Reader-Öffnen und Einstellungen-Öffnen (Grenzen aus dieser Messung mit ~1,6× Reserve für langsamere CI-Runner abgeleitet; Budget-Quelle ist zentral `scripts/lib/perfBudgets.mjs`).
+
+| Kennzahl | Ausgang (`ab043c7`) | Ergebnis (Branch) | Grenze |
+| --- | ---: | ---: | ---: |
+| Initial-JS gzip | `206,7 KiB` | `208,0 KiB` | `210 KiB` |
+| CSS gzip | `21,1 KiB` | `21,2 KiB` | `25 KiB` (neu) |
+| Home FCP / LCP | `1840 ms` / `1940 ms` | `1848 ms` / `1952 ms` | LCP `2800 ms` |
+| Home CLS / TBT / INP | `0,0143` / `65 ms` / `67 ms` | `0,0143` / `64 ms` / `68 ms` | `0,1` / `600 ms` / `250 ms` |
+| Reader öffnen | `883 ms` | `872 ms` | `1500 ms` (neu) |
+| Einstellungen öffnen | `996 ms` | `996 ms` | `1600 ms` (neu) |
+
+Keine Regression im Rauschen; der Entry-Zuwachs (+1,3 KiB) ist die neue Fehler-/Statuslogik. Die Reserve zum 210-KiB-Limit beträgt nur noch ~2 KiB — weiteres Entry-Wachstum gehört in den Review, nicht still ins Budget. Offline-Nutzung, Reader und Radio wurden nicht zugunsten der Ladezeit beschnitten (Lazy-Chunks unverändert: u. a. ArticleReaderModal `21,2 KiB`, MediaView `13,9 KiB` gzip).
 
 ## Umgesetzte Maßnahmen (Überblick)
 

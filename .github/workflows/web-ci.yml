@@ -49,5 +49,5 @@ jobs:
           "
       - run: npm run docs:check
       - run: npx playwright install --with-deps chromium
-      - run: node scripts/perf-audit.mjs --enforce
+      - run: node scripts/perf-audit.mjs --enforce --runs=3
       - run: npm run test:e2e

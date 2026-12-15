@@ -5,26 +5,26 @@
  * locally started production Express server.
  *
  * Usage:
- *   node scripts/perf-audit.mjs [--enforce] [--json]
+ *   node scripts/perf-audit.mjs [--enforce] [--json] [--runs=N]
+ * With --runs=N (>1) the browser metrics run N times and the per-metric
+ * median is reported/enforced, so one noisy run cannot flip CI.
  */
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { chromium } from '@playwright/test';
+import { PERF_BUDGETS, medianVitalsRuns } from './lib/perfBudgets.mjs';
+
+export { PERF_BUDGETS };
 
 const ENFORCE = process.argv.includes('--enforce');
 const JSON_OUT = process.argv.includes('--json');
-
-export const PERF_BUDGETS = {
-  // Initial-JS-Budget (gzip) am 2026-12-11 von 152 auf 210 KiB angehoben, weil die
-  // Features #282-#284 das Bundle legitime wachsen liessen. Die echten Performance-
-  // Budgets (LCP/INP/CLS/TBT) darunter bleiben bewusst strikt.
-  initialJsGzipKiB: 210,
-  lcpMs: 2800,
-  inpMs: 250,
-  cls: 0.1,
-  tbtMs: 600,
-};
+const runsArg = process.argv.find((arg) => arg.startsWith('--runs='));
+const RUNS = (() => {
+  if (!runsArg) return 1;
+  const parsed = Number.parseInt(runsArg.slice('--runs='.length), 10);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 5 ? parsed : 1;
+})();
 
 async function collectBundleBreakdown() {
   const manifest = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8'));
@@ -366,19 +366,25 @@ const server = spawn(process.execPath, ['--import', 'tsx', 'server.ts'], {
 try {
   await waitForServer(baseUrl);
   const bundle = await collectBundleBreakdown();
-  const vitals = await runBrowserMetrics(baseUrl);
+  const vitalsRuns = [];
+  for (let run = 0; run < RUNS; run += 1) {
+    vitalsRuns.push(await runBrowserMetrics(baseUrl));
+  }
+  const vitals = medianVitalsRuns(vitalsRuns);
   const report = {
     measuredAt: new Date().toISOString(),
     profile: 'Mobile 390x844 · 4x CPU throttle · Slow 4G (1.6 Mbps / 150ms RTT)',
+    runs: RUNS,
     bundle,
     vitals,
+    ...(RUNS > 1 ? { vitalsRuns } : {}),
     budgets: PERF_BUDGETS,
   };
 
   if (JSON_OUT) {
     console.log(JSON.stringify(report, null, 2));
   } else {
-    console.log('=== OpenNews Performance Audit ===');
+    console.log(`=== OpenNews Performance Audit (median of ${RUNS} run${RUNS === 1 ? '' : 's'}) ===`);
     console.log(`Initial JS: ${bundle.initialJsGzipKiB} KiB gzip (${bundle.initialJsRawKiB} KiB raw) | CSS: ${bundle.cssGzipKiB} KiB gzip`);
     console.log(`Home:     FCP ${vitals.home.fcpMs}ms | LCP ${vitals.home.lcpMs}ms | CLS ${vitals.home.cls} | TBT ${vitals.home.tbtMs}ms | INP ${vitals.home.inpMs}ms`);
     console.log(`Reader:   Open ${vitals.reader.openReaderMs}ms | Summary ${vitals.reader.summaryMs}ms | CLS ${vitals.reader.cls} | TBT ${vitals.reader.tbtMs}ms | INP ${vitals.reader.inpMs}ms`);
@@ -393,6 +399,15 @@ try {
     const failures = [];
     if (bundle.initialJsGzipKiB > PERF_BUDGETS.initialJsGzipKiB) {
       failures.push(`Initial JS ${bundle.initialJsGzipKiB} KiB > ${PERF_BUDGETS.initialJsGzipKiB} KiB`);
+    }
+    if (bundle.cssGzipKiB > PERF_BUDGETS.cssGzipKiB) {
+      failures.push(`CSS ${bundle.cssGzipKiB} KiB > ${PERF_BUDGETS.cssGzipKiB} KiB`);
+    }
+    if (vitals.reader.openReaderMs > PERF_BUDGETS.readerOpenMs) {
+      failures.push(`Reader open ${vitals.reader.openReaderMs}ms > ${PERF_BUDGETS.readerOpenMs}ms`);
+    }
+    if (vitals.settings.openSettingsMs > PERF_BUDGETS.settingsOpenMs) {
+      failures.push(`Settings open ${vitals.settings.openSettingsMs}ms > ${PERF_BUDGETS.settingsOpenMs}ms`);
     }
     if (vitals.home.lcpMs > PERF_BUDGETS.lcpMs) {
       failures.push(`Home LCP ${vitals.home.lcpMs}ms > ${PERF_BUDGETS.lcpMs}ms`);
