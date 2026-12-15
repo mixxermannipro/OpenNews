@@ -2,16 +2,17 @@ name: Website CI
 
 on:
   push:
-    paths:
-      - 'apps/website/**'
-      - '.github/workflows/website-ci.yml'
+    branches: [main]
   pull_request:
-    paths:
-      - 'apps/website/**'
-      - '.github/workflows/website-ci.yml'
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: website-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   website:
@@ -22,12 +23,23 @@ jobs:
         working-directory: apps/website
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Identify changed areas (run all if uncertain)
+        id: scope
+        working-directory: .
+        run: node .github/scripts/ci-scope.mjs
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: steps.scope.outputs.website == 'true'
         with:
           node-version-file: apps/website/.nvmrc
           cache: npm
           cache-dependency-path: apps/website/package-lock.json
-      - run: npm ci --no-audit --no-fund
-      - run: npm audit --omit=dev --audit-level=moderate
-      - run: npx playwright install --with-deps chromium
-      - run: npm run verify
+      - if: steps.scope.outputs.website == 'true'
+        run: npm ci --no-audit --no-fund
+      - if: steps.scope.outputs.website == 'true'
+        run: npm audit --omit=dev --audit-level=moderate
+      - if: steps.scope.outputs.website == 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.scope.outputs.website == 'true'
+        run: npm run verify

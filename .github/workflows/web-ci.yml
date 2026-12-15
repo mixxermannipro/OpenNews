@@ -2,10 +2,17 @@ name: Web CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: web-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   web:
@@ -13,28 +20,43 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
           cache: npm
+      - name: Identify changed areas (run all if uncertain)
+        id: scope
+        run: node .github/scripts/ci-scope.mjs
       - run: npm ci --no-audit --no-fund
-      - run: npm audit --omit=dev --audit-level=moderate
-      - run: npm run lint
-      - run: npm run test:components
-      - shell: bash
+      - run: node --test .github/scripts/ci-scope.test.mjs
+      - run: npm run docs:check
+      - if: steps.scope.outputs.app == 'true'
+        run: npm audit --omit=dev --audit-level=moderate
+      - if: steps.scope.outputs.app == 'true'
+        run: npm run lint
+      - if: steps.scope.outputs.app == 'true'
+        run: npm run test:components
+      - if: steps.scope.outputs.app == 'true'
+        shell: bash
         run: set -o pipefail && npm run test:coverage | tee coverage-summary.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
+        if: always() && steps.scope.outputs.app == 'true'
         continue-on-error: true
         with:
           name: web-test-coverage
           path: coverage-summary.txt
           if-no-files-found: warn
           retention-days: 7
-      - run: NODE_ENV=production npm run build
-      - run: node scripts/check-web-budget.mjs
-      - run: npm run build:pages
+      - if: steps.scope.outputs.app == 'true'
+        run: NODE_ENV=production npm run build
+      - if: steps.scope.outputs.app == 'true'
+        run: node scripts/check-web-budget.mjs
+      - if: steps.scope.outputs.pages == 'true'
+        run: npm run build:pages
       - name: Verify Pages _headers security rules
+        if: steps.scope.outputs.pages == 'true'
         run: |
           node -e "
             const fs = require('node:fs');
@@ -47,7 +69,9 @@ jobs:
             if (!/Strict-Transport-Security:/m.test(h)) throw new Error('Missing HSTS header');
             if (!/form-action 'self'/.test(h)) throw new Error('Missing form-action on /app/*');
           "
-      - run: npm run docs:check
-      - run: npx playwright install --with-deps chromium
-      - run: node scripts/perf-audit.mjs --enforce --runs=3
-      - run: npm run test:e2e
+      - if: steps.scope.outputs.app == 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.scope.outputs.app == 'true'
+        run: node scripts/perf-audit.mjs --enforce --runs=3
+      - if: steps.scope.outputs.app == 'true'
+        run: npm run test:e2e
