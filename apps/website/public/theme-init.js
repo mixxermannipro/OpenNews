@@ -1,3 +1,4 @@
+document.documentElement.classList.add('has-js');
 try {
   const saved = localStorage.getItem('opennews-theme');
   if (saved === 'light' || saved === 'dark') {

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { routes } from './meta.ts';
+import { alternateRoutes, routes, type Route } from './meta.ts';
 
 const indexable = Object.entries(routes).filter(([path]) => path !== '/404');
 
-test('every indexable route has a unique title of 50-60 and a description of 150-160 chars (#281)', () => {
+test('every indexable route has a unique title of 50-60 and a description of 150-160 chars', () => {
   const titles = new Set<string>();
   const descriptions = new Set<string>();
   for (const [path, { title, description }] of indexable) {
@@ -36,4 +36,12 @@ test('the prerendered page set is the ten indexable routes plus the 404 page', (
       '/privatsphaere/',
     ],
   );
+});
+
+test('hreflang alternates are strictly reciprocal between DE and EN pages', () => {
+  for (const [source, target] of Object.entries(alternateRoutes) as Array<[Route, Route]>) {
+    assert.ok(Object.hasOwn(routes, source), `missing source route ${source}`);
+    assert.ok(Object.hasOwn(routes, target), `missing target route ${target}`);
+    assert.equal(alternateRoutes[target], source, `${source} <-> ${target} must be reciprocal`);
+  }
 });

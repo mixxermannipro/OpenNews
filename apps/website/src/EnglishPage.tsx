@@ -1,78 +1,136 @@
+import { LandingPage } from './LandingPage.tsx';
 import type { Route } from './content/meta.ts';
-import { faqEntriesEn } from './content/faq.ts';
+import { productData } from './content/productData.ts';
 import { site } from './content/site.ts';
 
 function Arrow() {
-  return <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" /></svg>;
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="M4 12h15m-6-6 6 6-6 6" />
+    </svg>
+  );
 }
 
 function Brand() {
-  return <a className="brand" href="/en/"><img src="/icon-192.png" alt="" width="32" height="32" />OpenNews</a>;
+  return (
+    <a className="brand" href="/en/">
+      <img src="/icon-192.png" alt="" width="32" height="32" />
+      OpenNews
+    </a>
+  );
 }
 
 const webAppHref = () => site.webAppUrl ?? 'https://opennews-app.pages.dev/app/';
 
 function EnglishFeatures() {
-  return <article className="wrap prose">
-    <h1>OpenNews features</h1>
-    <p className="legal-meta">Free · Open source (AGPL-3.0) · No account · No tracking · No ads</p>
-    <h2>Your sources, bundled perspectives</h2>
-    <p>OpenNews starts with 164 curated feeds in 6 languages. Related reporting appears side by side, so you can compare perspectives instead of being fed a single algorithmic view. Add your own RSS and Atom feeds, import and export via OPML, and mute sources that do not fit.</p>
-    <h2>Radio, clips and a daily briefing</h2>
-    <p>More than 72 live radio stations, short video clips and an audio daily briefing are built in – including sync to Android Auto for listening in the car.</p>
-    <h2>Always at hand</h2>
-    <p>An Android home-screen widget shows your most important stories without opening the app. The offline pack downloads up to 25 articles to take along and read without a connection.</p>
-    <h2>A reader that respects publishers</h2>
-    <p>The optional reader mode prepares freely accessible articles cleanly and always links back to the original publisher. Paywalls are never bypassed.</p>
-    <h2>Private by design</h2>
-    <p>No tracking, no advertising, no account. Your sources, reading history and settings stay on your device. Details are on the <a href="/privatsphaere/">privacy page</a> (German) and in the <a href="/datenschutz/">privacy policy</a>.</p>
-    <p><a href="/en/">Back to the overview</a> · <a href={webAppHref()}>Open the web app</a></p>
-  </article>;
-}
+  const {
+    version,
+    license,
+    sourcesCount,
+    languageCount,
+    languages,
+    starterPacksCount,
+    radioCount,
+    offlinePackMax,
+  } = productData;
+  const languageNames = languages.map((l) => l.nameEn).join(', ');
+  const offlineText = offlinePackMax
+    ? `The offline reading pack downloads up to ${offlinePackMax} recent articles to read without a connection.`
+    : 'The offline reading pack downloads recent articles to take along and read without a connection.';
 
-function EnglishHome() {
-  return <article className="wrap prose">
-    <h1>Your news. Your sources. Your overview.</h1>
-    <p>OpenNews is a free, open-source news app for the web and Android. It bundles news from 164 feeds in 6 languages, shows related reporting side by side so you can compare perspectives, and adds live radio and video clips – completely without tracking, an account or advertising.</p>
-    <h2>What OpenNews does</h2>
-    <ul>
-      <li>164 curated feeds in 6 languages, plus your own RSS/Atom subscriptions (OPML import &amp; export)</li>
-      <li>Bundled perspectives: related articles from several sources at a glance</li>
-      <li>72+ live radio stations, video clips and a daily audio briefing</li>
-      <li>Android home-screen widget, offline reading pack and Android Auto</li>
-      <li>A reader mode that respects publishers and never bypasses paywalls</li>
-    </ul>
-    <p>See everything in detail on the <a href="/en/features/">features page</a>.</p>
-    <h2>Private by design</h2>
-    <p>No tracking, no ads, no sign-up. Sources, bookmarks and settings remain on your device. Read the <a href="/privatsphaere/">privacy page</a> (German) for how this works in practice.</p>
-    <h2>Frequently asked questions</h2>
-    {faqEntriesEn.map((item) => <section className="notice-section" key={item.question}>
-      <h3>{item.question}</h3>
-      <p>{item.answer}</p>
-    </section>)}
-    <h2>Try it now</h2>
-    <p>OpenNews runs instantly in the browser as a progressive web app on iOS, iPadOS, macOS, Windows and Linux – or install the Android app via Google Play (closed test for now). <a href={webAppHref()}>Open the web app</a> · <a href="https://github.com/mixxermannipro/OpenNews" target="_blank" rel="noopener noreferrer">Source code on GitHub</a></p>
-    <p><a href="/">Deutsche Version</a></p>
-  </article>;
+  return (
+    <article className="wrap prose">
+      <h1>OpenNews features</h1>
+      <p className="legal-meta">
+        Version {version} · Free · Open source ({license}) · No account · No tracking · No ads
+      </p>
+
+      <h2>Your sources, bundled perspectives</h2>
+      <p>
+        OpenNews starts with {sourcesCount} curated feeds and {starterPacksCount} starter packs across {languageCount} languages ({languageNames}).
+        Related reporting is grouped side by side so you can compare perspectives with the zero-API perspective view instead of relying on an opaque algorithm. Add custom RSS, Atom, JSON or podcast feeds, import and export OPML lists, and mute sources or keywords anytime.
+      </p>
+
+      <h2>Today, For you &amp; Latest</h2>
+      <p>
+        Switch between three clear reading modes: Today highlights top stories alongside an inline 2-minute daily briefing, For you orders the last 48 hours using local topic weights with 21-day decay, and Latest stays strictly chronological. A one-tap “Free to read” filter helps surface freely accessible articles first.
+      </p>
+
+      <h2>Radio, clips and a daily briefing</h2>
+      <p>
+        More than {radioCount} curated HTTPS live radio stations, vertical video clips and a daily audio briefing are built in — including Android Auto sync for listening in the car. The entire media hub can be hidden with a single preference switch.
+      </p>
+
+      <h2>Offline pack &amp; Android widget</h2>
+      <p>
+        A configurable Android home-screen widget shows headlines without opening the app. {offlineText} On iPhone and iPad, OpenNews runs via the Progressive Web App at /app/ (there is currently no native iOS app or iOS widget).
+      </p>
+
+      <h2>A reader that respects publishers</h2>
+      <p>
+        Reader mode prepares freely accessible and opted-in articles cleanly, respects publisher opt-outs, strips tracking parameters from shared links, creates shareable quote cards locally, and always links directly back to the original publisher. Paywalls are never bypassed.
+      </p>
+
+      <h2>Private by design</h2>
+      <p>
+        No tracking, no advertising, no user account. Your sources, bookmarks, reading history and preferences stay on your device. On Android, feeds are fetched directly from publishers; the web app fetches via our OpenNews server (Cloudflare Pages Functions) without storing access logs. Details are on the <a href="/privatsphaere/">privacy page</a> (German) and in the <a href="/datenschutz/">privacy policy</a> (including an English summary).
+      </p>
+
+      <p>
+        <a href="/en/">Back to the overview</a> · <a href={webAppHref()}>Open the web app</a> · <a href="/changelog/">Changelog</a>
+      </p>
+    </article>
+  );
 }
 
 export function EnglishPage({ path }: { path: Route }) {
-  const isFeatures = path === '/en/features/';
-  return <>
-    <a href="#inhalt" className="skip">Skip to content</a>
-    <header className="header"><div className="wrap header-inner">
-      <Brand />
-      <nav aria-label="Main navigation">
-        <a href="/en/features/">Features</a><a href="/privatsphaere/">Privacy</a><a href="/faq/">FAQ (German)</a><a href="/">Deutsch</a>
-      </nav>
-      <a className="button nav-action" href={webAppHref()}>Web app <Arrow /></a>
-    </div></header>
-    <main id="inhalt" tabIndex={-1}>{isFeatures ? <EnglishFeatures /> : <EnglishHome />}</main>
-    <footer className="wrap footer">
-      <div><Brand /><p>News from your sources.</p></div>
-      <nav aria-label="Further links">
-        <a href="/en/features/">Features</a><a href="/privatsphaere/">Privacy</a><a href="/kontakt/">Contact (German)</a><a href={site.sourceUrl} target="_blank" rel="noopener noreferrer">Source code</a>
-      </nav>
-    </footer>
-  </>;
+  if (path === '/en/') {
+    return <LandingPage locale="en" />;
+  }
+
+  return (
+    <>
+      <a href="#inhalt" className="skip">Skip to content</a>
+      <header className="header">
+        <div className="wrap header-inner">
+          <Brand />
+          <nav aria-label="Main navigation">
+            <a href="/en/features/">Features</a>
+            <a href="/privatsphaere/">Privacy (DE)</a>
+            <a href="/faq/">FAQ (DE)</a>
+            <a href="/changelog/">Changelog</a>
+            <a href="/">Deutsch</a>
+          </nav>
+          <a className="button nav-action" href={webAppHref()}>
+            Web app <Arrow />
+          </a>
+        </div>
+      </header>
+      <main id="inhalt" tabIndex={-1}>
+        <EnglishFeatures />
+      </main>
+      <footer className="wrap footer">
+        <div>
+          <Brand />
+          <p>News from your sources.</p>
+        </div>
+        <nav aria-label="Further links">
+          <a href="/en/">Overview</a>
+          <a href="/en/features/">Features</a>
+          <a href="/privatsphaere/">Privacy (DE)</a>
+          <a href="/datenschutz/">Privacy policy</a>
+          <a href="/kontakt/">Contact (DE)</a>
+          <a href={site.sourceUrl} target="_blank" rel="noopener noreferrer">Source code</a>
+        </nav>
+        <label hidden>
+          Theme{' '}
+          <select id="theme">
+            <option value="system">System</option>
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </label>
+      </footer>
+    </>
+  );
 }
