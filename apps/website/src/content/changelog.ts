@@ -1,48 +1,43 @@
-export interface ChangelogEntry {
-  version: string;
-  date: string; // ISO date (YYYY-MM-DD)
-  title: string;
-  summary: string;
+import { productData, type ChangelogEntry, type ChangelogHighlight } from './productData.ts';
+
+export type { ChangelogEntry, ChangelogHighlight };
+
+/* Derived directly from CHANGELOG.md at build/prerender time via productData.ts
+   so normal releases automatically update /changelog/ and /changelog.xml. */
+export const changelogEntries: ChangelogEntry[] = productData.changelogEntries;
+
+function escapeFeedXml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
 }
 
-/* Own release notes for /changelog/ and the Atom feed (/changelog.xml).
-   Summaries are written for this page; the full technical changelog remains
-   in the repository (CHANGELOG.md at the repo root). */
-export const changelogEntries: ChangelogEntry[] = [
-  {
-    version: '0.3.2',
-    date: '2026-12-11',
-    title: 'Stabiler Play-Store-Build & GitHub-Release',
-    summary: 'Capacitor wurde auf die für den Release-Workflow passende Version 8.6.3 zurückgesetzt. Der Play-Store-Workflow veröffentlicht jetzt zusätzlich ein GitHub-Release mit dem signierten App-Paket.',
-  },
-  {
-    version: '0.3.1',
-    date: '2026-12-11',
-    title: 'Neue Produktwebsite',
-    summary: 'Die OpenNews-Website erscheint in redaktionellem Design: Startseite mit App-Einblick in Heute, Entdecken und Medien, FAQ sowie eigener Datenschutz- und Kontaktseite – alle Inhalte auch ohne JavaScript lesbar.',
-  },
-  {
-    version: '0.3.0',
-    date: '2026-12-08',
-    title: 'Feinschliff, Tempo und neue Suche',
-    summary: 'Aufgeräumtes Repository mit sortierter Dokumentation, einheitliche Bewegungs- und Glas-Details, messbar schnellerer Start, durchsuchbare Einstellungen, vereinheitlichte Quellensuche in vielen Sprachen, moderner Radio-Katalog mit 72 Sendern und die mobile Navigationspille mit Wisch-Geste. OpenNews steht jetzt unter der AGPL-3.0-or-later.',
-  },
-  {
-    version: '0.2.1',
-    date: '2026-12-07',
-    title: 'Eine Version für alles',
-    summary: 'App-Version wird zentral gepflegt und in Web-App, Website und Store-Builds ausgespielt. Die Web-App informiert dich mit einem Hinweis, sobald eine neue Version bereitsteht.',
-  },
-  {
-    version: '0.2.0',
-    date: '2026-11-26',
-    title: 'Robuster, sicherer, respektvoller',
-    summary: 'Schlankere Architektur, neue Speicher-Resilienz mit Migrationen, lokale Schlüssel für eigene KI-Dienste, gehärtete Android-App – und ein klarer Grundsatz: Paywalls und Verlagsrechte werden respektiert, niemals umgangen.',
-  },
-  {
-    version: '0.1.0-alpha.1',
-    date: '2026-11-21',
-    title: 'Erste öffentliche Vorabversion',
-    summary: 'Der Anfang: OpenNews für Web/PWA und Android mit kuratierten RSS-, Atom- und Podcast-Feeds, lokalem Ranking, Reader mit Vorlesen, Tagesüberblick, Homescreen-Widget und Android Auto.',
-  },
-];
+export function buildAtomFeedXml(feedBase: string, entries: readonly ChangelogEntry[]): string {
+  const normalizedBase = feedBase.replace(/\/+$/, '');
+  const feedUpdated = `${entries[0]?.date ?? '2026-01-01'}T00:00:00Z`;
+  return (
+    '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    `<feed xmlns="http://www.w3.org/2005/Atom">\n` +
+    `  <title>OpenNews Changelog</title>\n` +
+    `  <id>${escapeFeedXml(normalizedBase)}/changelog/</id>\n` +
+    `  <link rel="self" href="${escapeFeedXml(normalizedBase)}/changelog.xml"/>\n` +
+    `  <link rel="alternate" href="${escapeFeedXml(normalizedBase)}/changelog/"/>\n` +
+    `  <updated>${feedUpdated}</updated>\n` +
+    `  <author><name>OpenNews</name></author>\n` +
+    entries
+      .map(
+        (entry) =>
+          `  <entry>\n` +
+          `    <title>Version ${escapeFeedXml(entry.version)} – ${escapeFeedXml(entry.title)}</title>\n` +
+          `    <id>${escapeFeedXml(normalizedBase)}/changelog/#v${escapeFeedXml(entry.version)}</id>\n` +
+          `    <link href="${escapeFeedXml(normalizedBase)}/changelog/"/>\n` +
+          `    <updated>${entry.date}T00:00:00Z</updated>\n` +
+          `    <summary>${escapeFeedXml(entry.summary)}</summary>\n` +
+          `  </entry>\n`,
+      )
+      .join('') +
+    `</feed>\n`
+  );
+}

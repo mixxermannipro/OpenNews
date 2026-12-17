@@ -1,12 +1,15 @@
 import { expect, test } from '@playwright/test';
+import { productData } from '../src/content/productData.ts';
 
-for (const width of [320, 768, 1440]) {
-  test(`Landing Page passt bei ${width} Pixeln ohne horizontales Scrollen`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-  });
+for (const path of ['/', '/en/']) {
+  for (const width of [320, 390, 768, 1440]) {
+    test(`${path} passt bei ${width} Pixeln ohne horizontales Scrollen`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    });
+  }
 }
 
 test('Darstellung wird über den Umschalter gewechselt und gemerkt', async ({ page }) => {
@@ -23,89 +26,107 @@ test('Darstellung wird über den Umschalter gewechselt und gemerkt', async ({ pa
   expect(await theme()).toBe('light');
 });
 
-test('Showcase-Tabs, Geräte-Umschalter und Feed-Modi reagieren', async ({ page }) => {
+test('Produkt-Tour Tabs, CSS-Feed-Modi, PWA-Anleitung und geladene Bilder funktionieren', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
-  // Feed-Modi zuerst: Die Buttons liegen im Panel „Heute" und sind nur
-  // sichtbar, solange der Standard-Tab und die Desktop-Ansicht aktiv sind.
-  await page.locator('.feed-mode-btn[data-feed-mode="neueste"]').click();
-  await expect(page.locator('#lead-title')).toContainText('Live-Ticker Europa');
 
-  await page.locator('.showcase-tab', { hasText: 'Entdecken' }).click();
-  await expect(page.locator('.showcase-tab', { hasText: 'Entdecken' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#panel-entdecken')).toHaveClass(/active/);
-  await expect(page.locator('#panel-heute')).not.toHaveClass(/active/);
+  // Verify every visible image across the page actually loads (including lazy-loaded below-fold images)
+  const imgCount = await page.locator('img').count();
+  for (let i = 0; i < imgCount; i++) {
+    const img = page.locator('img').nth(i);
+    if (await img.isVisible()) {
+      await img.scrollIntoViewIfNeeded();
+      await expect
+        .poll(async () => img.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0))
+        .toBe(true);
+    }
+  }
 
-  await page.locator('.device-btn[data-device="mobile"]').click();
-  await expect(page.locator('#stage-window')).toBeHidden();
-  await expect(page.locator('#stage-mobile')).toBeVisible();
-  await expect(page.locator('.device-btn[data-device="mobile"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#mobile-view-heading')).toHaveText('Entdecken');
-});
+  // Sticky product tour tab switching
+  const discoverTab = page.locator('[data-tour-tab="2"]');
+  await discoverTab.click();
+  await expect(discoverTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#tour-step-counter')).toHaveText('03 / 04');
+  await expect(page.locator('[data-tour-panel="2"]')).toHaveClass(/is-active/);
 
-test('Quellen-Mix Playground zählt aktiv Quellen und füllt den Feed', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.locator('#mix-count-label')).toHaveText('3 Quellen aktiv');
-  await expect(page.locator('#source-mix-feed .feed-item-anim')).toHaveCount(3);
-  await page.locator('.mix-pill[data-source="br24"]').click();
-  await expect(page.locator('.mix-pill[data-source="br24"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#mix-count-label')).toHaveText('4 Quellen aktiv');
-  await expect(page.locator('#source-mix-feed .feed-item-anim')).toHaveCount(4);
-  await page.locator('.mix-pill[data-source="br24"]').click();
-  await expect(page.locator('#mix-count-label')).toHaveText('3 Quellen aktiv');
-});
+  // Zero-JS CSS radio feed mode switcher
+  await page.locator('label[for="feed-mode-de-neueste"]').click();
+  await expect(page.locator('.feed-shot-neueste').first()).toBeVisible();
+  await expect(page.locator('.feed-shot-heute').first()).toBeHidden();
 
-test('FAQ-Akkordeon öffnet und schließt per Klick', async ({ page }) => {
-  await page.goto('/');
-  const first = page.locator('.faq-item').first();
-  await expect(first).toHaveAttribute('data-open', 'true');
-  const second = page.locator('.faq-item').nth(1);
-  await expect(second).toHaveAttribute('data-open', 'false');
-  await second.locator('.faq-trigger').click();
-  await expect(second).toHaveAttribute('data-open', 'true');
-  await expect(second.locator('.faq-trigger')).toHaveAttribute('aria-expanded', 'true');
-  await second.locator('.faq-trigger').click();
-  await expect(second).toHaveAttribute('data-open', 'false');
-});
+  // Zero-JS CSS PWA guide switcher
+  await page.locator('label[for="pwa-guide-de-android"]').click();
+  await expect(page.locator('.pwa-panel-android')).toBeVisible();
 
-test('PWA-Tabs und Kopieren-Toast reagieren', async ({ page }) => {
-  await page.goto('/');
-  await page.locator('.pwa-tab[data-pwa="android"]').click();
-  await expect(page.locator('#pwa-guide-text')).toContainText('Android');
+  // Copy GitHub repo toast
   await page.locator('#copy-repo-btn').click();
   await expect(page.locator('#toast')).toContainText(/GitHub-Link kopiert|github\.com/);
 });
 
-test('Reduzierte Bewegung stoppt Animationen und 3D-Bühne', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+test('Native <details>-FAQ öffnet und schließt per Klick und Tastatur', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.reveal').first()).toHaveCSS('opacity', '1');
-  expect(await page.locator('#stage-window').evaluate((el) => (el as HTMLElement).style.transform)).toBe('');
+  const first = page.locator('details.faq-item').first();
+  await expect(first).toHaveAttribute('open', '');
+  const second = page.locator('details.faq-item').nth(1);
+  await expect(second).not.toHaveAttribute('open', '');
+  await second.locator('summary.faq-trigger').click();
+  await expect(second).toHaveAttribute('open', '');
+  await second.locator('summary.faq-trigger').press('Enter');
+  await expect(second).not.toHaveAttribute('open', '');
 });
 
-test('Inhalte rendern auch ohne JavaScript statisch', async ({ browser }) => {
+test('Reduzierte Bewegung blendet alle Bereiche direkt ein und deaktiviert Parallax', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.locator('.scroll-reveal').first()).toHaveCSS('opacity', '1');
+  expect(
+    await page.locator('#hero-phone-parallax').evaluate((el) => (el as HTMLElement).style.transform),
+  ).toBe('');
+});
+
+test('Alle Inhalte, Screenshots, Feed-Umschalter und FAQ funktionieren auch ohne JavaScript', async ({ browser }) => {
   const page = await browser.newPage({ javaScriptEnabled: false });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('http://127.0.0.1:4321/');
+
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByText('Was unterscheidet OpenNews von anderen Nachrichten-Apps?')).toBeVisible();
+  await expect(page.locator('.tour-inline-shot img').first()).toBeVisible();
+  await expect(page.locator('.scroll-reveal').first()).toHaveCSS('opacity', '1');
+
+  // CSS-only feed-mode radio still works without JS
+  await page.locator('label[for="feed-mode-de-fuer-dich"]').click();
+  await expect(page.locator('.feed-shot-fuer-dich').first()).toBeVisible();
+
+  // Native <details> FAQ opens without JS
+  const secondFaq = page.locator('details.faq-item').nth(1);
+  await secondFaq.locator('summary').click();
+  await expect(secondFaq).toHaveAttribute('open', '');
+
   await page.close();
 });
 
-test('Neue Seiten (#281) sind eigene Seiten mit Inhalt, englische Seiten inklusive', async ({ page }) => {
+test('Unterseiten, englische Produktseite und Atom-Feed liefern aktuelle Daten', async ({ page }) => {
   await page.goto('/features/');
   await expect(page.getByRole('heading', { level: 1, name: 'Funktionen' })).toBeVisible();
+
   await page.goto('/privatsphaere/');
   await expect(page.getByRole('heading', { level: 1, name: 'Privatsphäre' })).toBeVisible();
+
   await page.goto('/faq/');
   await expect(page.getByRole('heading', { level: 1, name: 'Häufige Fragen' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 3, name: 'Kostet OpenNews etwas oder brauche ich ein Konto?' })).toBeVisible();
+
   await page.goto('/changelog/');
-  await expect(page.getByText(/Version 0\.3\.2/)).toBeVisible();
+  await expect(page.getByText(new RegExp(`Version ${productData.version.replaceAll('.', '\\.')}`))).toBeVisible();
+
   const feedText = await page.evaluate(async () => (await fetch('/changelog.xml')).text());
   expect(feedText).toContain('<feed');
-  expect(feedText).toContain('Version 0.3.2');
+  expect(feedText).toContain(`Version ${productData.version}`);
+
   await page.goto('/en/');
-  await expect(page.getByRole('heading', { level: 1, name: 'Your news. Your sources. Your overview.' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Your news.');
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
+
   await page.goto('/en/features/');
   await expect(page.getByRole('heading', { level: 1, name: 'OpenNews features' })).toBeVisible();
 });
@@ -113,7 +134,11 @@ test('Neue Seiten (#281) sind eigene Seiten mit Inhalt, englische Seiten inklusi
 test('Rechtliche Seiten bleiben eigene Seiten mit Skip-Link und Theme-Auswahl', async ({ page }) => {
   await page.goto('/');
   const footer = page.getByRole('navigation', { name: 'Footer-Links' });
-  for (const [label, path] of [['Kontakt', 'kontakt'], ['Datenschutz', 'datenschutz'], ['Impressum', 'impressum']]) {
+  for (const [label, path] of [
+    ['Kontakt', 'kontakt'],
+    ['Datenschutz', 'datenschutz'],
+    ['Impressum', 'impressum'],
+  ]) {
     await footer.getByRole('link', { name: label, exact: true }).click();
     expect(new URL(page.url()).pathname).toBe(`/${path}/`);
     await expect(page.getByRole('heading', { level: 1, name: label })).toBeVisible();

@@ -4,6 +4,7 @@ import { EnglishPage } from './EnglishPage.tsx';
 import type { Route } from './content/meta.ts';
 import { faqEntriesDe } from './content/faq.ts';
 import { changelogEntries } from './content/changelog.ts';
+import { productData } from './content/productData.ts';
 import { isPreview, site } from './content/site.ts';
 
 const LINK_RE = /((?:https:\/\/)?(?:cloudflare\.com|policies\.google\.com|developers\.google\.com|lda\.bayern\.de|opennews-app\.pages\.dev)[^\s),]*[a-zA-Z0-9/#?=_-])/g;
@@ -47,10 +48,25 @@ function Brand() {
   return <a className="brand" href="/"><img src="/icon-192.png" alt="" width="32" height="32" />OpenNews</a>;
 }
 
-function Legal({ path }: { path: Exclude<Route, '/'> }) {
+function Legal({ path }: { path: Exclude<Route, '/' | '/en/' | '/en/features/'> }) {
   const { operator } = site;
   const email = site.contactEmail ? <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a> : null;
   const emailPending = 'Die öffentliche Kontaktadresse wird vor der Veröffentlichung ergänzt.';
+  const {
+    version,
+    license,
+    sourcesCount,
+    languageCount,
+    languages,
+    starterPacksCount,
+    radioCount,
+    offlinePackMax,
+  } = productData;
+  const languageNamesDe = languages.map((l) => l.nameDe).join(', ');
+  const offlineSentence = offlinePackMax
+    ? `Mit dem Offline-Paket lädst du bis zu ${offlinePackMax} Artikel zum Mitnehmen herunter und liest sie ohne Netz.`
+    : 'Mit dem Offline-Paket lädst du aktuelle Artikel zum Mitnehmen herunter und liest sie ohne Netz.';
+
   let title: string;
   let content: ReactNode;
   if (path === '/impressum/') {
@@ -110,30 +126,32 @@ function Legal({ path }: { path: Exclude<Route, '/'> }) {
   } else if (path === '/features/') {
     title = 'Funktionen';
     content = <>
-      <p className="legal-meta">Kostenlos · Open Source (AGPL-3.0) · Ohne Konto · Ohne Tracking · Ohne Werbung</p>
+      <p className="legal-meta">Version {version} · Kostenlos · Open Source ({license}) · Ohne Konto · Ohne Tracking</p>
       <h2>Deine Quellen, gebündelte Perspektiven</h2>
-      <p>OpenNews startet mit 164 kuratierten Feeds in 6 Sprachen. Verwandte Meldungen erscheinen gebündelt nebeneinander, sodass du Perspektiven vergleichen kannst, statt dich von einem einzigen Algorithmus füttern zu lassen. Eigene RSS- und Atom-Feeds fügst du hinzu, per OPML importierst und exportierst du sie – und Quellen, die nicht passen, schaltest du einfach stumm.</p>
+      <p>OpenNews startet mit {sourcesCount} kuratierten Feeds und {starterPacksCount} Starterpaketen in {languageCount} Sprachen ({languageNamesDe}). Verwandte Meldungen erscheinen gebündelt nebeneinander und lassen sich im Zero-API-Perspektivenvergleich gegenüberstellen, statt dich von einem einzigen Algorithmus füttern zu lassen. Eigene RSS-, Atom-, JSON- und Podcast-Feeds fügst du hinzu, per OPML importierst und exportierst du sie – und Quellen oder Begriffe, die nicht passen, schaltest du stumm.</p>
+      <h2>Drei Startansichten &amp; Smart-Feeds</h2>
+      <p>Heute kombiniert einen ruhigen Aufmacher mit dem 2-Minuten-Tagesbriefing, Für dich sortiert anhand lokal gelernter Gewichte auf deinem Gerät und Neueste bleibt streng chronologisch. Eigene Smart-Feeds bündeln Ansichten nach Quellen, Themen, Stichwörtern oder Ungelesen; mit „Frei lesbar“ blendest du Paywalls direkt aus.</p>
       <h2>Radio, Clips und Tagesüberblick</h2>
-      <p>Über 72 Live-Radiosender, kurze Video-Clips und ein täglicher Audio-Überblick sind direkt eingebaut – inklusive Synchronisation mit Android Auto fürs Autofahren.</p>
+      <p>{radioCount} kuratierte HTTPS-Live-Radiosender, kurze Video-Clips und ein täglicher Audio-Überblick sind direkt eingebaut – inklusive Synchronisation mit Android Auto fürs Autofahren. Wer lieber rein textlich liest, blendet den Medienbereich mit einem Schalter aus.</p>
       <h2>Immer griffbereit</h2>
-      <p>Das Android-Homescreen-Widget zeigt deine wichtigsten Meldungen, ohne die App zu öffnen. Mit dem Offline-Paket lädst du bis zu 25 Artikel zum Mitnehmen herunter und liest sie ohne Netz.</p>
+      <p>Das Android-Homescreen-Widget zeigt deine wichtigsten Meldungen, ohne die App zu öffnen. {offlineSentence} Auf iPhone und iPad läuft OpenNews als Progressive Web App unter /app/ (eine native iOS-App oder ein iOS-Widget gibt es derzeit nicht).</p>
       <h2>Ein Reader, der Verlage respektiert</h2>
-      <p>Der optionale Lesemodus bereitet frei zugängliche Artikel sauber auf und verlinkt immer direkt zum ursprünglichen Verlag. Bezahlschranken werden niemals umgangen.</p>
+      <p>Der Lesemodus bereitet frei zugängliche und per Opt-in freigegebene Artikel sauber auf, entfernt beim Teilen Tracking-Parameter, erstellt auf Wunsch lokale Zitat-Karten (PNG) und verlinkt immer direkt zum ursprünglichen Verlag. Bezahlschranken werden niemals umgangen.</p>
       <h2>Privat von Grund auf</h2>
-      <p>Kein Tracking, keine Werbung, kein Benutzerkonto. Quellen, Leseverlauf und Einstellungen bleiben auf deinem Gerät. Wie das funktioniert, liest du auf der <a href="/privatsphaere/">Privatsphäre-Seite</a>, Antworten auf häufige Fragen im <a href="/faq/">FAQ</a> – und was sich wann geändert hat, im <a href="/changelog/">Changelog</a>.</p>
+      <p>Kein Tracking, keine Werbung, kein Benutzerkonto. Quellen, Leseverlauf und Einstellungen bleiben auf deinem Gerät. Wie Abrufe im Web und auf Android ablaufen, liest du offen auf der <a href="/privatsphaere/">Privatsphäre-Seite</a>, Antworten auf häufige Fragen im <a href="/faq/">FAQ</a> – und was sich wann geändert hat, im <a href="/changelog/">Changelog</a>.</p>
     </>;
   } else if (path === '/privatsphaere/') {
     title = 'Privatsphäre';
     content = <>
-      <p className="legal-meta">0 Tracker · Kein Konto · Keine Werbung · Alle Daten lokal</p>
+      <p className="legal-meta">0 Tracker · Kein Konto · Keine Werbung · Offener Quellcode ({license})</p>
       <h2>Was OpenNews nicht tut</h2>
       <p>OpenNews enthält kein Nutzer-Tracking, keine Werbenetzwerke und keine Analytics-Dienste. Es gibt kein Benutzerkonto und keine Cloud-Ablage deiner Lesegewohnheiten. Empfehlungen entstehen lokal auf deinem Gerät aus deinen eigenen Quellen – nicht aus einem zentralen Profil.</p>
       <h2>Was lokal auf deinem Gerät bleibt</h2>
-      <p>Quellenwahl, Interessen, Leseverlauf, Lesezeichen, Reaktionen und Einstellungen werden auf deinem Gerät gespeichert. Du kannst Interessen zurücksetzen, den Verlauf löschen und jederzeit ein Backup exportieren. Die vollständigen Hinweise stehen in der <a href="/datenschutz/">Datenschutzerklärung</a>.</p>
+      <p>Quellenwahl, Interessen, Leseverlauf, Lesezeichen, Ordner, Smart-Feeds und Einstellungen werden auf deinem Gerät gespeichert. Du kannst Interessen zurücksetzen, den Verlauf löschen und jederzeit eine JSON-Sicherung (optional mit Passphrase verschlüsselt) exportieren; ein optionaler Geräte-Abgleich funktioniert nach QR-Kopplung im eigenen Heim-WLAN ohne Cloud. Die vollständigen Hinweise stehen in der <a href="/datenschutz/">Datenschutzerklärung</a>.</p>
       <h2>Feed-Abrufe und optionale Dienste</h2>
-      <p>Android lädt Feeds direkt von den jeweiligen Quellen. Die Web-App nutzt dafür einen OpenNews-Server; welche Verbindung dabei entsteht, entscheidet die Quelle, nicht ein Tracker. Zusätzliche Dienste wie externe KI-Funktionen oder Übersetzungen laufen ausschließlich, wenn du sie selbst einrichtest und aktivierst.</p>
+      <p>Android lädt Feeds, Bilder und Streams direkt von den jeweiligen Quellen. In der Web-App ruft ein OpenNews-Server (Cloudflare Pages Functions) Feeds und opt-in Volltexte ab – er sieht technisch deine IP-Adresse und abonnierten Adressen, schreibt aber keine Zugriffsprotokolle und speichert keine Inhalte; ein Direkt-Abruf im Browser startet nur nach deiner ausdrücklichen Bestätigung. Im lokalen Transparenz-Log (Profil → Datenschutz) siehst du jederzeit, wann welche Anfrage wohin ging. Optionale KI- oder Vorlesedienste laufen ausschließlich, wenn du sie selbst einrichtest und nutzt.</p>
       <h2>Nachprüfbar, nicht nur versprochen</h2>
-      <p>OpenNews ist Open Source (AGPL-3.0-or-later). Der komplette Quellcode ist auf <a href={site.sourceUrl} target="_blank" rel="noopener noreferrer">GitHub</a> einsehbar – inklusive dieser Website und der Datenschutzhinweise.</p>
+      <p>OpenNews ist Open Source ({license}). Der komplette Quellcode ist auf <a href={site.sourceUrl} target="_blank" rel="noopener noreferrer">GitHub</a> einsehbar – inklusive dieser Website und der Datenschutzhinweise.</p>
     </>;
   } else if (path === '/faq/') {
     title = 'Häufige Fragen';
@@ -147,21 +165,29 @@ function Legal({ path }: { path: Exclude<Route, '/'> }) {
   } else if (path === '/changelog/') {
     title = 'Changelog';
     content = <>
-      <p>Alle wesentlichen Änderungen an OpenNews – nur unsere eigenen Release-Notizen, keine fremden Schlagzeilen. Den Changelog kannst du auch als <a href="/changelog.xml">Atom-Feed</a> abonnieren. Die vollständige technische Fassung liegt im <a href={`${site.sourceUrl}/blob/main/CHANGELOG.md`} target="_blank" rel="noopener noreferrer">Repository (CHANGELOG.md)</a>.</p>
-      {changelogEntries.map((entry) => <section className="notice-section" key={entry.version}>
+      <p className="legal-meta">Aktuelle Version: <code>{version}</code> (Build {productData.versionCode}) · {license}</p>
+      <p>Alle wesentlichen Änderungen an OpenNews direkt aus den Release-Notizen – keine fremden Schlagzeilen. Den Changelog kannst du auch als <a href="/changelog.xml">Atom-Feed</a> abonnieren. Die vollständige technische Fassung liegt im <a href={`${site.sourceUrl}/blob/main/CHANGELOG.md`} target="_blank" rel="noopener noreferrer">Repository (CHANGELOG.md)</a>.</p>
+      {changelogEntries.map((entry) => <section className="notice-section" key={entry.version} id={`v${entry.version}`}>
         <h2>Version {entry.version} – {entry.date}</h2>
-        <p><strong>{entry.title}.</strong> {entry.summary}</p>
+        <p><strong>{entry.title}.</strong></p>
+        <ul className="changelog-highlights">
+          {entry.highlights.map((item, idx) => (
+            <li key={idx}>
+              {item.label ? <><strong>{item.label}:</strong> {item.text}</> : item.text}
+            </li>
+          ))}
+        </ul>
       </section>)}
     </>;
   } else {
     title = 'Seite nicht gefunden';
-    content = <p>Hier gibt es keine Seite. Auf der <a href="/">Startseite</a> findest du den App-Einblick und den aktuellen Download-Status.</p>;
+    content = <p>Hier gibt es keine Seite. Auf der <a href="/">Startseite</a> findest du den App-Einblick und den aktuellen Status.</p>;
   }
   return <article className="wrap prose"><h1>{title}</h1>{content}</article>;
 }
 
 export function Page({ path }: { path: Route }) {
-  if (path === '/') return <LandingPage />;
+  if (path === '/') return <LandingPage locale="de" />;
   if (path === '/en/' || path === '/en/features/') return <EnglishPage path={path} />;
   return <>
     <a href="#inhalt" className="skip">Zum Inhalt springen</a>
@@ -181,6 +207,7 @@ export function Page({ path }: { path: Route }) {
       <div><Brand /><p>Nachrichten aus deinen Quellen.</p></div>
       <nav aria-label="Weitere Links">
         <a href="/features/">Funktionen</a><a href="/privatsphaere/">Privatsphäre</a><a href="/faq/">FAQ</a><a href="/changelog/">Changelog</a>
+        <a href="/changelog.xml">Atom-Feed</a>
         <a href="/kontakt/">Kontakt</a><a href="/datenschutz/">Datenschutz</a><a href="/impressum/">Impressum</a>
         <a href="/en/">English</a><a href={site.sourceUrl} target="_blank" rel="noopener noreferrer">Quellcode</a>
       </nav>

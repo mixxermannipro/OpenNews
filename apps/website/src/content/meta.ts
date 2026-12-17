@@ -1,4 +1,7 @@
+import { productData } from './productData.ts';
 import { site } from './site.ts';
+
+const { sourcesCount, languageCount, radioCount } = productData;
 
 /* Every indexable route carries its own title (50–60 chars) and description
    (150–160 chars) – enforced by meta.test.ts. Adding a route here is enough:
@@ -6,31 +9,31 @@ import { site } from './site.ts';
 export const routes = {
   '/': {
     title: 'OpenNews – Private Nachrichten-App ohne Tracking & Werbung',
-    description: 'OpenNews bündelt Nachrichten aus 164 Feeds in 6 Sprachen – ganz ohne Konto, Tracking oder Werbung. Perspektiven vergleichen, Radio hören, lokal lesen.',
+    description: `OpenNews bündelt ${sourcesCount} Feeds in ${languageCount} Sprachen, ${radioCount} Radiosender, Clips und einen ruhigen Reader für Web & Android – kostenlos, Open Source, ohne Konto & Werbung.`,
   },
   '/features/': {
     title: 'OpenNews Funktionen – Quellen, Bündelung, Radio & Widget',
-    description: '164 Feeds in 6 Sprachen, Perspektiven bündeln, 72+ Radiosender, Video-Clips, Homescreen-Widget, Offline-Paket und Android Auto – OpenNews im Überblick.',
+    description: `${sourcesCount} Feeds in ${languageCount} Sprachen, Perspektivenvergleich, ${radioCount} Live-Radiosender, Clips, OPML-Import/Export, Offline-Paket, Android Auto und Android-Widget im Überblick.`,
   },
   '/privatsphaere/': {
-    title: 'Privatsphäre bei OpenNews – 0 Tracker, alles lokal',
-    description: 'OpenNews läuft ohne Tracking, Konto und Werbung. Quellen, Leseverlauf und Einstellungen bleiben lokal auf deinem Gerät – versprochen und für alle nachprüfbar.',
+    title: 'Privatsphäre bei OpenNews – kein Tracking, offener Code',
+    description: 'OpenNews läuft ohne Konto, Werbung und Tracking. Quellen, Verlauf und Einstellungen bleiben lokal; wie Feeds im Web und auf Android laden, zeigen wir offen.',
   },
   '/faq/': {
     title: 'OpenNews FAQ – Antworten zu Kosten, Konto & iPhone',
-    description: 'Was kostet OpenNews? Brauchst du ein Konto? Läuft es auf dem iPhone? Hier findest du die wichtigsten Antworten zu Installation, Datenschutz und Quellen.',
+    description: 'Was kostet OpenNews? Brauchst du ein Konto? Wie läuft es auf iOS und im Play-Store-Test? Antworten zu Datenschutz, Quellen und Funktionen im Überblick.',
   },
   '/changelog/': {
     title: 'OpenNews Changelog – alle Neuerungen & Versionen im Blick',
-    description: 'Alle wesentlichen Änderungen an OpenNews auf einen Blick: neue Funktionen, Verbesserungen und Korrekturen jeder Version – mit Atom-Feed zum Abonnieren.',
+    description: 'Alle wesentlichen Änderungen an OpenNews direkt aus den Release-Notizen: neue Funktionen, Korrekturen und Verbesserungen jeder Version – auch als Atom-Feed.',
   },
   '/en/': {
     title: 'OpenNews – Private News App Without Tracking & Ads',
-    description: 'OpenNews bundles news from 164 feeds in 6 languages – without an account, tracking or advertising. Compare perspectives, hear live radio, read locally.',
+    description: `OpenNews bundles ${sourcesCount} curated feeds in ${languageCount} languages, ${radioCount} live radio stations, video clips and a calm reader for Web & Android – free, open source, no tracking.`,
   },
   '/en/features/': {
     title: 'OpenNews Features – Sources, Bundling, Radio & Widget',
-    description: '164 feeds in 6 languages, bundle perspectives side by side, 72+ radio stations, video clips, widget, offline pack and Android Auto – OpenNews at a glance.',
+    description: `Explore ${sourcesCount} curated feeds in ${languageCount} languages, perspective bundling, ${radioCount} live radio stations, video clips, OPML import, offline reading pack, Android Auto & widget.`,
   },
   '/datenschutz/': {
     title: 'Datenschutz bei OpenNews – lokal lesen, ohne Tracking',
