@@ -1,0 +1,10 @@
+OpenNews Trademarks — Not licensed under the AGPL-3.0-or-later
+
+The name "OpenNews", the OpenNews logo and the app icons are trademarks or
+distinguishing signs of Manuel Blasaditsch. They are NOT licensed under the
+GNU Affero General Public License v3 or any later version (AGPL-3.0-or-later)
+that covers the OpenNews source code.
+
+Use of the name, logo and app icons is governed by TRADEMARKS.md in the
+project repository. Forks that are republished or hosted under their own
+responsibility must use their own name, logo and app icons.

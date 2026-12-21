@@ -1,0 +1,13 @@
+Third-Party Content — Rights remain with the respective rights holders
+
+The files annotated with this notice in REUSE.toml (in particular sender and
+publisher logos in public/source-icons/, app screenshots and store graphics
+that depict third-party content, and demo/widget images) are NOT licensed
+under the GNU Affero General Public License v3 or any later version
+(AGPL-3.0-or-later) that covers the OpenNews source code.
+
+All rights in these files remain with their respective rights holders
+(publishers, broadcasters and other creators). They are reproduced in this
+repository only to identify the source chosen by the user or to depict the
+app itself, and remain subject to the rights holders' own conditions.
+See docs/legal/quellen-rechte.md for the take-down/contact procedure.
