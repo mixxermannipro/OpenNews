@@ -42,10 +42,16 @@ if (!rawCredentials) {
 const credentials = JSON.parse(rawCredentials);
 const auth = new JWT({
   email: credentials.client_email,
-  key: credentials.private_key,
+  // Secrets pasted from a JSON file sometimes carry literal \n sequences.
+  key: credentials.private_key.replace(/\\n/g, '\n'),
   scopes: ['https://www.googleapis.com/auth/androidpublisher'],
 });
-const { token } = await auth.authorize();
+await auth.authorize();
+const { token } = await auth.getAccessToken();
+if (!token) {
+  console.error('No access token returned by Google auth.');
+  process.exit(2);
+}
 
 async function api(method, urlPath, body) {
   const response = await fetch(`${API_BASE}/${PACKAGE_NAME}${urlPath}`, {
