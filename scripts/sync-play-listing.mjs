@@ -66,9 +66,16 @@ async function api(method, urlPath, body) {
   return text ? JSON.parse(text) : {};
 }
 
+// Listings are read inside an edit: apps that only exist in a testing
+// track may not expose a default listing outside an edit (404), while the
+// edit context carries the current listing state. The edit is deleted
+// again unless it is committed, so checking changes nothing.
+const edit = await api('POST', '/edits', {});
+const editId = edit.id;
+
 async function getListing(language) {
   try {
-    return await api('GET', `/listings/${language}`);
+    return await api('GET', `/edits/${editId}/listings/${language}`);
   } catch (error) {
     // A language without a listing yet behaves like "differs".
     if (String(error.message).includes('(404)')) return undefined;
@@ -76,28 +83,30 @@ async function getListing(language) {
   }
 }
 
+const remotes = {};
 let drift = false;
 for (const [lang, entry] of Object.entries(desired)) {
   const remote = await getListing(lang);
+  remotes[lang] = remote;
   const matches = listingMatches(remote, entry);
   console.log(`${lang}: ${matches ? 'matches repo' : `differs from repo (${describeListingDiff(remote, entry)})`}`);
   if (!matches) drift = true;
 }
 
 if (mode === 'check') {
+  await api('DELETE', `/edits/${editId}`);
+  console.log('Check edit discarded (nothing was changed).');
   process.exit(drift ? 1 : 0);
 }
 if (!drift) {
+  await api('DELETE', `/edits/${editId}`);
   console.log('Nothing to update.');
   process.exit(0);
 }
 
-const edit = await api('POST', '/edits', {});
-const editId = edit.id;
 try {
   for (const [lang, entry] of Object.entries(desired)) {
-    const remote = await getListing(lang);
-    if (listingMatches(remote, entry)) continue;
+    if (listingMatches(remotes[lang], entry)) continue;
     await api('PUT', `/edits/${editId}/listings/${lang}`, entry);
     console.log(`${lang}: updated in edit ${editId}`);
   }
