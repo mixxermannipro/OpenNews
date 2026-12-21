@@ -24,17 +24,37 @@ path = [
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Manuel Blasaditsch"
-SPDX-License-Identifier = "NONE"
+SPDX-License-Identifier = "LicenseRef-OpenNewsTrademarks"
 
-# Sender- und Verlagslogos sowie App-Vorschaubilder gehören den jeweiligen Rechteinhabern.
+# Sender- und Verlagslogos gehören den jeweiligen Rechteinhabern.
 [[annotations]]
 path = [
   "public/source-icons/**",
-  "apps/website/public/screenshots/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "Respective rights holders (publishers and broadcasters)"
-SPDX-License-Identifier = "NONE"
+SPDX-License-Identifier = "LicenseRef-ThirdPartyContent"
+
+# App-Vorschaubilder, Store-Grafiken und Demo-/Widget-Bilder zeigen
+# Drittinhalte; die Rechte bleiben bei den jeweiligen Rechteinhabern.
+[[annotations]]
+path = [
+  "apps/website/public/screenshots/**",
+  "docs/store/assets/**",
+  "docs/design/images/**",
+  "docs/product/benchmark-72/**",
+  "src/assets/images/**",
+  "native/android/widget/drawable-nodpi/*.jpg",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Respective rights holders"
+SPDX-License-Identifier = "LicenseRef-ThirdPartyContent"
+
+# LICENSES/Apache-2.0.txt bleibt als wortgleicher historischer Beleg liegen
+# (Code bis Commit d6cd0de2ab7fe5c97678fc9a04e62d2ee5dcd839, siehe
+# CONTRIBUTING.md). Keine aktuelle Datei nutzt Apache-2.0, daher meldet
+# reuse lint diese Datei als ungenutzt. Diese eine dokumentierte Ausnahme
+# steht in docs/licensing.md; scripts/check-reuse.mjs erlaubt sie gezielt.
 
 # Web-Schriften unter SIL Open Font License 1.1.
 [[annotations]]

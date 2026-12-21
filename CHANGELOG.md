@@ -4,6 +4,9 @@ Alle wesentlichen Änderungen an **OpenNews** werden in dieser Datei dokumentier
 
 ## [Unreleased]
 
+### Geändert
+- **Lizenzkonsistenz (AGPL-3.0-or-later):** Einheitlicher kanonischer Wortlaut „Open Source (AGPL-3.0-or-later)“ in Store-Texten, Website-Fußzeilen (mit LICENSE-Link), JSON-LD, App-Über-Bereich (inkl. Link zu den Drittlizenzen) und `llms.txt`. Neue Prüfungen `npm run license:check`, `npm run notices:check` und REUSE-Check in der CI, generierte `THIRD_PARTY_NOTICES.md`, Doku unter `docs/licensing.md` sowie DCO-Checkbox im PR-Template und DCO-CI-Check (Bots/Inhaber ausgenommen). LICENSE-Texte und Historie unverändert.
+
 ## [0.4.1] - 2026-12-15
 
 ### Hinzugefügt

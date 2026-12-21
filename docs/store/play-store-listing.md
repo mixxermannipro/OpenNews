@@ -24,6 +24,8 @@ HIGHLIGHTS
 DATENSCHUTZ IM FOKUS
 Deine Quellenauswahl, Lesezeichen, dein Leseverlauf und die Personalisierung bleiben auf deinem Gerät. Für den Einstieg ist kein Konto nötig.
 
+OpenNews ist Open Source (AGPL-3.0-or-later). Quellcode und Drittlizenzen: https://github.com/mixxermannipro/OpenNews/blob/main/THIRD_PARTY_NOTICES.md
+
 ## English
 
 **Short description**
@@ -44,6 +46,8 @@ HIGHLIGHTS
 
 PRIVACY FIRST
 Your selected sources, bookmarks, reading history and personalisation stay on your device. No account is required to start reading.
+
+OpenNews is open source (AGPL-3.0-or-later). Source code and third-party licenses: https://github.com/mixxermannipro/OpenNews/blob/main/THIRD_PARTY_NOTICES.md
 
 ## Datensicherheit (Play Console) – ausgefüllte Angaben (Issue #274)
 

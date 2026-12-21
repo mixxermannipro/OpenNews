@@ -316,6 +316,7 @@ export const DE = {
   settingsImprint: 'Impressum',
   settingsAbout: 'Über',
   settingsAboutLicense: 'Lizenz: Open Source (AGPL-3.0-or-later)',
+  settingsAboutThirdPartyNotices: 'Drittlizenzen',
   settingsSourceCode: 'Quellcode',
   offlineBanner: 'Offline-Modus — Zwischengespeicherte Nachrichten aktiv',
   rateLimitBanner: 'Der Server erhält zu viele Anfragen. Bitte versuche die Feed-Aktualisierung später erneut.',

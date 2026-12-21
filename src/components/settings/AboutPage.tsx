@@ -21,6 +21,7 @@ export function AboutPage({
       <p className="text-sm">{t('settingsAboutLicense')}</p>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         <a className="underline" href={sourceUrl} target="_blank" rel="noopener noreferrer">{t('settingsSourceCode')}</a>
+        <a className="underline" href={`${sourceUrl}/blob/main/THIRD_PARTY_NOTICES.md`} target="_blank" rel="noopener noreferrer">{t('settingsAboutThirdPartyNotices')}</a>
         <a className="underline" href={privacyUrl} target="_blank" rel="noopener noreferrer">{t('settingsPrivacyPolicy')}</a>
         <a className="underline" href={imprintUrl} target="_blank" rel="noopener noreferrer">{t('settingsImprint')}</a>
       </p>

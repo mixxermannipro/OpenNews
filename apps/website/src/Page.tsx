@@ -209,7 +209,7 @@ export function Page({ path }: { path: Route }) {
         <a href="/features/">Funktionen</a><a href="/privatsphaere/">Privatsphäre</a><a href="/faq/">FAQ</a><a href="/changelog/">Changelog</a>
         <a href="/changelog.xml">Atom-Feed</a>
         <a href="/kontakt/">Kontakt</a><a href="/datenschutz/">Datenschutz</a><a href="/impressum/">Impressum</a>
-        <a href="/en/">English</a><a href={site.sourceUrl} target="_blank" rel="noopener noreferrer">Quellcode</a>
+        <a href="/en/">English</a><a href={site.sourceUrl} target="_blank" rel="noopener noreferrer">Quellcode</a><a href={`${site.sourceUrl}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">Lizenz</a>
       </nav>
       <label hidden>Darstellung <select id="theme"><option value="system">System</option><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
     </footer>

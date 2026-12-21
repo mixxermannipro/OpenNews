@@ -29,8 +29,17 @@ jobs:
       - name: Identify changed areas (run all if uncertain)
         id: scope
         run: node .github/scripts/ci-scope.mjs
+      - name: License consistency (AGPL-3.0-or-later everywhere)
+        run: npm run license:check
+      - name: Third-party notices up to date and AGPL-compatible
+        run: npm run notices:check
+      - name: Install REUSE
+        run: python3 -m pip install --break-system-packages reuse==6.3.0
+      - name: REUSE lint (documented Apache-2.0 historical exception, see docs/licensing.md)
+        run: npm run reuse:check
       - run: npm ci --no-audit --no-fund
       - run: node --test .github/scripts/ci-scope.test.mjs
+      - run: node --test .github/scripts/check-dco.test.mjs
       - run: npm run docs:check
       - if: steps.scope.outputs.app == 'true'
         run: npm audit --omit=dev --audit-level=moderate

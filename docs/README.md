@@ -54,6 +54,7 @@ Struktur im Überblick: `src/` App-Code · `apps/website/` Produktwebsite · `fu
 
 - [Datenschutz](legal/datenschutz.md) – Datenschutzerklärung für Web und Android
 - [Quellen und Nutzungsrechte](legal/quellen-rechte.md) – Feed-Rechte, Paywalls und Takedown-Ablauf
+- [Lizenzierung](licensing.md) – AGPL-3.0-or-later, Marke, Drittlizenzen, REUSE und DCO
 
 ## Store und Release
 

@@ -67,7 +67,7 @@ function mobileApplicationData(canonical: string, english: boolean) {
     url: `${canonical.replace(/\/(en\/)?$/, '/')}app/`,
     downloadUrl: site.playStoreUrl ?? 'https://play.google.com/apps/testing/io.opennews.app',
     codeRepository: site.sourceUrl,
-    license: 'https://www.gnu.org/licenses/agpl-3.0.html',
+    license: `${site.sourceUrl}/blob/main/LICENSE`,
     softwareVersion: version,
     dateModified: latestReleaseDate,
     isAccessibleForFree: true,
