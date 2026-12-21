@@ -1,6 +1,6 @@
 import { faqEntriesEn, landingFaqEntriesDe } from '../content/faq.ts';
 import { productData } from '../content/productData.ts';
-import { BrandMark, repoUrl, webAppHref, type Locale } from './shared.tsx';
+import { BrandMark, licenseUrl, repoUrl, webAppHref, type Locale } from './shared.tsx';
 
 export function FaqAndFooterSection({ locale = 'de' }: { locale?: Locale }) {
   const isEn = locale === 'en';
@@ -164,7 +164,7 @@ export function FaqAndFooterSection({ locale = 'de' }: { locale?: Locale }) {
 
           <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
             <p>
-              OpenNews v{version} · {license}
+              OpenNews v{version} · <a href={licenseUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{license}</a>
             </p>
             <p>
               {isEn

@@ -4,6 +4,7 @@ export type Locale = 'de' | 'en';
 
 export const webAppHref = site.webAppUrl ?? 'https://opennews-app.pages.dev/app/';
 export const repoUrl = site.sourceUrl;
+export const licenseUrl = `${site.sourceUrl}/blob/main/LICENSE`;
 export const TESTER_GROUP_URL = 'https://groups.google.com/g/mixxermannipro-testers';
 export const PLAY_TEST_URL = 'https://play.google.com/apps/testing/io.opennews.app';
 

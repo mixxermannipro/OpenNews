@@ -93,6 +93,17 @@ export function collectLicenseChecks(root) {
   }
   add('no bare AGPL-3.0 in src/ and apps/website/src/', bareHits.length === 0, bareHits.join('; ') || 'none');
 
+  const storeText = fs.readFileSync(path.join(root, 'docs/store/play-store-listing.md'), 'utf8');
+  add(
+    'store texts carry the canonical license wording',
+    storeText.includes('Open Source (AGPL-3.0-or-later)') && storeText.includes('open source (AGPL-3.0-or-later)'),
+    'docs/store/play-store-listing.md (DE + EN)',
+  );
+
+  const llmsPath = path.join(root, 'apps/website/public/llms.txt');
+  const llms = fs.existsSync(llmsPath) ? fs.readFileSync(llmsPath, 'utf8') : '';
+  add('apps/website/public/llms.txt names the license', llms.includes(EXPECTED_LICENSE), llms ? 'contains AGPL-3.0-or-later' : 'missing');
+
   const noticesPath = path.join(root, 'THIRD_PARTY_NOTICES.md');
   const notices = fs.existsSync(noticesPath) ? fs.readFileSync(noticesPath, 'utf8') : '';
   add(

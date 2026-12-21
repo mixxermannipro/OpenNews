@@ -121,6 +121,7 @@ export function EnglishPage({ path }: { path: Route }) {
           <a href="/datenschutz/">Privacy policy</a>
           <a href="/kontakt/">Contact (DE)</a>
           <a href={site.sourceUrl} target="_blank" rel="noopener noreferrer">Source code</a>
+          <a href={`${site.sourceUrl}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">License</a>
         </nav>
         <label hidden>
           Theme{' '}

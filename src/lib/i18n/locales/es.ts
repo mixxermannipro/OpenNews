@@ -306,6 +306,7 @@ export const ES: Dictionary = {
   settingsImprint: 'Aviso legal',
   settingsAbout: 'Acerca de',
   settingsAboutLicense: 'Licencia: Open Source (AGPL-3.0-or-later)',
+  settingsAboutThirdPartyNotices: 'Licencias de terceros',
   settingsSourceCode: 'Código fuente',
   offlineBanner: 'Sin conexión — mostrando noticias guardadas',
   rateLimitBanner: 'Demasiadas solicitudes al servidor. Inténtalo de nuevo en un momento.',
