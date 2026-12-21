@@ -47,6 +47,23 @@ export function parseStoreListing(markdown) {
   return listing;
 }
 
+/** Short, non-sensitive diagnostic: lengths and first differing position. */
+export function describeListingDiff(remote, desired) {
+  if (!remote) return 'no remote listing';
+  const parts = [];
+  if (remote.shortDescription !== desired.shortDescription) {
+    parts.push(`short remote=${remote.shortDescription?.length ?? 0} chars vs repo=${desired.shortDescription.length}`);
+  }
+  if (remote.fullDescription !== desired.fullDescription) {
+    const a = remote.fullDescription ?? '';
+    const b = desired.fullDescription;
+    let i = 0;
+    while (i < Math.min(a.length, b.length) && a[i] === b[i]) i += 1;
+    parts.push(`full remote=${a.length} chars vs repo=${b.length}, first difference at ${i}`);
+  }
+  return parts.join('; ') || 'matches';
+}
+
 export function listingMatches(remote, desired) {
   return remote?.shortDescription === desired.shortDescription
     && remote?.fullDescription === desired.fullDescription;

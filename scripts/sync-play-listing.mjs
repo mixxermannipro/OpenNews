@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JWT } from 'google-auth-library';
-import { listingMatches, parseStoreListing } from './lib/playListing.mjs';
+import { describeListingDiff, listingMatches, parseStoreListing } from './lib/playListing.mjs';
 
 /**
  * Sync the Google Play store listing (de-DE, en-US) from
@@ -80,7 +80,7 @@ let drift = false;
 for (const [lang, entry] of Object.entries(desired)) {
   const remote = await getListing(lang);
   const matches = listingMatches(remote, entry);
-  console.log(`${lang}: ${matches ? 'matches repo' : 'differs from repo'}`);
+  console.log(`${lang}: ${matches ? 'matches repo' : `differs from repo (${describeListingDiff(remote, entry)})`}`);
   if (!matches) drift = true;
 }
 
