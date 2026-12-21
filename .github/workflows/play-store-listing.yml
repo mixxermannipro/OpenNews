@@ -1,0 +1,40 @@
+name: Play Store Listing
+
+# Manual-only sync of the Google Play listing texts (de-DE, en-US) from
+# docs/store/play-store-listing.md via the Play Developer API.
+# Uses the existing PLAY_SERVICE_ACCOUNT_JSON repository secret; the
+# secret value is never printed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run (no changes), check (read-only compare) or sync (update + commit)'
+        type: choice
+        options: [dry-run, check, sync]
+        default: check
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  listing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Sync Play listing (${{ inputs.mode }})
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          case "${{ inputs.mode }}" in
+            dry-run) node scripts/sync-play-listing.mjs --dry-run ;;
+            check)   node scripts/sync-play-listing.mjs --check ;;
+            sync)    node scripts/sync-play-listing.mjs ;;
+          esac

@@ -46,3 +46,17 @@ npm run android:release -- 11
 ```
 
 Das Passwort wird beim Lauf verdeckt abgefragt und nicht in einer Datei gespeichert. Details zur Prüfung und zum Upload stehen in der [Android-Release-Anleitung](../platform/android-release.md).
+
+## 4. Store-Texte (Listing) synchronisieren
+
+Die deutschen und englischen Store-Texte pflegst du in
+[`play-store-listing.md`](play-store-listing.md). Der Workflow
+**Play Store Listing** (`.github/workflows/play-store-listing.yml`, nur
+manuell per `workflow_dispatch` mit Modus `dry-run`, `check` oder `sync`)
+überträgt sie über die Play Developer API in die Play Console – nur
+Sprachen, die sich geändert haben, werden aktualisiert, dann wird der
+Edit committet. Authentifizierung über das vorhandene Secret
+`PLAY_SERVICE_ACCOUNT_JSON` (Wert wird nie ausgegeben); Voraussetzung:
+Das Dienstkonto braucht zusätzlich das Recht, App-Informationen zu ändern
+(Store-Eintrag-Text). Lokal prüfbar ohne API-Zugriff:
+`node scripts/sync-play-listing.mjs --dry-run`.
