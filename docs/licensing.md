@@ -118,6 +118,18 @@ npm run reuse:check            # grün, mit dokumentierter Ausnahme
 
 Der Check läuft in der Web-CI (`.github/workflows/web-ci.yml`).
 
+## Geprüfte Stellen ohne eigenes Lizenzfeld
+
+Bei der Bestandsaufnahme wurden außerdem geprüft: das PWA-Manifest
+(`vite.config.ts`, vom Generator erzeugt – der Web-App-Manifest-Standard
+hat kein Lizenzfeld, die Lizenz steht stattdessen in der App unter
+**Einstellungen → Über**), die Android-Ressourcen (keine eigenen
+Lizenz-Strings; die native App zeigt denselben Über-Bereich wie die
+Web-App), die Datenschutzerklärung (keine Lizenzangabe, nur
+Datenverarbeitung), `SECURITY.md` (Meldeweg, keine Lizenz) sowie
+Fastlane-/Store-Metadaten (es gibt kein Fastlane-Verzeichnis im Repo; die
+Store-Texte liegen in `docs/store/play-store-listing.md`).
+
 ## Beiträge: DCO statt CLA
 
 Für Beiträge gilt das **Developer Certificate of Origin (DCO)** in
