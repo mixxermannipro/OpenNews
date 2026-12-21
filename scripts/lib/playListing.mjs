@@ -25,9 +25,12 @@ export function parseStoreListing(markdown) {
   const enShortSection = sectionBetween(markdown, '**Short description**', '**Full description**');
   const enFull = sectionBetween(markdown, '**Full description**', '## Datensicherheit').trim();
 
+  // The Play Developer API rejects committing a listing edit without a
+  // title for the default language, so the (documented) app name is sent
+  // along with every update.
   const listing = {
-    'de-DE': { language: 'de-DE', shortDescription: shortDescription(deShortSection), fullDescription: deFull },
-    'en-US': { language: 'en-US', shortDescription: shortDescription(enShortSection), fullDescription: enFull },
+    'de-DE': { language: 'de-DE', title: 'OpenNews', shortDescription: shortDescription(deShortSection), fullDescription: deFull },
+    'en-US': { language: 'en-US', title: 'OpenNews', shortDescription: shortDescription(enShortSection), fullDescription: enFull },
   };
 
   for (const [lang, entry] of Object.entries(listing)) {
