@@ -3,10 +3,14 @@ import test from 'node:test';
 import { DEFAULT_SOURCES } from '../feeds/catalog';
 import { RADIO_STATIONS } from '../audio/radioCatalog';
 import {
+  REGION_AUDIO_SEEDS,
+  REGION_TEXT_SEEDS,
+  REGION_VIDEO_SEEDS,
   buildOnboardingRecommendations,
   detectUserRegionAndLanguages,
   formatRegionBadge,
   getFormatLabel,
+  isAudioPodcastSource,
   isVideoSource,
   partitionByRegionAndLanguage,
 } from './regionFormat';
@@ -104,4 +108,86 @@ test('partitionByRegionAndLanguage separates matching items from other countries
   );
   assert.deepEqual(primary.map(i => i.id), ['de-news', 'at-news']);
   assert.deepEqual(otherCountries.map(i => i.id), ['fr-news', 'uk-news']);
+});
+
+test('all regional text, audio, and video seed IDs exist in DEFAULT_SOURCES with matching media type', () => {
+  const byId = new Map(DEFAULT_SOURCES.map(source => [source.id, source]));
+  const regions = ['DE', 'AT', 'CH', 'UK', 'US', 'FR', 'ES', 'IT', 'PT', 'BR', 'INT'] as const;
+
+  for (const region of regions) {
+    for (const id of REGION_TEXT_SEEDS[region]) {
+      const source = byId.get(id);
+      assert.ok(source, `Missing text seed "${id}" for region ${region}`);
+      assert.ok(!isVideoSource(source) && source.format !== 'podcast', `Text seed "${id}" for ${region} is not a text feed`);
+    }
+    for (const id of REGION_AUDIO_SEEDS[region]) {
+      const source = byId.get(id);
+      assert.ok(source, `Missing audio seed "${id}" for region ${region}`);
+      assert.ok(isAudioPodcastSource(source), `Audio seed "${id}" for ${region} is not an audio podcast`);
+    }
+    for (const id of REGION_VIDEO_SEEDS[region]) {
+      const source = byId.get(id);
+      assert.ok(source, `Missing video seed "${id}" for region ${region}`);
+      assert.ok(isVideoSource(source), `Video seed "${id}" for ${region} is not a video source`);
+    }
+  }
+});
+
+test('buildOnboardingRecommendations includes verified audio/video seeds and degrades cleanly without native feeds', () => {
+  const deAll = buildOnboardingRecommendations({
+    region: 'DE',
+    contentLanguages: ['de'],
+    preferredFormats: ['text', 'audio', 'video'],
+    sources: DEFAULT_SOURCES,
+    radioStations: RADIO_STATIONS,
+  });
+  assert.ok(deAll.sourceIds.includes('tagesschau-100s-audio'));
+  assert.ok(deAll.sourceIds.includes('zdfheute-clips'));
+
+  const usAll = buildOnboardingRecommendations({
+    region: 'US',
+    contentLanguages: ['en'],
+    preferredFormats: ['video'],
+    sources: DEFAULT_SOURCES,
+    radioStations: RADIO_STATIONS,
+  });
+  assert.ok(usAll.sourceIds.includes('mkbhd-yt'));
+
+  const frAll = buildOnboardingRecommendations({
+    region: 'FR',
+    contentLanguages: ['fr'],
+    preferredFormats: ['video'],
+    sources: DEFAULT_SOURCES,
+    radioStations: RADIO_STATIONS,
+  });
+  assert.ok(frAll.sourceIds.includes('arte-fr'));
+
+  // IT/BR video seeds match local language directly
+  const itVideo = buildOnboardingRecommendations({
+    region: 'IT',
+    contentLanguages: ['it'],
+    preferredFormats: ['video'],
+    sources: DEFAULT_SOURCES,
+    radioStations: RADIO_STATIONS,
+  });
+  assert.ok(itVideo.sourceIds.includes('fanpage-it'));
+
+  const brVideo = buildOnboardingRecommendations({
+    region: 'BR',
+    contentLanguages: ['pt'],
+    preferredFormats: ['video'],
+    sources: DEFAULT_SOURCES,
+    radioStations: RADIO_STATIONS,
+  });
+  assert.ok(brVideo.sourceIds.includes('bbc-br-yt'));
+
+  // ES audio-only still returns a non-empty fallback without crashing even though catalog has no Spanish podcast
+  const esAudioOnly = buildOnboardingRecommendations({
+    region: 'ES',
+    contentLanguages: ['es'],
+    preferredFormats: ['audio'],
+    sources: DEFAULT_SOURCES,
+    radioStations: RADIO_STATIONS,
+  });
+  assert.ok(esAudioOnly.sourceIds.length > 0);
 });
