@@ -334,6 +334,22 @@ public class OpenNewsAndroidUnitTests {
     }
 
     @Test
+    public void dailyBriefingParsesStoredTimeWithCorruptionFallback() {
+        assertArrayEquals(new int[] { 7, 30 }, DailyBriefing.parseBriefingTime("07:30"));
+        assertArrayEquals(new int[] { 0, 0 }, DailyBriefing.parseBriefingTime("00:00"));
+        assertArrayEquals(new int[] { 23, 59 }, DailyBriefing.parseBriefingTime("23:59"));
+        assertNull(DailyBriefing.parseBriefingTime(null));
+        assertNull(DailyBriefing.parseBriefingTime(""));
+        assertNull(DailyBriefing.parseBriefingTime("25:99"));
+        assertNull(DailyBriefing.parseBriefingTime("24:00"));
+        assertNull(DailyBriefing.parseBriefingTime("07:60"));
+        assertNull(DailyBriefing.parseBriefingTime("ab:cd"));
+        assertNull(DailyBriefing.parseBriefingTime("7:30"));
+        assertNull(DailyBriefing.parseBriefingTime("07:30:00"));
+        assertNull(DailyBriefing.parseBriefingTime("07-30"));
+    }
+
+    @Test
     public void safeHttpBlocksUlaCgnatUserinfoAndInfraPorts() {
         assertFalse(SafeHttp.isPublicHost("100.64.0.1"));
         assertFalse(SafeHttp.isPublicHost("198.18.0.1"));
