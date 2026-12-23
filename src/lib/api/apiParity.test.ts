@@ -372,6 +372,30 @@ for (const adapter of adapters) {
 }
 
 describe('extractArticleWithHtmlRewriter (Pages HTMLRewriter path)', () => {
+  it('unifies the Pages HTML limit with Express and SECURITY.md at 1 MiB', async () => {
+    assert.equal(MAX_ARTICLE_HTML_BYTES, 1 * 1024 * 1024);
+    const origRewriter = (globalThis as Record<string, unknown>).HTMLRewriter;
+    class MockHTMLRewriter {
+      on() { return this; }
+      transform(response: Response) { return response; }
+    }
+    (globalThis as Record<string, unknown>).HTMLRewriter = MockHTMLRewriter;
+    try {
+      // Declared length just over 1 MiB is rejected before any parsing.
+      const overLimit = await extractArticleWithHtmlRewriter(
+        new Response('<html></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html', 'Content-Length': String(MAX_ARTICLE_HTML_BYTES + 1) },
+        }),
+        'https://example.org/over-1mib',
+      );
+      assert.equal(overLimit.unavailable, true);
+      assert.deepEqual(overLimit.paragraphs, []);
+    } finally {
+      if (origRewriter === undefined) delete (globalThis as Record<string, unknown>).HTMLRewriter;
+      else (globalThis as Record<string, unknown>).HTMLRewriter = origRewriter;
+    }
+  });
   it('enforces streaming byte limit and sets unavailable when 0 paragraphs are extracted', async () => {
     const origRewriter = (globalThis as Record<string, unknown>).HTMLRewriter;
     class MockHTMLRewriter {
