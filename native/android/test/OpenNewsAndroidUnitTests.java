@@ -293,7 +293,6 @@ public class OpenNewsAndroidUnitTests {
     }
 
     @Test
-<<<<<<< HEAD
     public void widgetImageCacheThrottlesLastModifiedToSixHours() throws Exception {
         long hour = 60L * 60L * 1000L;
         long now = 1_700_000_000_000L;
