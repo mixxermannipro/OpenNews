@@ -109,7 +109,7 @@ node scripts/verify-android-artifact.mjs --file build/android-release/OpenNews-1
 
 - **Web-Unit-Tests:** 418 Tests in 70 Dateien (`npm test`, inkl. `npm run test:coverage` in der CI und Script-Tests in `scripts/lib/`)
 - **Web-Komponenten-Tests:** 29 Tests in 10 Dateien (`npm run test:components`, Vitest + Testing Library)
-- **Android-JUnit-Tests:** 27 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
+- **Android-JUnit-Tests:** 28 Tests in `OpenNewsAndroidUnitTests.java` (`./gradlew testDebugUnitTest`)
 - **Playwright E2E:** 34 Browsertests in 10 Dateien (`core-flow.spec.ts`, `news.spec.ts`, `full-walkthrough.spec.ts`, `mobile-dock-scrub.spec.ts`, `accessibility.spec.ts`, `unified-search.spec.ts`, `version-info.spec.ts`, `personalization-onboarding.spec.ts`, `settings-overhaul.spec.ts`, `offline-and-resilience.spec.ts`)
 - **CI & Sicherheit:** Web-Budget-Limit (`210 KiB` gzip) & Performance-Audit (`scripts/perf-audit.mjs --enforce --runs=3`, Median), `npm audit --omit=dev`, Dependabot, per Commit-SHA gepinnte GitHub Actions mit minimalen Rechten, wöchentlicher Feed- & Video-Health-Check (Meldung erst nach 2 Ausfallwochen in Folge) & Doku-Metrik- und Linkprüfung
 
