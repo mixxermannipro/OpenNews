@@ -37,6 +37,8 @@ final class WidgetImageCache {
     private static final int CONNECT_TIMEOUT_MS = 5000;
     private static final int READ_TIMEOUT_MS = 7000;
     private static final int MAX_REDIRECTS = 2;
+    /** Render-path `setLastModified` touches happen at most once per this interval. */
+    static final long LAST_MODIFIED_THROTTLE_MS = 6L * 60L * 60L * 1000L;
 
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
@@ -80,12 +82,26 @@ final class WidgetImageCache {
         return (file.exists() && file.length() > 0) ? file : null;
     }
 
+    static boolean shouldRefreshLastModified(long lastModified, long nowMillis) {
+        return nowMillis - lastModified >= LAST_MODIFIED_THROTTLE_MS;
+    }
+
+    /** Touches the file timestamp at most once per {@link #LAST_MODIFIED_THROTTLE_MS}
+     *  so widget renders do not flash-write the cache on every draw. Fresh
+     *  downloads in {@link #downloadThumbnailSync} already get a fresh
+     *  timestamp off-thread (prefetch executor). */
+    static void touchCachedFileIfStale(File file, long nowMillis) {
+        if (file != null && shouldRefreshLastModified(file.lastModified(), nowMillis)) {
+            //noinspection ResultOfMethodCallIgnored
+            file.setLastModified(nowMillis);
+        }
+    }
+
     static Bitmap loadCachedBitmap(Context context, String imageUrl) {
         File file = cachedFile(context, imageUrl);
         if (file == null) return null;
         try {
-            //noinspection ResultOfMethodCallIgnored
-            file.setLastModified(System.currentTimeMillis());
+            touchCachedFileIfStale(file, System.currentTimeMillis());
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
