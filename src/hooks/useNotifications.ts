@@ -13,6 +13,17 @@ import {
 import type { NewsArticle, NewsSource, NotificationSettings } from '../types/news';
 import { useLocalStorage } from './useLocalStorage';
 
+/** BASE_URL-prefixed notification icon (Vite guarantees a trailing slash). */
+export function notificationIconUrl(): string {
+  return `${import.meta.env.BASE_URL}pwa-192x192.png`;
+}
+
+/** BASE_URL-prefixed click target for a breaking-alert notification. */
+export function notificationArticleUrl(link?: string): string {
+  const base = import.meta.env.BASE_URL;
+  return link ? `${base}?openArticle=${encodeURIComponent(link)}` : base;
+}
+
 export function useNotifications({
   activeSources,
   activeMutedRules,
@@ -162,13 +173,11 @@ export function useNotifications({
         && Notification.permission === 'granted'
       ) {
         const tag = articleIdentity(candidate);
-        const articleUrl = candidate.link
-          ? `/?openArticle=${encodeURIComponent(candidate.link)}`
-          : '/';
+        const articleUrl = notificationArticleUrl(candidate.link);
         void navigator.serviceWorker?.ready
           ?.then(reg => reg.showNotification(candidate.title, {
             body: candidate.sourceName,
-            icon: '/pwa-192x192.png',
+            icon: notificationIconUrl(),
             tag,
             data: { articleLink: candidate.link, url: articleUrl },
           }))
@@ -244,9 +253,9 @@ export function useNotifications({
         void navigator.serviceWorker?.ready
           ?.then(reg => reg.showNotification('OpenNews · Test', {
             body: t('notifBrowserEnabled'),
-            icon: '/pwa-192x192.png',
+            icon: notificationIconUrl(),
             tag: 'opennews-test',
-            data: { url: '/' },
+            data: { url: import.meta.env.BASE_URL },
           }))
           .catch(() => {
             try {

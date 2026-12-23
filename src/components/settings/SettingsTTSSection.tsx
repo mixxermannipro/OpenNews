@@ -173,7 +173,7 @@ export const SettingsTTSSection: React.FC<SettingsTTSSectionProps> = ({
           {testingTTS ? t('ttsTesting') : t('ttsTestVoice')}
         </button>
         {ttsTestStatus && (
-          <span className={`text-xs font-semibold ${ttsTestStatus.ok ? 'text-emerald-500' : 'text-rose-500'}`}>
+          <span className={`text-xs font-semibold ${ttsTestStatus.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
             {ttsTestStatus.message}
           </span>
         )}

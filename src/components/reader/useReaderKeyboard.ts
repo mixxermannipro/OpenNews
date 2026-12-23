@@ -3,6 +3,7 @@ import type { NewsArticle } from '../../types/news';
 
 export function useReaderKeyboard({
   showSummary,
+  shareCardOpen = false,
   showTypography,
   setShowTypography,
   previousArticle,
@@ -15,6 +16,7 @@ export function useReaderKeyboard({
   onNewspaperMode,
 }: {
   showSummary: boolean;
+  shareCardOpen?: boolean;
   showTypography: boolean;
   setShowTypography: (value: boolean) => void;
   previousArticle?: NewsArticle;
@@ -28,15 +30,9 @@ export function useReaderKeyboard({
 }) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (showSummary || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (showSummary || shareCardOpen || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) {
-        return;
-      }
-      if (event.key === 'Escape' && showTypography) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        setShowTypography(false);
         return;
       }
       if ((event.key === 'ArrowLeft' || event.key === 'k') && previousArticle) {
@@ -60,6 +56,7 @@ export function useReaderKeyboard({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [
     showSummary,
+    shareCardOpen,
     showTypography,
     setShowTypography,
     previousArticle,

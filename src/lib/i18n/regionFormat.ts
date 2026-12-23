@@ -328,7 +328,7 @@ export function isAudioPodcastSource(source: NewsSource): boolean {
   return source.format === 'podcast' && !isVideoSource(source);
 }
 
-const REGION_TEXT_SEEDS: Readonly<Record<UserRegion, readonly string[]>> = {
+export const REGION_TEXT_SEEDS: Readonly<Record<UserRegion, readonly string[]>> = {
   DE: ['tagesschau', 'zdfheute', 'deutschlandfunk', 'spiegel', 'zeit', 'heise'],
   AT: ['orf', 'standard', 'tagesschau', 'zdfheute', 'heise'],
   CH: ['srf', 'nzz', 'tagesschau', 'heise'],
@@ -342,10 +342,10 @@ const REGION_TEXT_SEEDS: Readonly<Record<UserRegion, readonly string[]>> = {
   INT: ['bbc', 'guardian', 'euronews-en', 'aljazeera', 'arstechnica'],
 };
 
-const REGION_AUDIO_SEEDS: Readonly<Record<UserRegion, readonly string[]>> = {
-  DE: ['tagesschau-in-100-sekunden', 'lage-der-nation'],
-  AT: ['tagesschau-in-100-sekunden', 'lage-der-nation'],
-  CH: ['srf-echo-der-zeit', 'tagesschau-in-100-sekunden'],
+export const REGION_AUDIO_SEEDS: Readonly<Record<UserRegion, readonly string[]>> = {
+  DE: ['tagesschau-100s-audio', 'lage-der-nation'],
+  AT: ['tagesschau-100s-audio', 'lage-der-nation'],
+  CH: ['srf-echo-der-zeit', 'tagesschau-100s-audio'],
   UK: ['bbc-global-podcast', 'guardian-today-focus'],
   US: ['npr-up-first', 'vergecast'],
   FR: ['rfi-francais-facile'],
@@ -356,17 +356,17 @@ const REGION_AUDIO_SEEDS: Readonly<Record<UserRegion, readonly string[]>> = {
   INT: ['bbc-global-podcast', 'npr-up-first'],
 };
 
-const REGION_VIDEO_SEEDS: Readonly<Record<UserRegion, readonly string[]>> = {
-  DE: ['tagesschau-youtube', 'zdfheute-yt', 'kurzgesagt-de'],
-  AT: ['tagesschau-youtube', 'zdfheute-yt'],
-  CH: ['tagesschau-youtube', 'zdfheute-yt'],
+export const REGION_VIDEO_SEEDS: Readonly<Record<UserRegion, readonly string[]>> = {
+  DE: ['tagesschau-youtube', 'zdfheute-clips', 'kurzgesagt-de'],
+  AT: ['tagesschau-youtube', 'zdfheute-clips'],
+  CH: ['tagesschau-youtube', 'zdfheute-clips'],
   UK: ['bbc-yt', 'euronews-yt'],
-  US: ['vox-yt', 'verge-yt', 'kurzgesagt-en'],
-  FR: ['france24-fr-yt', 'arte-fr-yt'],
+  US: ['vox-yt', 'mkbhd-yt', 'kurzgesagt-en'],
+  FR: ['france24-fr-yt', 'arte-fr'],
   ES: ['rtve-yt', 'dw-es-yt'],
-  IT: ['euronews-yt', 'bbc-yt'],
-  PT: ['euronews-yt', 'bbc-yt'],
-  BR: ['bbc-yt', 'euronews-yt'],
+  IT: ['fanpage-it', 'euronews-yt', 'bbc-yt'],
+  PT: ['bbc-br-yt', 'euronews-yt', 'bbc-yt'],
+  BR: ['bbc-br-yt', 'bbc-yt', 'euronews-yt'],
   INT: ['bbc-yt', 'euronews-yt', 'kurzgesagt-en'],
 };
 

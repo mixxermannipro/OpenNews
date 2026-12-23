@@ -43,4 +43,9 @@
     <string name="widget_refresh_now">Aggiorna ora</string>
     <string name="widget_last_updated">Ultimo aggiornamento: %1$s</string>
     <string name="widget_never_updated">Non ancora aggiornato in background</string>
+    <string name="briefing_channel_name">Panoramica giornaliera</string>
+    <string name="briefing_title">La tua panoramica giornaliera</string>
+    <string name="briefing_fallback_text">Apri OpenNews per le ultime notizie.</string>
+    <string name="briefing_error_notifications_disabled">Le notifiche Android non sono abilitate.</string>
+    <string name="briefing_error_invalid_time">Orario non valido.</string>
 </resources>

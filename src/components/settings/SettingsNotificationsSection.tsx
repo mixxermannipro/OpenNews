@@ -15,6 +15,12 @@ interface SettingsNotificationsSectionProps {
   onSendTestNotification: () => void;
 }
 
+/** Android clamps intervals below 45 to 30 (NewsPushMonitorService), so
+ *  only offer [30, 60] there; web keeps the full [15, 30, 60] choice. */
+export function notificationIntervalOptions(platform: string): readonly (15 | 30 | 60)[] {
+  return platform === 'android' ? [30, 60] : [15, 30, 60];
+}
+
 export const SettingsNotificationsSection: React.FC<SettingsNotificationsSectionProps> = ({
   notifications,
   pushStatus,
@@ -139,7 +145,7 @@ export const SettingsNotificationsSection: React.FC<SettingsNotificationsSection
           <div className="space-y-2">
             <p className="text-sm font-semibold">{t('notifIntervalTitle')}</p>
             <div className="flex flex-wrap gap-2" role="group" aria-label={t('notifIntervalGroupAria')}>
-              {([15, 30, 60] as const).map(mins => (
+              {notificationIntervalOptions(Capacitor.getPlatform()).map(mins => (
                 <button
                   key={mins}
                   type="button"

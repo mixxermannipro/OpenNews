@@ -31,6 +31,10 @@ import { recordTransfer } from '../lib/storage/transparencyLog';
 import type { AppTab, FeedErrorKind, FeedHealth, FeedResult, NewsArticle, NewsSource, PersonalizationProfile } from '../types/news';
 import { useArticleStorage } from './useArticleStorage';
 
+/** Client batch timeout for `/api/feeds/fetch`; comfortably above the
+ *  server's per-feed timeout (FEED_FETCH_TIMEOUT_MS) at concurrency 5. */
+export const FEED_BATCH_TIMEOUT_MS = 18_000;
+
 export function useFeedEngine({
   activeTab,
   homeCategory,
@@ -244,7 +248,7 @@ export function useFeedEngine({
             body: JSON.stringify({ feeds: batch, force }),
           },
           {
-            timeoutMs: 12_000,
+            timeoutMs: FEED_BATCH_TIMEOUT_MS,
             maxRetries: 2,
             baseDelayMs: 400,
             signal: controller.signal,
