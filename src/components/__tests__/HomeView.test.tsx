@@ -230,4 +230,39 @@ describe('HomeView', () => {
     expect(screen.queryByText('(S+) Exklusiv-Analyse zur Haushaltslage')).not.toBeInTheDocument();
     expect(screen.getByText('Freier Bericht zu Infrastruktur')).toBeInTheDocument();
   });
+
+  it('respects an explicit INT region instead of the language default', () => {
+    const stories: HomeStory[] = [
+      makeStory('s1', 'Bundestag beschließt Gesetz für Deutschland', 'Politik'),
+      makeStory('s2', 'Nationalrat in Wien berät über neues Budget', 'Politik'),
+    ];
+    render(
+      <I18nProvider lang="de">
+        <HomeView
+          stories={stories}
+          hasActiveSources={true}
+          showHero={true}
+          selectedCategory="Heute"
+          onSelectCategory={vi.fn()}
+          profile={createDefaultProfile()}
+          isLoading={false}
+          onRefresh={async () => {}}
+          onOpenSources={vi.fn()}
+          onApplyStarterPack={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onToggleBookmark={vi.fn()}
+          onToggleLike={vi.fn()}
+          userRegion="INT"
+        />
+      </I18nProvider>,
+    );
+
+    const regionPill = screen.getByRole('button', { name: 'International' });
+    expect(regionPill).toHaveAttribute('data-region-filter', 'INT');
+    expect(screen.queryByRole('button', { name: 'Deutschland' })).not.toBeInTheDocument();
+
+    fireEvent.click(regionPill);
+    expect(screen.getByText('Bundestag beschließt Gesetz für Deutschland')).toBeInTheDocument();
+    expect(screen.getByText('Nationalrat in Wien berät über neues Budget')).toBeInTheDocument();
+  });
 });

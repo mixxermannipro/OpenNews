@@ -226,7 +226,8 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   );
 
   const activeUserRegion: UserRegion = useMemo(() => {
-    if (userRegion && userRegion !== 'INT') return userRegion;
+    // An explicit choice (including 'INT') always wins over the language default.
+    if (userRegion) return userRegion;
     return LANG_DEFAULT_REGION[lang] ?? 'DE';
   }, [userRegion, lang]);
 
