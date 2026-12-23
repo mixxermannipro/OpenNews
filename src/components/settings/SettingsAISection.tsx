@@ -193,7 +193,7 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
               {aiTestStatus && (
                 <span
                   className={`text-xs font-semibold ${
-                    aiTestStatus.ok ? 'text-emerald-500' : 'text-rose-500'
+                    aiTestStatus.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'
                   }`}
                 >
                   {aiTestStatus.message}
