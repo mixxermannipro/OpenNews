@@ -309,6 +309,32 @@ export function applySyncedState(controller: AppStateController, m: Materialized
   }));
 }
 
+/** Merges imported preferences into the current ones. `fullTextDisabledSourceIds`
+ *  is unioned like `fullTextSourceIds` and wins over enabled ids, mirroring
+ *  `disableFullTextSource` in usePreferences. */
+export function mergeImportedPreferences(
+  previous: AppPreferences,
+  importedPrefs: AppPreferences,
+): AppPreferences {
+  const disabled = [...new Set([
+    ...(previous.fullTextDisabledSourceIds ?? []),
+    ...(importedPrefs.fullTextDisabledSourceIds ?? []),
+  ])];
+  const disabledSet = new Set(disabled);
+  return {
+    ...importedPrefs,
+    fullTextSourceIds: [...new Set([
+      ...(previous.fullTextSourceIds ?? []),
+      ...(importedPrefs.fullTextSourceIds ?? []),
+    ])].filter(id => !disabledSet.has(id)),
+    fullTextDisabledSourceIds: disabled,
+    mutedSourceIds: [...new Set([
+      ...(previous.mutedSourceIds ?? []),
+      ...(importedPrefs.mutedSourceIds ?? []),
+    ])],
+  };
+}
+
 export function applyImportedBackup(
   controller: AppStateController,
   backup: ParsedDeviceBackup,
@@ -346,11 +372,7 @@ export function applyImportedBackup(
   }
   if (backup.preferences) {
     const importedPrefs = backup.preferences;
-    setters.setPreferences(previous => ({
-      ...importedPrefs,
-      fullTextSourceIds: [...new Set([...(previous.fullTextSourceIds ?? []), ...(importedPrefs.fullTextSourceIds ?? [])])],
-      mutedSourceIds: [...new Set([...(previous.mutedSourceIds ?? []), ...(importedPrefs.mutedSourceIds ?? [])])],
-    }));
+    setters.setPreferences(previous => mergeImportedPreferences(previous, importedPrefs));
   }
   if (backup.radioFavorites.length) {
     setters.setRadioFavorites(previous => [...new Set([...previous, ...backup.radioFavorites])]);

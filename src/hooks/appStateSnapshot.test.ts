@@ -5,7 +5,7 @@ import { applyLessLikeThisUndoPatch, createLessLikeThisUndoPatch } from './usePe
 import { createDefaultBookmarkCollections } from '../lib/storage/bookmarkCollections.ts';
 import { DEFAULT_PREFERENCES } from '../lib/storage/preferences.ts';
 import { createDefaultProfile, dismissArticleLessLikeThis, toggleArticleBookmark, toggleArticleLike } from '../lib/search/personalization.ts';
-import { applyMergedProfile, buildBackupExtras, buildSyncStateInput, type AppStateSnapshotValues } from '../lib/storage/appStateSnapshot.ts';
+import { applyMergedProfile, buildBackupExtras, buildSyncStateInput, mergeImportedPreferences, type AppStateSnapshotValues } from '../lib/storage/appStateSnapshot.ts';
 import type { NewsArticle } from '../types/news.ts';
 
 function makeArticle(id: string, overrides: Partial<NewsArticle> = {}): NewsArticle {
@@ -169,5 +169,21 @@ describe('appStateSnapshot & hook state transitions', () => {
     const s5 = audioSessionReducer(s1, { type: 'CLOSE' });
     assert.equal(s5.activeAudio, null);
     assert.equal(s5.audioQueue.length, 0);
+  });
+
+  it('preserves fullTextDisabledSourceIds on backup import and lets disabled win', () => {
+    const previous = { ...DEFAULT_PREFERENCES, fullTextSourceIds: ['a', 'b'], fullTextDisabledSourceIds: ['b', 'c'] };
+    const imported = { ...DEFAULT_PREFERENCES, fullTextSourceIds: ['c', 'd'], fullTextDisabledSourceIds: ['d'] };
+    const merged = mergeImportedPreferences(previous, imported);
+    assert.deepEqual(merged.fullTextDisabledSourceIds, ['b', 'c', 'd']);
+    assert.deepEqual(merged.fullTextSourceIds, ['a']);
+  });
+
+  it('keeps previous disabled ids when the import has none', () => {
+    const previous = { ...DEFAULT_PREFERENCES, fullTextSourceIds: ['a'], fullTextDisabledSourceIds: ['a'] };
+    const imported = { ...DEFAULT_PREFERENCES, fullTextSourceIds: ['a', 'e'] };
+    const merged = mergeImportedPreferences(previous, imported);
+    assert.deepEqual(merged.fullTextDisabledSourceIds, ['a']);
+    assert.deepEqual(merged.fullTextSourceIds, ['e']);
   });
 });

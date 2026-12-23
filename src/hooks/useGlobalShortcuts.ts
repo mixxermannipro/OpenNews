@@ -75,8 +75,15 @@ export function useGlobalShortcuts({
         closeShortcutsHelp();
         return;
       }
+      // Cmd/Ctrl+K must be handled before the guard, which rejects all
+      // modifier combinations (otherwise quick search is unreachable).
+      if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.altKey) {
+        event.preventDefault();
+        openQuickSearch();
+        return;
+      }
       if (!shouldHandleGlobalShortcut(event)) return;
-      if (event.key === '/' || (event.key === 'k' && (event.metaKey || event.ctrlKey))) {
+      if (event.key === '/') {
         event.preventDefault();
         openQuickSearch();
       } else if (event.key === '?') {

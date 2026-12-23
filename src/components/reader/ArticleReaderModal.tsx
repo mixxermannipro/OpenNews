@@ -209,8 +209,17 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const summaryButton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
+  const bookmarkOrganizeButton = useRef<HTMLButtonElement>(null);
+  const shareCardOpenerRef = useRef<HTMLElement | null>(null);
   const readerRootRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  // Capture the opener during the first render, before child autoFocus
+  // (e.g. ReaderSummaryDialog) steals focus during commit.
+  const openerCapturedRef = useRef(false);
+  if (!openerCapturedRef.current) {
+    openerCapturedRef.current = true;
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
   const blockNodesRef = useRef<Map<string, HTMLElement>>(new Map());
 
   const [trackActionsScroll] = useState(() => trackNavigationScroll(0));
@@ -349,7 +358,6 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   }, [showTypography]);
 
   useEffect(() => {
-    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     backButton.current?.focus();
     return () => {
       const target = openerRef.current;
@@ -358,15 +366,49 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     };
   }, []);
 
+  const requestClose = useCallback(() => {
+    if (isClosing) return;
+    if (reducedMotion) { onClose(); return; }
+    setIsClosing(true);
+    closeTimerRef.current = window.setTimeout(onClose, 200);
+  }, [isClosing, reducedMotion, onClose]);
+
+  const closeShareCard = useCallback(() => {
+    setShareCardInput(null);
+    const target = shareCardOpenerRef.current;
+    shareCardOpenerRef.current = null;
+    if (target?.isConnected) target.focus({ preventScroll: true });
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && menu.current?.open) {
+      if (event.key === 'Escape') {
+        if (showSummary) return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        menu.current.open = false;
+        if (shareCardInput) {
+          closeShareCard();
+          return;
+        }
+        if (showTypography) {
+          setShowTypography(false);
+          typographyRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+          return;
+        }
+        if (menu.current?.open) {
+          menu.current.open = false;
+          menu.current.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+          return;
+        }
+        if (bookmarkOrganizeOpen) {
+          setBookmarkOrganizeOpen(false);
+          bookmarkOrganizeButton.current?.focus({ preventScroll: true });
+          return;
+        }
+        requestClose();
         return;
       }
-      if (event.key !== 'Tab' || showSummary) return;
+      if (event.key !== 'Tab' || showSummary || Boolean(shareCardInput)) return;
       const root = readerRootRef.current;
       if (!root) return;
       const focusables = Array.from(
@@ -382,7 +424,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [showSummary]);
+  }, [showSummary, shareCardInput, showTypography, bookmarkOrganizeOpen, requestClose, closeShareCard]);
 
   useEffect(() => {
     const dialog = summaryDialog.current;
@@ -394,7 +436,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   }, [showSummary]);
 
   useReaderKeyboard({
-    showSummary, showTypography, setShowTypography, previousArticle, nextArticle,
+    showSummary, shareCardOpen: Boolean(shareCardInput), showTypography, setShowTypography, previousArticle, nextArticle,
     article, newspaperMode, onOpenArticle, onToggleBookmark, onToggleQueue, onNewspaperMode,
   });
 
@@ -421,13 +463,6 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       shareTimerRef.current = window.setTimeout(() => setShareFeedback(null), 2200);
     }
   };
-
-  const requestClose = useCallback(() => {
-    if (isClosing) return;
-    if (reducedMotion) { onClose(); return; }
-    setIsClosing(true);
-    closeTimerRef.current = window.setTimeout(onClose, 200);
-  }, [isClosing, reducedMotion, onClose]);
 
   const registerBlockNode = (id: string) => (el: HTMLElement | null) => {
     if (el) blockNodesRef.current.set(id, el);
@@ -509,6 +544,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               return (
                 <div className="mb-4 space-y-2">
                   <button
+                    ref={bookmarkOrganizeButton}
                     type="button"
                     data-testid="reader-bookmark-organize-toggle"
                     aria-expanded={bookmarkOrganizeOpen}
@@ -746,6 +782,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                   data-testid="reader-share-card-btn"
                   className="preference-row settings-link"
                   onClick={() => {
+                    shareCardOpenerRef.current = menu.current?.querySelector<HTMLElement>('summary') ?? null;
                     if (menu.current) menu.current.open = false;
                     setShareCardInput({
                       title: loader.title,
@@ -784,7 +821,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
           <LazyShareCardModal
             input={shareCardInput}
             initialTheme={theme === 'dark' ? 'dark' : 'light'}
-            onClose={() => setShareCardInput(null)}
+            onClose={closeShareCard}
           />
         </React.Suspense>
       )}

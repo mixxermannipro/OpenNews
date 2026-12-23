@@ -1,8 +1,14 @@
 import http from 'node:http';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp } from '../../../server.ts';
-import { extractArticleWithHtmlRewriter, MAX_ARTICLE_HTML_BYTES } from '../../../functions/api/[[path]].ts';
+import {
+  createApp,
+  isAllowedSyncOrigin,
+  lanSyncConnectSrc,
+  sortLanAddresses,
+} from '../../../server.ts';
+import { SyncHostStore } from './syncHostStore';
+import { extractArticleWithHtmlRewriter, MAX_ARTICLE_HTML_BYTES, MAX_LD_JSON_BUFFER_CHARS } from '../../../functions/api/[[path]].ts';
 import {
   checkApiOrigin,
   fetchPublicWithRedirects,
@@ -12,6 +18,8 @@ import {
   redactSecrets,
 } from './index.ts';
 import { handlePagesApiRequest } from './pagesApi.ts';
+import { handleMediaTranscript } from './articleHandler.ts';
+import type { ApiRuntimeDeps } from './types.ts';
 
 interface AdapterCallResult {
   status: number;
@@ -370,6 +378,30 @@ for (const adapter of adapters) {
 }
 
 describe('extractArticleWithHtmlRewriter (Pages HTMLRewriter path)', () => {
+  it('unifies the Pages HTML limit with Express and SECURITY.md at 1 MiB', async () => {
+    assert.equal(MAX_ARTICLE_HTML_BYTES, 1 * 1024 * 1024);
+    const origRewriter = (globalThis as Record<string, unknown>).HTMLRewriter;
+    class MockHTMLRewriter {
+      on() { return this; }
+      transform(response: Response) { return response; }
+    }
+    (globalThis as Record<string, unknown>).HTMLRewriter = MockHTMLRewriter;
+    try {
+      // Declared length just over 1 MiB is rejected before any parsing.
+      const overLimit = await extractArticleWithHtmlRewriter(
+        new Response('<html></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html', 'Content-Length': String(MAX_ARTICLE_HTML_BYTES + 1) },
+        }),
+        'https://example.org/over-1mib',
+      );
+      assert.equal(overLimit.unavailable, true);
+      assert.deepEqual(overLimit.paragraphs, []);
+    } finally {
+      if (origRewriter === undefined) delete (globalThis as Record<string, unknown>).HTMLRewriter;
+      else (globalThis as Record<string, unknown>).HTMLRewriter = origRewriter;
+    }
+  });
   it('enforces streaming byte limit and sets unavailable when 0 paragraphs are extracted', async () => {
     const origRewriter = (globalThis as Record<string, unknown>).HTMLRewriter;
     class MockHTMLRewriter {
@@ -408,6 +440,219 @@ describe('extractArticleWithHtmlRewriter (Pages HTMLRewriter path)', () => {
       } else {
         (globalThis as Record<string, unknown>).HTMLRewriter = origRewriter;
       }
+    }
+  });
+});
+
+describe('handleMediaTranscript (Podcasting 2.0 formats)', () => {
+  const depsWithType = (contentType: string, body = '1\n00:00:01,000 --> 00:00:02,000\nHallo'): ApiRuntimeDeps => ({
+    fetchPublic: async () => new Response(body, { status: 200, headers: { 'Content-Type': contentType } }),
+    readPublicText: async response => response.text(),
+  });
+
+  it('accepts Podcasting 2.0 application/json, application/srt and text/srt transcripts', async () => {
+    for (const contentType of [
+      'application/json',
+      'application/json; charset=utf-8',
+      'application/srt',
+      'text/srt',
+      'text/srt; charset=utf-8',
+    ]) {
+      const res = await handleMediaTranscript('https://example.org/transcript', depsWithType(contentType));
+      assert.equal(res.status, 200, contentType);
+      assert.equal(res.body, '1\n00:00:01,000 --> 00:00:02,000\nHallo');
+    }
+  });
+
+  it('keeps accepting WebVTT and rejects unknown content types', async () => {
+    assert.equal((await handleMediaTranscript('https://example.org/c.vtt', depsWithType('text/vtt'))).status, 200);
+    assert.equal((await handleMediaTranscript('https://example.org/a.html', depsWithType('text/html'))).status, 502);
+    assert.equal((await handleMediaTranscript('https://example.org/a.xml', depsWithType('application/xml'))).status, 502);
+  });
+});
+
+describe('extractArticleWithHtmlRewriter JSON-LD paywall scan', () => {
+  // Minimal streaming HTMLRewriter stand-in: only drives
+  // script[type="application/ld+json"] handlers, feeding text in chunks.
+  class StreamingMockHTMLRewriter {
+    private handlers: Record<string, { element?: (el: never) => void; text?: (chunk: { text: string; lastInTextNode: boolean }) => void }> = {};
+    on(selector: string, handlers: typeof this.handlers[string]) {
+      this.handlers[selector] = handlers;
+      return this;
+    }
+    transform(response: Response): Response {
+      // Real HTMLRewriter.transform returns a Response synchronously; drive
+      // the handlers when the body is actually read.
+      const handlers = this.handlers['script[type="application/ld+json"]'];
+      return new Response(new ReadableStream<Uint8Array>({
+        start: controller => {
+          void response.text().then(html => {
+            if (handlers) {
+              for (const match of html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)) {
+                let endTag: (() => void) | undefined;
+                handlers.element?.({
+                  getAttribute: () => null,
+                  onEndTag: (cb: () => void) => { endTag = cb; },
+                } as never);
+                const content = match[1] ?? '';
+                for (let i = 0; i < content.length; i += 8192) {
+                  handlers.text?.({ text: content.slice(i, i + 8192), lastInTextNode: i + 8192 >= content.length });
+                }
+                endTag?.();
+              }
+            }
+            controller.enqueue(new TextEncoder().encode(html));
+            controller.close();
+          });
+        },
+      }), { status: response.status, headers: response.headers });
+    }
+  }
+
+  it('detects a paywall marker beyond 32 KiB but within 128 KiB of JSON-LD', async () => {
+    assert.equal(MAX_LD_JSON_BUFFER_CHARS, 131_072);
+    const origRewriter = (globalThis as Record<string, unknown>).HTMLRewriter;
+    (globalThis as Record<string, unknown>).HTMLRewriter = StreamingMockHTMLRewriter;
+    try {
+      const filler = 'x'.repeat(40_000);
+      const html = `<html><head><script type="application/ld+json">{"description":"${filler}","isAccessibleForFree":false}</script></head><body><p>Teaser</p></body></html>`;
+      const res = await extractArticleWithHtmlRewriter(new Response(html, { headers: { 'Content-Type': 'text/html' } }), 'https://example.org/deep-paywall');
+      assert.equal(res.blockedWall, true);
+      assert.equal(res.unavailable, true);
+    } finally {
+      if (origRewriter === undefined) delete (globalThis as Record<string, unknown>).HTMLRewriter;
+      else (globalThis as Record<string, unknown>).HTMLRewriter = origRewriter;
+    }
+  });
+
+  it('leaves articles without a paywall marker untouched', async () => {
+    const origRewriter = (globalThis as Record<string, unknown>).HTMLRewriter;
+    (globalThis as Record<string, unknown>).HTMLRewriter = StreamingMockHTMLRewriter;
+    try {
+      const html = `<html><head><script type="application/ld+json">{"isAccessibleForFree":true}</script></head><body><p>Teaser</p></body></html>`;
+      const res = await extractArticleWithHtmlRewriter(new Response(html, { headers: { 'Content-Type': 'text/html' } }), 'https://example.org/free');
+      assert.equal(res.blockedWall, undefined);
+    } finally {
+      if (origRewriter === undefined) delete (globalThis as Record<string, unknown>).HTMLRewriter;
+      else (globalThis as Record<string, unknown>).HTMLRewriter = origRewriter;
+    }
+  });
+});
+
+describe('sync document CORS preflight (server.ts)', () => {
+  it('allows localhost and RFC1918 HTTP origins, rejects external origins', () => {
+    for (const origin of [
+      'http://localhost:3000',
+      'https://localhost',
+      'http://127.0.0.1:5173',
+      'http://192.168.1.20:3000',
+      'http://10.0.0.5:3000',
+      'http://172.16.0.2:3000',
+      'http://172.31.255.254:3000',
+    ]) {
+      assert.equal(isAllowedSyncOrigin(origin), true, origin);
+    }
+    for (const origin of [
+      'https://192.168.1.20:3000',
+      'http://172.32.0.1:3000',
+      'http://8.8.8.8:3000',
+      'https://evil.example',
+      'http://localhost.evil.example',
+      undefined,
+      'not a url',
+    ]) {
+      assert.equal(isAllowedSyncOrigin(origin), false, String(origin));
+    }
+  });
+
+  it('answers OPTIONS preflights and decorates GET responses for LAN origins only', async () => {
+    const app = createApp({ disableRateLimit: true });
+    const server = http.createServer(app);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const base = `http://127.0.0.1:${address.port}`;
+    try {
+      const preflight = await fetch(`${base}/api/sync/document`, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'http://192.168.1.20:3000',
+          'Access-Control-Request-Method': 'PUT',
+          'Access-Control-Request-Headers': 'authorization, content-type',
+        },
+      });
+      assert.equal(preflight.status, 204);
+      assert.equal(preflight.headers.get('access-control-allow-origin'), 'http://192.168.1.20:3000');
+      assert.equal(preflight.headers.get('access-control-allow-methods'), 'GET, PUT, OPTIONS');
+      assert.equal(preflight.headers.get('access-control-allow-headers'), 'Authorization, Content-Type');
+      assert.equal(preflight.headers.get('access-control-allow-private-network'), 'true');
+
+      const lanGet = await fetch(`${base}/api/sync/document`, { headers: { Origin: 'http://10.0.0.5:3000' } });
+      assert.equal(lanGet.headers.get('access-control-allow-origin'), 'http://10.0.0.5:3000');
+
+      const foreignPreflight = await fetch(`${base}/api/sync/document`, {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'GET' },
+      });
+      assert.equal(foreignPreflight.status, 403);
+
+      const foreignGet = await fetch(`${base}/api/sync/document`, { headers: { Origin: 'https://evil.example' } });
+      assert.equal(foreignGet.headers.get('access-control-allow-origin'), null);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+});
+
+describe('sync enable LAN ordering and conditional CSP (#351)', () => {
+  it('sorts RFC1918 addresses first and derives LAN connect-src only from them', () => {
+    const addresses = ['8.8.8.8', '192.168.1.20', '172.17.0.1', '10.0.0.5', '100.64.0.1', '172.32.0.1'];
+    assert.deepEqual(sortLanAddresses(addresses), [
+      '192.168.1.20', '172.17.0.1', '10.0.0.5', '8.8.8.8', '100.64.0.1', '172.32.0.1',
+    ]);
+    assert.deepEqual(lanSyncConnectSrc(addresses, 3000), [
+      'http://192.168.1.20:3000', 'http://172.17.0.1:3000', 'http://10.0.0.5:3000',
+    ]);
+  });
+
+  it('returns RFC1918-first lanAddresses and only widens CSP connect-src while sync is enabled', async () => {
+    const previousEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    const store = new SyncHostStore();
+    const app = createApp({
+      disableRateLimit: true,
+      syncHostStore: store,
+      lanAddressesProvider: () => ['8.8.8.8', '192.168.1.20', '172.17.0.1', '10.0.0.5', '100.64.0.1'],
+    });
+    const server = http.createServer(app);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const base = `http://127.0.0.1:${address.port}`;
+    try {
+      const before = await fetch(`${base}/api/health`);
+      const beforeCsp = before.headers.get('content-security-policy') ?? '';
+      assert.equal(beforeCsp.includes('http://192.168.1.20:'), false);
+
+      const enable = await fetch(`${base}/api/sync/enable`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+        body: JSON.stringify({ token: '0123456789abcdef0123456789abcdef' }),
+      });
+      assert.equal(enable.status, 200);
+      const body = await enable.json() as { lanAddresses: string[]; port: number };
+      assert.deepEqual(body.lanAddresses, ['192.168.1.20', '172.17.0.1', '10.0.0.5', '8.8.8.8', '100.64.0.1']);
+
+      const after = await fetch(`${base}/api/health`);
+      const afterCsp = after.headers.get('content-security-policy') ?? '';
+      assert.equal(afterCsp.includes('http://192.168.1.20:3000'), true);
+      assert.equal(afterCsp.includes('http://10.0.0.5:3000'), true);
+      assert.equal(afterCsp.includes('http://8.8.8.8:'), false);
+      assert.equal(afterCsp.includes('http://100.64.0.1:'), false);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      if (previousEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousEnv;
     }
   });
 });

@@ -238,7 +238,7 @@ public class NewsPush extends Plugin {
             "OpenNews-Eilmeldung (Test)",
             "So erscheinen wichtige Meldungen mit Aktionen auf deinem Gerät.",
             "OpenNews",
-            "https://opennews.app/",
+            "https://opennews-app.pages.dev/",
             null,
             true
         );
