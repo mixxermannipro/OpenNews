@@ -100,7 +100,9 @@ export function buildShareCardModel(input: ShareCardInput): ShareCardModel {
  * The radius is clamped to half the smaller side.
  */
 export function traceRoundedRect(
-  ctx: Pick<CanvasRenderingContext2D, 'roundRect' | 'moveTo' | 'lineTo' | 'arcTo' | 'closePath'>,
+  ctx: Pick<CanvasRenderingContext2D, 'moveTo' | 'lineTo' | 'arcTo' | 'closePath'> & {
+    roundRect?: CanvasRenderingContext2D['roundRect'];
+  },
   x: number,
   y: number,
   width: number,
