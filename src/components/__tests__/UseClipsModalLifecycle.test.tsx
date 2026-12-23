@@ -37,7 +37,9 @@ describe('Issue #364 clips history reconciliation', () => {
 
     const after = vi.fn();
     requestClose?.(after);
-    expect(after).toHaveBeenCalledTimes(1);
+    // Closing with `after` defers onClose/after until popstate pops the
+    // pushed entry, so the article opens after history has settled.
+    await waitFor(() => expect(after).toHaveBeenCalledTimes(1));
     expect(onClose).toHaveBeenCalledTimes(1);
 
     // back() returns to the pre-open entry; replaceState would have left the
