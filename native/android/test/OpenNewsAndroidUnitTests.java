@@ -293,6 +293,29 @@ public class OpenNewsAndroidUnitTests {
     }
 
     @Test
+    public void widgetImageCacheThrottlesLastModifiedToSixHours() throws Exception {
+        long hour = 60L * 60L * 1000L;
+        long now = 1_700_000_000_000L;
+        assertTrue(WidgetImageCache.shouldRefreshLastModified(now - WidgetImageCache.LAST_MODIFIED_THROTTLE_MS, now));
+        assertFalse(WidgetImageCache.shouldRefreshLastModified(now - WidgetImageCache.LAST_MODIFIED_THROTTLE_MS + 1, now));
+        assertFalse(WidgetImageCache.shouldRefreshLastModified(now + 1, now));
+
+        File fresh = Files.createTempFile("widget-throttle-fresh", ".jpg").toFile();
+        fresh.deleteOnExit();
+        assertTrue(fresh.setLastModified(now - hour));
+        WidgetImageCache.touchCachedFileIfStale(fresh, now);
+        assertEquals(now - hour, fresh.lastModified());
+
+        File stale = Files.createTempFile("widget-throttle-stale", ".jpg").toFile();
+        stale.deleteOnExit();
+        assertTrue(stale.setLastModified(now - 7 * hour));
+        WidgetImageCache.touchCachedFileIfStale(stale, now);
+        assertEquals(now, stale.lastModified());
+
+        WidgetImageCache.touchCachedFileIfStale(null, now);
+    }
+
+    @Test
     public void safeHttpBlocksUlaCgnatUserinfoAndInfraPorts() {
         assertFalse(SafeHttp.isPublicHost("100.64.0.1"));
         assertFalse(SafeHttp.isPublicHost("198.18.0.1"));
