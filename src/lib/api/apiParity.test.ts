@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp } from '../../../server.ts';
+import { createApp, isAllowedSyncOrigin } from '../../../server.ts';
 import { extractArticleWithHtmlRewriter, MAX_ARTICLE_HTML_BYTES, MAX_LD_JSON_BUFFER_CHARS } from '../../../functions/api/[[path]].ts';
 import {
   checkApiOrigin,
@@ -505,6 +505,71 @@ describe('extractArticleWithHtmlRewriter JSON-LD paywall scan', () => {
     } finally {
       if (origRewriter === undefined) delete (globalThis as Record<string, unknown>).HTMLRewriter;
       else (globalThis as Record<string, unknown>).HTMLRewriter = origRewriter;
+    }
+  });
+});
+
+describe('sync document CORS preflight (server.ts)', () => {
+  it('allows localhost and RFC1918 HTTP origins, rejects external origins', () => {
+    for (const origin of [
+      'http://localhost:3000',
+      'https://localhost',
+      'http://127.0.0.1:5173',
+      'http://192.168.1.20:3000',
+      'http://10.0.0.5:3000',
+      'http://172.16.0.2:3000',
+      'http://172.31.255.254:3000',
+    ]) {
+      assert.equal(isAllowedSyncOrigin(origin), true, origin);
+    }
+    for (const origin of [
+      'https://192.168.1.20:3000',
+      'http://172.32.0.1:3000',
+      'http://8.8.8.8:3000',
+      'https://evil.example',
+      'http://localhost.evil.example',
+      undefined,
+      'not a url',
+    ]) {
+      assert.equal(isAllowedSyncOrigin(origin), false, String(origin));
+    }
+  });
+
+  it('answers OPTIONS preflights and decorates GET responses for LAN origins only', async () => {
+    const app = createApp({ disableRateLimit: true });
+    const server = http.createServer(app);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const base = `http://127.0.0.1:${address.port}`;
+    try {
+      const preflight = await fetch(`${base}/api/sync/document`, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'http://192.168.1.20:3000',
+          'Access-Control-Request-Method': 'PUT',
+          'Access-Control-Request-Headers': 'authorization, content-type',
+        },
+      });
+      assert.equal(preflight.status, 204);
+      assert.equal(preflight.headers.get('access-control-allow-origin'), 'http://192.168.1.20:3000');
+      assert.equal(preflight.headers.get('access-control-allow-methods'), 'GET, PUT, OPTIONS');
+      assert.equal(preflight.headers.get('access-control-allow-headers'), 'Authorization, Content-Type');
+      assert.equal(preflight.headers.get('access-control-allow-private-network'), 'true');
+
+      const lanGet = await fetch(`${base}/api/sync/document`, { headers: { Origin: 'http://10.0.0.5:3000' } });
+      assert.equal(lanGet.headers.get('access-control-allow-origin'), 'http://10.0.0.5:3000');
+
+      const foreignPreflight = await fetch(`${base}/api/sync/document`, {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'GET' },
+      });
+      assert.equal(foreignPreflight.status, 403);
+
+      const foreignGet = await fetch(`${base}/api/sync/document`, { headers: { Origin: 'https://evil.example' } });
+      assert.equal(foreignGet.headers.get('access-control-allow-origin'), null);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
     }
   });
 });
