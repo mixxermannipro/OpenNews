@@ -1,7 +1,14 @@
 import http from 'node:http';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp, isAllowedSyncOrigin } from '../../../server.ts';
+import {
+  buildContentSecurityPolicy,
+  createApp,
+  isAllowedSyncOrigin,
+  lanSyncConnectSrc,
+  sortLanAddresses,
+} from '../../../server.ts';
+import { SyncHostStore } from './syncHostStore';
 import { extractArticleWithHtmlRewriter, MAX_ARTICLE_HTML_BYTES, MAX_LD_JSON_BUFFER_CHARS } from '../../../functions/api/[[path]].ts';
 import {
   checkApiOrigin,
@@ -594,6 +601,67 @@ describe('sync document CORS preflight (server.ts)', () => {
       assert.equal(foreignGet.headers.get('access-control-allow-origin'), null);
     } finally {
       await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+});
+
+describe('sync enable LAN ordering and conditional CSP (#351)', () => {
+  it('sorts RFC1918 addresses first and derives LAN connect-src only from them', () => {
+    const addresses = ['8.8.8.8', '192.168.1.20', '172.17.0.1', '10.0.0.5', '100.64.0.1', '172.32.0.1'];
+    assert.deepEqual(sortLanAddresses(addresses), [
+      '192.168.1.20', '172.17.0.1', '10.0.0.5', '8.8.8.8', '100.64.0.1', '172.32.0.1',
+    ]);
+    assert.deepEqual(lanSyncConnectSrc(addresses, 3000), [
+      'http://192.168.1.20:3000', 'http://172.17.0.1:3000', 'http://10.0.0.5:3000',
+    ]);
+    assert.equal(
+      buildContentSecurityPolicy().includes('http://192.168.1.20:3000'),
+      false,
+    );
+    assert.equal(
+      buildContentSecurityPolicy(['http://192.168.1.20:3000']).includes("connect-src 'self' https: http://192.168.1.20:3000"),
+      true,
+    );
+  });
+
+  it('returns RFC1918-first lanAddresses and only widens CSP connect-src while sync is enabled', async () => {
+    const previousEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    const store = new SyncHostStore();
+    const app = createApp({
+      disableRateLimit: true,
+      syncHostStore: store,
+      lanAddressesProvider: () => ['8.8.8.8', '192.168.1.20', '172.17.0.1', '10.0.0.5', '100.64.0.1'],
+    });
+    const server = http.createServer(app);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const base = `http://127.0.0.1:${address.port}`;
+    try {
+      const before = await fetch(`${base}/api/health`);
+      const beforeCsp = before.headers.get('content-security-policy') ?? '';
+      assert.equal(beforeCsp.includes('http://192.168.1.20:'), false);
+
+      const enable = await fetch(`${base}/api/sync/enable`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'sec-fetch-site': 'same-origin' },
+        body: JSON.stringify({ token: '0123456789abcdef0123456789abcdef' }),
+      });
+      assert.equal(enable.status, 200);
+      const body = await enable.json() as { lanAddresses: string[]; port: number };
+      assert.deepEqual(body.lanAddresses, ['192.168.1.20', '172.17.0.1', '10.0.0.5', '8.8.8.8', '100.64.0.1']);
+
+      const after = await fetch(`${base}/api/health`);
+      const afterCsp = after.headers.get('content-security-policy') ?? '';
+      assert.equal(afterCsp.includes('http://192.168.1.20:3000'), true);
+      assert.equal(afterCsp.includes('http://10.0.0.5:3000'), true);
+      assert.equal(afterCsp.includes('http://8.8.8.8:'), false);
+      assert.equal(afterCsp.includes('http://100.64.0.1:'), false);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      if (previousEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousEnv;
     }
   });
 });

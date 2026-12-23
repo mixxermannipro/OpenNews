@@ -58,6 +58,8 @@ export interface ServerAppOptions {
   configuredOrigin?: string;
   extractLimits?: Partial<ArticleExtractLimits>;
   syncHostStore?: SyncHostStore;
+  /** Test seam: override LAN address discovery (defaults to `os.networkInterfaces`). */
+  lanAddressesProvider?: () => string[];
 }
 
 async function sendJson(
@@ -139,6 +141,54 @@ export function isAllowedSyncOrigin(origin: string | undefined): boolean {
   return isRfc1918Host(host);
 }
 
+/** True for RFC1918 IPv4 addresses (10.*, 172.16-31.*, 192.168.*). */
+export function isRfc1918Address(address: string): boolean {
+  return isRfc1918Host(address);
+}
+
+/** RFC1918 addresses first, original order preserved within each group, so
+ *  peer devices pick a LAN address before VPN/Docker/CGNAT candidates. */
+export function sortLanAddresses(addresses: string[]): string[] {
+  return [
+    ...addresses.filter(isRfc1918Address),
+    ...addresses.filter(address => !isRfc1918Address(address)),
+  ];
+}
+
+/** `http://<RFC1918-address>:<port>` entries for CSP `connect-src`, so peer
+ *  devices on the LAN can reach the sync document. Non-RFC1918 addresses
+ *  (public, VPN, CGNAT) are never added. */
+export function lanSyncConnectSrc(addresses: string[], port: number): string[] {
+  const seen = new Set<string>();
+  const entries: string[] = [];
+  for (const address of addresses) {
+    if (!isRfc1918Address(address) || seen.has(address)) continue;
+    seen.add(address);
+    entries.push(`http://${address}:${port}`);
+  }
+  return entries;
+}
+
+/** Production Content-Security-Policy. LAN sync origins are appended to
+ *  `connect-src` only while a sync host is enabled. */
+export function buildContentSecurityPolicy(lanConnectSrc: string[] = []): string {
+  return [
+    "default-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' https: data: blob:",
+    "font-src 'self' https: data:",
+    "media-src 'self' https: blob:",
+    "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
+    "frame-ancestors 'self'",
+    `connect-src 'self' https:${lanConnectSrc.length ? ` ${lanConnectSrc.join(' ')}` : ''}`,
+    "worker-src 'self' blob:",
+  ].join('; ');
+}
+
 function setSyncCorsHeaders(res: express.Response, origin: string): void {
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
@@ -151,6 +201,10 @@ export function createApp(options: ServerAppOptions = {}) {
   const app = express();
   const feedCache = new Map<string, CachedFeedEntry>();
   const syncHostStore = options.syncHostStore ?? new SyncHostStore();
+  const lanAddressesProvider = options.lanAddressesProvider ?? (() => Object.values(networkInterfaces())
+    .flat()
+    .filter(entry => entry && !entry.internal && entry.family === 'IPv4')
+    .map(entry => entry!.address));
 
   function touchFeedCache(key: string, entry: CachedFeedEntry) {
     if (feedCache.has(key)) feedCache.delete(key);
@@ -176,33 +230,23 @@ export function createApp(options: ServerAppOptions = {}) {
   }
 
   const isProd = process.env.NODE_ENV === 'production';
-  // CSP stays disabled in dev so Vite's inline preamble/module scripts can run;
-  // in production strict Helmet CSP is attached before both `/api/*` and static serving.
+  // CSP stays disabled in dev so Vite's inline preamble/module scripts can run.
+  // In production a strict CSP is set per request, because `connect-src` must
+  // gain the RFC1918 LAN sync hosts only while sync hosting is enabled.
   app.use(helmet({
-    contentSecurityPolicy: isProd
-      ? {
-          useDefaults: false,
-          directives: {
-            defaultSrc: ["'self'"],
-            objectSrc: ["'none'"],
-            baseUri: ["'self'"],
-            formAction: ["'self'"],
-            scriptSrc: ["'self'"],
-            styleSrc: ["'self'", "'unsafe-inline'"],
-            imgSrc: ["'self'", 'https:', 'data:', 'blob:'],
-            fontSrc: ["'self'", 'https:', 'data:'],
-            mediaSrc: ["'self'", 'https:', 'blob:'],
-            frameSrc: ['https://www.youtube.com', 'https://www.youtube-nocookie.com'],
-            frameAncestors: ["'self'"],
-            connectSrc: ["'self'", 'https:'],
-            workerSrc: ["'self'", 'blob:'],
-          },
-        }
-      : false,
+    contentSecurityPolicy: false,
     crossOriginEmbedderPolicy: false,
     strictTransportSecurity: isProd,
     referrerPolicy: { policy: 'no-referrer' },
   }));
+  if (isProd) {
+    app.use((_req: express.Request, res: express.Response, next: express.NextFunction) => {
+      res.setHeader('Content-Security-Policy', buildContentSecurityPolicy(
+        syncHostStore.isEnabled() ? lanSyncConnectSrc(lanAddressesProvider(), PORT) : [],
+      ));
+      next();
+    });
+  }
   app.use((_req, res, next) => {
     // camera=(self) erlaubt nur der eigenen Seite das Scannen von Sync-QR-Codes (Issue #273)
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), interest-cohort=()');
@@ -294,10 +338,7 @@ export function createApp(options: ServerAppOptions = {}) {
       res.status(400).json({ error: 'Ungültiger Sync-Token.' });
       return;
     }
-    const lanAddresses = Object.values(networkInterfaces())
-      .flat()
-      .filter(entry => entry && !entry.internal && (entry.family === 'IPv4'))
-      .map(entry => entry!.address);
+    const lanAddresses = sortLanAddresses(lanAddressesProvider());
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, lanAddresses, port: PORT });
   });
