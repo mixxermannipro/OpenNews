@@ -112,6 +112,41 @@ async function sendApiResult(req: express.Request, res: express.Response, result
   await sendJson(req, res, result.body, result.status);
 }
 
+function isRfc1918Host(host: string): boolean {
+  const parts = host.split('.');
+  if (parts.length !== 4 || parts.some(part => !/^\d{1,3}$/.test(part))) return false;
+  const [first, second] = parts.map(Number);
+  if (parts.some(part => Number(part) > 255)) return false;
+  return first === 10 || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168);
+}
+
+/**
+ * Origins allowed to call `/api/sync/document` cross-origin: localhost /
+ * loopback (incl. the Capacitor `https://localhost` origin) and plain-HTTP
+ * RFC1918 LAN peers. HTTPS origins outside the LAN are never allowed.
+ */
+export function isAllowedSyncOrigin(origin: string | undefined): boolean {
+  if (!origin) return false;
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  const host = url.hostname.toLowerCase();
+  if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+  if (url.protocol !== 'http:') return false;
+  return isRfc1918Host(host);
+}
+
+function setSyncCorsHeaders(res: express.Response, origin: string): void {
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  res.setHeader('Vary', 'Origin');
+}
+
 export function createApp(options: ServerAppOptions = {}) {
   const app = express();
   const feedCache = new Map<string, CachedFeedEntry>();
@@ -276,6 +311,25 @@ export function createApp(options: ServerAppOptions = {}) {
     }
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true });
+  });
+
+  // CORS for the LAN sync document: browsers preflight Authorization-bearing
+  // GET/PUT requests from peer devices, which previously hit the 404
+  // fallback. Only localhost / loopback and RFC1918 HTTP origins pass.
+  app.use('/api/sync/document', (req, res, next) => {
+    const origin = req.headers.origin;
+    if (req.method === 'OPTIONS') {
+      if (!isAllowedSyncOrigin(origin)) {
+        res.status(403).json({ error: 'Origin nicht erlaubt.' });
+        return;
+      }
+      setSyncCorsHeaders(res, origin as string);
+      res.setHeader('Access-Control-Max-Age', '600');
+      res.status(204).end();
+      return;
+    }
+    if (isAllowedSyncOrigin(origin)) setSyncCorsHeaders(res, origin as string);
+    next();
   });
 
   app.get('/api/sync/document', (req, res) => {
