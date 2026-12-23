@@ -94,6 +94,39 @@ export function buildShareCardModel(input: ShareCardInput): ShareCardModel {
 }
 
 /**
+ * Traces a rounded-rect path on the current canvas path (caller must have
+ * called `beginPath()`). Uses the native `roundRect` when available and
+ * falls back to a pure `arcTo` path for older WebViews (< Chromium 99).
+ * The radius is clamped to half the smaller side.
+ */
+export function traceRoundedRect(
+  ctx: Pick<CanvasRenderingContext2D, 'moveTo' | 'lineTo' | 'arcTo' | 'closePath'> & {
+    roundRect?: CanvasRenderingContext2D['roundRect'];
+  },
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, width, height, radius);
+    return;
+  }
+  const r = Math.max(0, Math.min(radius, width / 2, height / 2));
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y);
+  ctx.arcTo(x + width, y, x + width, y + r, r);
+  ctx.lineTo(x + width, y + height - r);
+  ctx.arcTo(x + width, y + height, x + width - r, y + height, r);
+  ctx.lineTo(x + r, y + height);
+  ctx.arcTo(x, y + height, x, y + height - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}
+
+/**
  * Renders an editorial 1080×1350 PNG image card locally using HTML5 Canvas (zero external packages).
  */
 export async function renderShareCardBlob(
@@ -128,7 +161,7 @@ export async function renderShareCardBlob(
   ctx.strokeStyle = line;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, 40);
+  traceRoundedRect(ctx, cardX, cardY, cardW, cardH, 40);
   ctx.fill();
   ctx.stroke();
 
