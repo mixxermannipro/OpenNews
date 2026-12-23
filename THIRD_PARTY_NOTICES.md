@@ -6,7 +6,7 @@ Die folgenden Produktions-Abhängigkeiten behalten ihre jeweiligen
 den jeweiligen Rechteinhabern; die vollständigen Lizenztexte liegen bei den
 Paketen (npm) bzw. in `LICENSES/` und `apps/website/public/fonts/`.
 
-Zusammenfassung nach Lizenz (139 Pakete):
+Zusammenfassung nach Lizenz (140 Pakete):
 
 - 0BSD: 1
 - Apache-2.0: 7
@@ -14,17 +14,17 @@ Zusammenfassung nach Lizenz (139 Pakete):
 - BSD-2-Clause: 3
 - BSD-3-Clause: 3
 - ISC: 6
-- MIT: 118
+- MIT: 119
 
 | Paket | Version | Lizenz |
 | --- | --- | --- |
-| `@capacitor/android` | 8.6.3 | MIT |
-| `@capacitor/core` | 8.6.3 | MIT |
-| `@capacitor/ios` | 8.6.3 | MIT |
+| `@capacitor/android` | 8.7.1 | MIT |
+| `@capacitor/core` | 8.7.1 | MIT |
+| `@capacitor/ios` | 8.7.1 | MIT |
 | `@exodus/bytes` | 1.16.0 | MIT |
 | `@mozilla/readability` | 0.6.0 | Apache-2.0 |
 | `@nodable/entities` | 3.1.0 | MIT |
-| `@types/react` | 19.3.3 | MIT |
+| `@types/react` | 19.3.4 | MIT |
 | `accepts` | 2.0.0 | MIT |
 | `agent-base` | 7.1.4 | MIT |
 | `anynum` | 1.0.1 | MIT |
@@ -37,6 +37,7 @@ Zusammenfassung nach Lizenz (139 Pakete):
 | `bytes` | 3.1.2 | MIT |
 | `call-bind-apply-helpers` | 1.0.2 | MIT |
 | `call-bound` | 1.0.4 | MIT |
+| `character-entities` | 2.0.2 | MIT |
 | `content-disposition` | 2.0.1 | MIT |
 | `content-type` | 2.1.0 | MIT |
 | `cookie` | 0.7.2 | MIT |
@@ -73,7 +74,7 @@ Zusammenfassung nach Lizenz (139 Pakete):
 | `gcp-metadata` | 9.2.3 | Apache-2.0 |
 | `get-intrinsic` | 1.3.0 | MIT |
 | `get-proto` | 1.0.1 | MIT |
-| `google-auth-library` | 11.4.0 | Apache-2.0 |
+| `google-auth-library` | 11.4.1 | Apache-2.0 |
 | `google-logging-utils` | 2.2.0 | Apache-2.0 |
 | `gopd` | 1.2.0 | MIT |
 | `has-symbols` | 1.1.0 | MIT |
@@ -93,12 +94,12 @@ Zusammenfassung nach Lizenz (139 Pakete):
 | `is-potential-custom-element-name` | 1.0.1 | MIT |
 | `is-promise` | 4.0.0 | MIT |
 | `is-unsafe` | 2.0.3 | MIT |
-| `jsdom` | 31.2.0 | MIT |
+| `jsdom` | 31.3.0 | MIT |
 | `json-bigint` | 1.0.0 | MIT |
 | `jwa` | 2.0.1 | MIT |
 | `jws` | 4.0.1 | MIT |
 | `lru-cache` | 11.6.0 | BlueOak-1.0.0 |
-| `lucide-react` | 1.91.0 | ISC |
+| `lucide-react` | 1.94.0 | ISC |
 | `math-intrinsics` | 1.1.0 | MIT |
 | `media-typer` | 1.1.1 | MIT |
 | `merge-descriptors` | 2.0.0 | MIT |
@@ -138,10 +139,10 @@ Zusammenfassung nach Lizenz (139 Pakete):
 | `side-channel-weakmap` | 1.0.2 | MIT |
 | `statuses` | 2.0.2 | MIT |
 | `strnum` | 2.5.1 | MIT |
-| `tldts` | 7.5.2 | MIT |
-| `tldts-core` | 7.5.2 | MIT |
+| `tldts` | 7.6.9 | MIT |
+| `tldts-core` | 7.6.9 | MIT |
 | `toidentifier` | 1.0.1 | MIT |
-| `tough-cookie` | 6.1.0 | BSD-3-Clause |
+| `tough-cookie` | 6.1.1 | BSD-3-Clause |
 | `tr46` | 7.0.0 | MIT |
 | `tslib` | 2.9.1 | 0BSD |
 | `type-is` | 2.1.0 | MIT |
@@ -152,7 +153,7 @@ Zusammenfassung nach Lizenz (139 Pakete):
 | `web-streams-polyfill` | 3.3.3 | MIT |
 | `webidl-conversions` | 8.0.1 | BSD-2-Clause |
 | `whatwg-mimetype` | 5.0.0 | MIT |
-| `whatwg-url` | 17.3.1 | MIT |
+| `whatwg-url` | 17.3.2 | MIT |
 | `wrappy` | 1.0.2 | ISC |
 | `xml-name-validator` | 5.0.0 | Apache-2.0 |
 | `xml-naming` | 0.3.0 | MIT |
