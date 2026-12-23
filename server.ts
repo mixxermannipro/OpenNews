@@ -169,26 +169,6 @@ export function lanSyncConnectSrc(addresses: string[], port: number): string[] {
   return entries;
 }
 
-/** Production Content-Security-Policy. LAN sync origins are appended to
- *  `connect-src` only while a sync host is enabled. */
-export function buildContentSecurityPolicy(lanConnectSrc: string[] = []): string {
-  return [
-    "default-src 'self'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' https: data: blob:",
-    "font-src 'self' https: data:",
-    "media-src 'self' https: blob:",
-    "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
-    "frame-ancestors 'self'",
-    `connect-src 'self' https:${lanConnectSrc.length ? ` ${lanConnectSrc.join(' ')}` : ''}`,
-    "worker-src 'self' blob:",
-  ].join('; ');
-}
-
 function setSyncCorsHeaders(res: express.Response, origin: string): void {
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
@@ -230,23 +210,40 @@ export function createApp(options: ServerAppOptions = {}) {
   }
 
   const isProd = process.env.NODE_ENV === 'production';
-  // CSP stays disabled in dev so Vite's inline preamble/module scripts can run.
-  // In production a strict CSP is set per request, because `connect-src` must
-  // gain the RFC1918 LAN sync hosts only while sync hosting is enabled.
+  // CSP stays disabled in dev so Vite's inline preamble/module scripts can run;
+  // in production strict Helmet CSP is attached before both `/api/*` and static
+  // serving. `connect-src` gains the RFC1918 LAN sync hosts only while sync
+  // hosting is enabled, via a per-request directive function.
   app.use(helmet({
-    contentSecurityPolicy: false,
+    contentSecurityPolicy: isProd
+      ? {
+          useDefaults: false,
+          directives: {
+            defaultSrc: ["'self'"],
+            objectSrc: ["'none'"],
+            baseUri: ["'self'"],
+            formAction: ["'self'"],
+            scriptSrc: ["'self'"],
+            styleSrc: ["'self'", "'unsafe-inline'"],
+            imgSrc: ["'self'", 'https:', 'data:', 'blob:'],
+            fontSrc: ["'self'", 'https:', 'data:'],
+            mediaSrc: ["'self'", 'https:', 'blob:'],
+            frameSrc: ['https://www.youtube.com', 'https://www.youtube-nocookie.com'],
+            frameAncestors: ["'self'"],
+            connectSrc: [
+              "'self'", 'https:',
+              () => (syncHostStore.isEnabled()
+                ? lanSyncConnectSrc(lanAddressesProvider(), PORT).join(' ')
+                : ''),
+            ],
+            workerSrc: ["'self'", 'blob:'],
+          },
+        }
+      : false,
     crossOriginEmbedderPolicy: false,
     strictTransportSecurity: isProd,
     referrerPolicy: { policy: 'no-referrer' },
   }));
-  if (isProd) {
-    app.use((_req: express.Request, res: express.Response, next: express.NextFunction) => {
-      res.setHeader('Content-Security-Policy', buildContentSecurityPolicy(
-        syncHostStore.isEnabled() ? lanSyncConnectSrc(lanAddressesProvider(), PORT) : [],
-      ));
-      next();
-    });
-  }
   app.use((_req, res, next) => {
     // camera=(self) erlaubt nur der eigenen Seite das Scannen von Sync-QR-Codes (Issue #273)
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), interest-cohort=()');

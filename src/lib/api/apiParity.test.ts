@@ -2,7 +2,6 @@ import http from 'node:http';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildContentSecurityPolicy,
   createApp,
   isAllowedSyncOrigin,
   lanSyncConnectSrc,
@@ -614,14 +613,6 @@ describe('sync enable LAN ordering and conditional CSP (#351)', () => {
     assert.deepEqual(lanSyncConnectSrc(addresses, 3000), [
       'http://192.168.1.20:3000', 'http://172.17.0.1:3000', 'http://10.0.0.5:3000',
     ]);
-    assert.equal(
-      buildContentSecurityPolicy().includes('http://192.168.1.20:3000'),
-      false,
-    );
-    assert.equal(
-      buildContentSecurityPolicy(['http://192.168.1.20:3000']).includes("connect-src 'self' https: http://192.168.1.20:3000"),
-      true,
-    );
   });
 
   it('returns RFC1918-first lanAddresses and only widens CSP connect-src while sync is enabled', async () => {
