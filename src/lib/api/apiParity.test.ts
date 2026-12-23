@@ -2,7 +2,7 @@ import http from 'node:http';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../../server.ts';
-import { extractArticleWithHtmlRewriter, MAX_ARTICLE_HTML_BYTES } from '../../../functions/api/[[path]].ts';
+import { extractArticleWithHtmlRewriter, MAX_ARTICLE_HTML_BYTES, MAX_LD_JSON_BUFFER_CHARS } from '../../../functions/api/[[path]].ts';
 import {
   checkApiOrigin,
   fetchPublicWithRedirects,
@@ -438,6 +438,74 @@ describe('handleMediaTranscript (Podcasting 2.0 formats)', () => {
     assert.equal((await handleMediaTranscript('https://example.org/c.vtt', depsWithType('text/vtt'))).status, 200);
     assert.equal((await handleMediaTranscript('https://example.org/a.html', depsWithType('text/html'))).status, 502);
     assert.equal((await handleMediaTranscript('https://example.org/a.xml', depsWithType('application/xml'))).status, 502);
+  });
+});
+
+describe('extractArticleWithHtmlRewriter JSON-LD paywall scan', () => {
+  // Minimal streaming HTMLRewriter stand-in: only drives
+  // script[type="application/ld+json"] handlers, feeding text in chunks.
+  class StreamingMockHTMLRewriter {
+    private handlers: Record<string, { element?: (el: never) => void; text?: (chunk: { text: string; lastInTextNode: boolean }) => void }> = {};
+    on(selector: string, handlers: typeof this.handlers[string]) {
+      this.handlers[selector] = handlers;
+      return this;
+    }
+    transform(response: Response): Response {
+      // Real HTMLRewriter.transform returns a Response synchronously; drive
+      // the handlers when the body is actually read.
+      const handlers = this.handlers['script[type="application/ld+json"]'];
+      return new Response(new ReadableStream<Uint8Array>({
+        start: controller => {
+          void response.text().then(html => {
+            if (handlers) {
+              for (const match of html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)) {
+                let endTag: (() => void) | undefined;
+                handlers.element?.({
+                  getAttribute: () => null,
+                  onEndTag: (cb: () => void) => { endTag = cb; },
+                } as never);
+                const content = match[1] ?? '';
+                for (let i = 0; i < content.length; i += 8192) {
+                  handlers.text?.({ text: content.slice(i, i + 8192), lastInTextNode: i + 8192 >= content.length });
+                }
+                endTag?.();
+              }
+            }
+            controller.enqueue(new TextEncoder().encode(html));
+            controller.close();
+          });
+        },
+      }), { status: response.status, headers: response.headers });
+    }
+  }
+
+  it('detects a paywall marker beyond 32 KiB but within 128 KiB of JSON-LD', async () => {
+    assert.equal(MAX_LD_JSON_BUFFER_CHARS, 131_072);
+    const origRewriter = (globalThis as Record<string, unknown>).HTMLRewriter;
+    (globalThis as Record<string, unknown>).HTMLRewriter = StreamingMockHTMLRewriter;
+    try {
+      const filler = 'x'.repeat(40_000);
+      const html = `<html><head><script type="application/ld+json">{"description":"${filler}","isAccessibleForFree":false}</script></head><body><p>Teaser</p></body></html>`;
+      const res = await extractArticleWithHtmlRewriter(new Response(html, { headers: { 'Content-Type': 'text/html' } }), 'https://example.org/deep-paywall');
+      assert.equal(res.blockedWall, true);
+      assert.equal(res.unavailable, true);
+    } finally {
+      if (origRewriter === undefined) delete (globalThis as Record<string, unknown>).HTMLRewriter;
+      else (globalThis as Record<string, unknown>).HTMLRewriter = origRewriter;
+    }
+  });
+
+  it('leaves articles without a paywall marker untouched', async () => {
+    const origRewriter = (globalThis as Record<string, unknown>).HTMLRewriter;
+    (globalThis as Record<string, unknown>).HTMLRewriter = StreamingMockHTMLRewriter;
+    try {
+      const html = `<html><head><script type="application/ld+json">{"isAccessibleForFree":true}</script></head><body><p>Teaser</p></body></html>`;
+      const res = await extractArticleWithHtmlRewriter(new Response(html, { headers: { 'Content-Type': 'text/html' } }), 'https://example.org/free');
+      assert.equal(res.blockedWall, undefined);
+    } finally {
+      if (origRewriter === undefined) delete (globalThis as Record<string, unknown>).HTMLRewriter;
+      else (globalThis as Record<string, unknown>).HTMLRewriter = origRewriter;
+    }
   });
 });
 

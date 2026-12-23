@@ -28,6 +28,10 @@ declare class HTMLRewriter {
 }
 
 export const MAX_ARTICLE_HTML_BYTES = 2 * 1024 * 1024;
+// JSON-LD paywall markers can sit deep in large structured-data blocks;
+// scanning only the first 32 KiB missed them. Only this inspection buffer
+// grows; the hard HTML limit stays MAX_ARTICLE_HTML_BYTES.
+export const MAX_LD_JSON_BUFFER_CHARS = 131_072; // 128 KiB
 const MAX_ACTIVE_BLOCK_CHARS = 16_384;
 const MAX_EXTRACTED_BLOCKS = 300;
 
@@ -122,7 +126,7 @@ export async function extractArticleWithHtmlRewriter(
         });
       },
       text(chunk) {
-        if (insideLdJson && ldJsonBuffer.length < 32_768) {
+        if (insideLdJson && ldJsonBuffer.length < MAX_LD_JSON_BUFFER_CHARS) {
           ldJsonBuffer += chunk.text;
         }
       },
