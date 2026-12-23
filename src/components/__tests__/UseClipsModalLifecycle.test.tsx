@@ -1,5 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import { useEffect, useRef, type RefObject } from 'react';
+import { render, waitFor } from '@testing-library/react';
+import { useEffect, useRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { useClipsModalLifecycle } from '../media/useClipsModalLifecycle';
 
