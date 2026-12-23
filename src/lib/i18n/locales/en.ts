@@ -394,6 +394,7 @@ export const EN: Dictionary = {
   ttsVoiceLabel: 'Voice',
   ttsModelLabel: 'Speech model',
   ttsTestVoice: 'Test voice',
+  secretStorageErrorWarning: 'Secure key storage is unavailable. Keys are kept only for this session and are not saved permanently.',
   ttsTesting: 'Generating voice…',
   ttsUseMainKeyHint: 'Leave blank to reuse the API key above.',
   ttsFallbackHint: 'Cloud voice unavailable — using device voice.',

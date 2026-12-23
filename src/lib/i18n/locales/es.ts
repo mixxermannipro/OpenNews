@@ -394,6 +394,7 @@ export const ES: Dictionary = {
   ttsVoiceLabel: 'Voz',
   ttsModelLabel: 'Modelo de voz',
   ttsTestVoice: 'Probar voz',
+  secretStorageErrorWarning: 'El almacenamiento seguro de claves no está disponible. Las claves se conservan solo durante esta sesión y no se guardan de forma permanente.',
   ttsTesting: 'Generando voz…',
   ttsUseMainKeyHint: 'Déjalo vacío para reutilizar la clave API superior.',
   ttsFallbackHint: 'Voz en la nube no disponible — usando voz local.',
