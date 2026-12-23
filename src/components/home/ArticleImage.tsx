@@ -14,6 +14,35 @@ interface ArticleImageProps {
   height?: number;
 }
 
+// Hosts whose CDN rejected `no-referrer` loads (referrer-checking CDNs):
+// remember them across mounts so the next image from the same host starts
+// directly with `strict-origin-when-cross-origin` instead of downloading
+// once, failing, and downloading again.
+const strictOriginHosts = new Set<string>();
+
+function hostOf(src?: string): string | null {
+  if (!src) return null;
+  try {
+    return new URL(src).host;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberStrictOriginHost(src?: string): void {
+  const host = hostOf(src);
+  if (host) strictOriginHosts.add(host);
+}
+
+export function hostNeedsStrictOrigin(src?: string): boolean {
+  const host = hostOf(src);
+  return Boolean(host && strictOriginHosts.has(host));
+}
+
+export function clearStrictOriginHostCache(): void {
+  strictOriginHosts.clear();
+}
+
 const YOUTUBE_HQ_THUMB = /^(https:\/\/i\d?\.ytimg\.com\/vi\/[A-Za-z0-9_-]{11})\/hqdefault\.jpg(\?.*)?$/i;
 
 function resolveThumbnailCandidates(src?: string): { primary?: string; fallback?: string } {
@@ -49,7 +78,9 @@ export const ArticleImage: React.FC<ArticleImageProps> = ({
   const { primary, fallback } = resolveThumbnailCandidates(src);
   const usingFallback = Boolean(fallback && fallbackForSrc === primary);
   const activeSrc = usingFallback ? fallback : primary;
-  const usingRelaxedReferrer = Boolean(activeSrc && relaxedReferrerForSrc === activeSrc);
+  const usingRelaxedReferrer = Boolean(
+    activeSrc && (relaxedReferrerForSrc === activeSrc || hostNeedsStrictOrigin(activeSrc)),
+  );
   const failed = !activeSrc || failedSrc === activeSrc;
   const loaded = Boolean(activeSrc) && loadedSrc === activeSrc;
 
@@ -62,6 +93,7 @@ export const ArticleImage: React.FC<ArticleImageProps> = ({
 
   const handleImageIssue = (isNetworkError = false) => {
     if (isNetworkError && activeSrc && !usingRelaxedReferrer) {
+      rememberStrictOriginHost(activeSrc);
       setRelaxedReferrerForSrc(activeSrc);
       return;
     }
