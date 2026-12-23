@@ -293,6 +293,7 @@ public class OpenNewsAndroidUnitTests {
     }
 
     @Test
+<<<<<<< HEAD
     public void widgetImageCacheThrottlesLastModifiedToSixHours() throws Exception {
         long hour = 60L * 60L * 1000L;
         long now = 1_700_000_000_000L;
@@ -331,6 +332,22 @@ public class OpenNewsAndroidUnitTests {
         assertEquals(2.0f, BriefingSpeech.clampSpeechRate(3.0f), 0.0001f);
         assertEquals(1.25f, BriefingSpeech.clampSpeechRate(1.25f), 0.0001f);
         assertEquals(1.0f, BriefingSpeech.clampSpeechRate(Float.NaN), 0.0001f);
+    }
+
+    @Test
+    public void dailyBriefingParsesStoredTimeWithCorruptionFallback() {
+        assertArrayEquals(new int[] { 7, 30 }, DailyBriefing.parseBriefingTime("07:30"));
+        assertArrayEquals(new int[] { 0, 0 }, DailyBriefing.parseBriefingTime("00:00"));
+        assertArrayEquals(new int[] { 23, 59 }, DailyBriefing.parseBriefingTime("23:59"));
+        assertNull(DailyBriefing.parseBriefingTime(null));
+        assertNull(DailyBriefing.parseBriefingTime(""));
+        assertNull(DailyBriefing.parseBriefingTime("25:99"));
+        assertNull(DailyBriefing.parseBriefingTime("24:00"));
+        assertNull(DailyBriefing.parseBriefingTime("07:60"));
+        assertNull(DailyBriefing.parseBriefingTime("ab:cd"));
+        assertNull(DailyBriefing.parseBriefingTime("7:30"));
+        assertNull(DailyBriefing.parseBriefingTime("07:30:00"));
+        assertNull(DailyBriefing.parseBriefingTime("07-30"));
     }
 
     @Test
