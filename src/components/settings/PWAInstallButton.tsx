@@ -150,7 +150,7 @@ export const PWAUpdateBanner: React.FC = () => {
       <button
         type="button"
         onClick={() => void applyPwaUpdate()}
-        className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-white hover:opacity-90 transition-opacity"
+        className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
       >
         {copy.reload}
       </button>
