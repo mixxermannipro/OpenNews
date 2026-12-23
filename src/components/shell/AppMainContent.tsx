@@ -372,6 +372,7 @@ export function AppMainContent({
               onRetrySource={feeds.handleRetrySource}
               onUpdateAIConfig={ai.updateAIConfig}
               onUpdateTTSConfig={ai.updateTTSConfig}
+              secretStorageError={ai.secretStorageError}
               pushStatus={notifs.pushStatus}
               pushPermissionDenied={notifs.pushPermissionDenied}
               requestingPushPermission={notifs.requestingPushPermission}

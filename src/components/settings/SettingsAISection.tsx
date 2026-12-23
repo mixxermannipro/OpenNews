@@ -10,12 +10,15 @@ interface SettingsAISectionProps {
   aiConfig: AIProviderConfig;
   onUpdateAIConfig: (config: AIProviderConfig) => void;
   onResetAlgorithm: () => void;
+  /** Set on Android when the secure key store is unavailable. */
+  secretStorageError?: boolean;
 }
 
 export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
   aiConfig,
   onUpdateAIConfig,
   onResetAlgorithm,
+  secretStorageError = false,
 }) => {
   const { t } = useI18n();
   const [showAISetup, setShowAISetup] = useState(
@@ -65,6 +68,15 @@ export const SettingsAISection: React.FC<SettingsAISectionProps> = ({
       </section>
 
       <div className="liquid-glass rounded-[26px] p-5 space-y-5">
+        {secretStorageError && (
+          <p
+            role="alert"
+            data-testid="secret-storage-warning"
+            className="rounded-2xl bg-rose-500/10 px-4 py-3 text-sm font-medium text-rose-700 dark:text-rose-400"
+          >
+            {t('secretStorageErrorWarning')}
+          </p>
+        )}
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-500">
             <Bot className="h-5 w-5" aria-hidden="true" />
