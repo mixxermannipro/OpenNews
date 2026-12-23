@@ -242,7 +242,7 @@ export function ReaderSummaryDialog({
                           {t('readerContextLoad')}
                         </button>
                       )}
-                      {contextError && <p className="text-xs text-rose-500">{t('retry')}</p>}
+                      {contextError && <p className="text-xs text-rose-700 dark:text-rose-400">{t('retry')}</p>}
                       {contextBullets && (
                         <ul className="space-y-1.5 pl-4 text-sm list-disc marker:text-[var(--accent)]">
                           {contextBullets.map((item, idx) => <li key={idx}>{item}</li>)}

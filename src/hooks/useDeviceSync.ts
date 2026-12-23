@@ -32,6 +32,24 @@ function loadSyncModule(): Promise<DeviceSyncModule> {
 
 export type DeviceSyncParams = AppStateController;
 
+/**
+ * True when fetching our own hosting peer fails with 503: the server (and
+ * its in-memory SyncHostStore) has restarted, so the persisted hosting
+ * flag is stale and must be reset instead of retried forever.
+ */
+export function isStaleSelfHostingError(
+  err: unknown,
+  peer: SyncPeer,
+  hostingUrl: string,
+  hostingToken: string | undefined,
+): boolean {
+  return Boolean(
+    hostingUrl && hostingToken
+    && peer.url === hostingUrl && peer.token === hostingToken
+    && err instanceof Error && err.message === 'sync-http-503',
+  );
+}
+
 export interface DeviceSyncStatus {
   kind: 'idle' | 'busy' | 'ok' | 'error';
   message: string;
@@ -143,6 +161,13 @@ export function useDeviceSync(controller: AppStateController) {
           }
         } catch (err) {
           lastError = friendlySyncError(err);
+          if (isStaleSelfHostingError(err, peer, hostingUrl, current.hostingToken)) {
+            // The hosting server restarted and lost its in-memory store:
+            // drop the stale hosting flag so we stop self-syncing into 503s.
+            // (No disableSyncHosting call: the server is already gone.)
+            persistSettings({ ...settingsRef.current, hosting: false, hostingToken: undefined, hostingUrl: undefined });
+            setHostingUrl('');
+          }
         }
       }
 

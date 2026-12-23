@@ -15,22 +15,28 @@ export function useClipsModalLifecycle({
   onCloseRef.current = onClose;
   const closedRef = useRef(false);
   const pushedHistoryRef = useRef(false);
+  const historyClosePendingRef = useRef(false);
 
   const requestClose = useCallback((after?: () => void) => {
-    if (closedRef.current) return;
+    if (closedRef.current || historyClosePendingRef.current) return;
+    const dialog = dialogRef.current;
+    if (pushedHistoryRef.current && after) {
+      // Pop the entry pushed on open and let the popstate handler finish
+      // closing (onClose + after). Opening the article synchronously here
+      // would be clobbered by useAppNavigation's popstate restore, which
+      // resets the location from the previous history entry.
+      historyClosePendingRef.current = true;
+      exitActionRef.current = after;
+      if (dialog?.open) dialog.close();
+      window.history.back();
+      return;
+    }
     closedRef.current = true;
     exitActionRef.current = after;
-    const dialog = dialogRef.current;
     if (dialog?.open) dialog.close();
     if (pushedHistoryRef.current) {
       pushedHistoryRef.current = false;
-      if (after) {
-        const nextState = { ...(window.history.state ?? {}) };
-        delete nextState.opennewsClips;
-        window.history.replaceState(nextState, '');
-      } else {
-        window.history.back();
-      }
+      window.history.back();
     }
     onCloseRef.current();
     const pending = exitActionRef.current;
@@ -53,6 +59,7 @@ export function useClipsModalLifecycle({
       if (closedRef.current) return;
       closedRef.current = true;
       pushedHistoryRef.current = false;
+      historyClosePendingRef.current = false;
       onCloseRef.current();
       const pending = exitActionRef.current;
       exitActionRef.current = undefined;

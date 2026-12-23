@@ -226,7 +226,8 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   );
 
   const activeUserRegion: UserRegion = useMemo(() => {
-    if (userRegion && userRegion !== 'INT') return userRegion;
+    // An explicit choice (including 'INT') always wins over the language default.
+    if (userRegion) return userRegion;
     return LANG_DEFAULT_REGION[lang] ?? 'DE';
   }, [userRegion, lang]);
 
@@ -1037,7 +1038,11 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                                     ? 'text-rose-700 dark:text-rose-400'
                                     : (CATEGORY_TEXT_STYLES[article.category] || 'text-[var(--accent)]');
                                   return (
-                                    <li key={article.id}>
+                                    <li
+                                      key={article.id}
+                                      data-story-id={article.id}
+                                      className={focusedStoryId === article.id ? 'ring-2 ring-inset ring-[var(--accent)]' : undefined}
+                                    >
                                       <button
                                         type="button"
                                         onClick={() => openFromFeed(article)}

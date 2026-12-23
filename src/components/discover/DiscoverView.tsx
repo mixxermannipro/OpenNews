@@ -550,7 +550,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               </div>
             )}
 
-            {curated.length === 0 && (
+            {/* DiscoverSearch already shows an empty-feed notice when there
+                are no articles at all; only show this topic empty state
+                when articles exist but none match the current topic. */}
+            {articles.length > 0 && curated.length === 0 && (
               <ViewStatus
                 title={t('discoverEmptyTopic')}
                 action={

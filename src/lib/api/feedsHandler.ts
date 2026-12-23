@@ -17,6 +17,10 @@ import { BROWSER_RETRY_USER_AGENT, type ApiResult, type ApiRuntimeDeps } from '.
 
 export type FeedErrorKind = 'timeout' | 'rate-limited' | 'http' | 'network' | 'invalid';
 
+/** Per-feed timeout on the server; tuned against the client batch timeout
+ *  (FEED_BATCH_TIMEOUT_MS) so slow batches do not time out client-side. */
+export const FEED_FETCH_TIMEOUT_MS = 4_500;
+
 function classifyFetchError(error: unknown): FeedErrorKind {
   if (error instanceof Error && (error.name === 'TimeoutError' || /timeout|timed out/i.test(error.message))) {
     return 'timeout';
@@ -146,7 +150,7 @@ export async function handleFeedsFetch(
       };
 
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5500);
+      const timeout = setTimeout(() => controller.abort(), FEED_FETCH_TIMEOUT_MS);
       const onOuterAbort = () => controller.abort();
       options.signal?.addEventListener('abort', onOuterAbort, { once: true });
       try {

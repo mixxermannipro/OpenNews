@@ -75,6 +75,43 @@ describe('HomeView', () => {
     expect(onSelectCategory).toHaveBeenCalledWith('Neueste');
   });
 
+  it('exposes focusStories rows as data-story-id targets for j/k navigation', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const stories: HomeStory[] = [
+      makeStory('s1', 'Leitartikel zur Europawahl', 'Politik'),
+      makeStory('s2', 'Durchbruch bei Batterietechnik', 'Technologie'),
+      makeStory('s3', 'Konzertsaal eröffnet Saison', 'Kultur'),
+      makeStory('s4', 'Forschungsteam meldet Fortschritt', 'Wissenschaft'),
+    ];
+
+    render(
+      <I18nProvider lang="de">
+        <HomeView
+          stories={stories}
+          hasActiveSources={true}
+          showHero={true}
+          selectedCategory="Heute"
+          onSelectCategory={vi.fn()}
+          profile={createDefaultProfile()}
+          isLoading={false}
+          onRefresh={async () => {}}
+          onOpenSources={vi.fn()}
+          onApplyStarterPack={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onToggleBookmark={vi.fn()}
+          onToggleLike={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(document.querySelector('[data-story-id="s2"]')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'j' });
+    fireEvent.keyDown(window, { key: 'j' });
+    const row = document.querySelector('[data-story-id="s2"]');
+    expect(row).toBeInTheDocument();
+    expect(row?.querySelector('button')).toHaveFocus();
+  });
+
   it('shows empty state with starter packs when no sources are active', () => {
     const onOpenSources = vi.fn();
     render(
@@ -229,5 +266,40 @@ describe('HomeView', () => {
     expect(screen.getByTestId('free-only-toggle')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByText('(S+) Exklusiv-Analyse zur Haushaltslage')).not.toBeInTheDocument();
     expect(screen.getByText('Freier Bericht zu Infrastruktur')).toBeInTheDocument();
+  });
+
+  it('respects an explicit INT region instead of the language default', () => {
+    const stories: HomeStory[] = [
+      makeStory('s1', 'Bundestag beschließt Gesetz für Deutschland', 'Politik'),
+      makeStory('s2', 'Nationalrat in Wien berät über neues Budget', 'Politik'),
+    ];
+    render(
+      <I18nProvider lang="de">
+        <HomeView
+          stories={stories}
+          hasActiveSources={true}
+          showHero={true}
+          selectedCategory="Heute"
+          onSelectCategory={vi.fn()}
+          profile={createDefaultProfile()}
+          isLoading={false}
+          onRefresh={async () => {}}
+          onOpenSources={vi.fn()}
+          onApplyStarterPack={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onToggleBookmark={vi.fn()}
+          onToggleLike={vi.fn()}
+          userRegion="INT"
+        />
+      </I18nProvider>,
+    );
+
+    const regionPill = screen.getByRole('button', { name: 'International' });
+    expect(regionPill).toHaveAttribute('data-region-filter', 'INT');
+    expect(screen.queryByRole('button', { name: 'Deutschland' })).not.toBeInTheDocument();
+
+    fireEvent.click(regionPill);
+    expect(screen.getByText('Bundestag beschließt Gesetz für Deutschland')).toBeInTheDocument();
+    expect(screen.getByText('Nationalrat in Wien berät über neues Budget')).toBeInTheDocument();
   });
 });
