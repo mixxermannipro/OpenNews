@@ -316,6 +316,24 @@ public class OpenNewsAndroidUnitTests {
     }
 
     @Test
+    public void briefingSpeechClampsPositionAndSpeechRate() {
+        assertEquals(0, BriefingSpeech.clampPosition(-5, 10));
+        assertEquals(0, BriefingSpeech.clampPosition(0, 10));
+        assertEquals(4, BriefingSpeech.clampPosition(4, 10));
+        assertEquals(10, BriefingSpeech.clampPosition(10, 10));
+        assertEquals(10, BriefingSpeech.clampPosition(42, 10));
+        assertEquals(0, BriefingSpeech.clampPosition(3, 0));
+        assertEquals(0, BriefingSpeech.clampPosition(3, -1));
+
+        assertEquals(0.5f, BriefingSpeech.clampSpeechRate(0.5f), 0.0001f);
+        assertEquals(2.0f, BriefingSpeech.clampSpeechRate(2.0f), 0.0001f);
+        assertEquals(0.5f, BriefingSpeech.clampSpeechRate(0.1f), 0.0001f);
+        assertEquals(2.0f, BriefingSpeech.clampSpeechRate(3.0f), 0.0001f);
+        assertEquals(1.25f, BriefingSpeech.clampSpeechRate(1.25f), 0.0001f);
+        assertEquals(1.0f, BriefingSpeech.clampSpeechRate(Float.NaN), 0.0001f);
+    }
+
+    @Test
     public void safeHttpBlocksUlaCgnatUserinfoAndInfraPorts() {
         assertFalse(SafeHttp.isPublicHost("100.64.0.1"));
         assertFalse(SafeHttp.isPublicHost("198.18.0.1"));

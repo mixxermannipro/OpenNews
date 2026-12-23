@@ -15,6 +15,7 @@ public class BriefingSpeech extends Plugin {
     private boolean ready;
     private PluginCall pending;
     private String pendingText;
+    private float pendingRate = 1.0f;
     private Locale pendingLocale = Locale.GERMANY;
     private boolean paused;
     private int position;
@@ -26,6 +27,15 @@ public class BriefingSpeech extends Plugin {
         Activity activity = getActivity();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         activity.runOnUiThread(task);
+    }
+
+    static int clampPosition(int position, int textLength) {
+        return Math.max(0, Math.min(position, Math.max(0, textLength)));
+    }
+
+    static float clampSpeechRate(float rate) {
+        if (Float.isNaN(rate)) return 1.0f;
+        return Math.max(0.5f, Math.min(2.0f, rate));
     }
 
     private static Locale resolveLocale(String code) {
@@ -49,18 +59,22 @@ public class BriefingSpeech extends Plugin {
             return;
         }
         Locale requestedLocale = resolveLocale(call.getString("language", ""));
+        float requestedRate = clampSpeechRate(call.getFloat("rate", 1.0f));
         runOnActiveUiThread(() -> {
             stopPending();
             pending = call;
             pendingText = text;
+            pendingRate = requestedRate;
             pendingLocale = requestedLocale;
             if (ready) {
                 engine.setLanguage(pendingLocale);
+                engine.setSpeechRate(pendingRate);
                 startSpeech();
             } else if (engine == null) {
                 engine = new TextToSpeech(getContext(), status -> runOnActiveUiThread(() -> {
                     if (engine == null) return;
                     int langResult = status == TextToSpeech.SUCCESS ? engine.setLanguage(pendingLocale) : TextToSpeech.LANG_NOT_SUPPORTED;
+                    if (status == TextToSpeech.SUCCESS) engine.setSpeechRate(pendingRate);
                     if (status != TextToSpeech.SUCCESS || (langResult < 0 && engine.setLanguage(Locale.getDefault()) < 0)) {
                         if (pending != null) pending.reject("Systemstimme nicht verfügbar.");
                         pending = null;
@@ -86,7 +100,15 @@ public class BriefingSpeech extends Plugin {
     }
 
     private void startSpeech() {
-        if (pending == null || paused || !ready || engine == null) return;
+        if (pending == null || paused || !ready || engine == null || pendingText == null) return;
+        // OEM engines can report positions outside [0, length]; clamping
+        // prevents StringIndexOutOfBoundsException on the main thread.
+        position = clampPosition(position, pendingText.length());
+        if (position >= pendingText.length()) {
+            pending.resolve();
+            pending = null;
+            return;
+        }
         utteranceStart = position;
         utteranceId = "briefing-" + (++sequence);
         if (engine.speak(pendingText.substring(position), TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.ERROR) {
