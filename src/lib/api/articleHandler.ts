@@ -27,7 +27,7 @@ export async function handleMediaTranscript(targetUrl: string, deps: ApiRuntimeD
     if (
       !response.ok
       || !finalUrl.startsWith('https://')
-      || !/^(text\/(vtt|plain)|application\/(x-subrip|octet-stream))(;|$)/i.test(type)
+      || !/^(text\/(vtt|plain|srt)|application\/(x-subrip|octet-stream|json|srt))(;|$)/i.test(type)
     ) {
       await response.body?.cancel();
       return { status: 502, body: null, kind: 'empty' };
