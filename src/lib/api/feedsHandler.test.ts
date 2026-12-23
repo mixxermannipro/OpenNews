@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { handleFeedsFetch, type FeedCacheEntry } from './feedsHandler';
+import { FEED_FETCH_TIMEOUT_MS, handleFeedsFetch, type FeedCacheEntry } from './feedsHandler';
 import type { ApiRuntimeDeps } from './types';
 import type { NewsSource } from '../../types/news';
 
@@ -71,6 +71,12 @@ test('Retry-After HTTP-date is converted to seconds', async () => {
   assert.equal(status.ok, false);
   assert.equal(status.status, 503);
   assert.ok((status.retryAfterSeconds ?? 0) > 60 && (status.retryAfterSeconds ?? 999) <= 90, JSON.stringify(status));
+});
+
+test('per-feed timeout is tuned below the client batch timeout', () => {
+  // Client batches allow FEED_BATCH_TIMEOUT_MS (18s); a single feed must
+  // give up well before that at concurrency 5.
+  assert.equal(FEED_FETCH_TIMEOUT_MS, 4_500);
 });
 
 test('timeouts and network errors are classified distinctly', async () => {
