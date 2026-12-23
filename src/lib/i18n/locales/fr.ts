@@ -394,6 +394,7 @@ export const FR: Dictionary = {
   ttsVoiceLabel: 'Voix',
   ttsModelLabel: 'Modèle vocal',
   ttsTestVoice: 'Tester la voix',
+  secretStorageErrorWarning: 'Le stockage sécurisé des clés est indisponible. Les clés ne sont conservées que pour cette session et ne sont pas enregistrées durablement.',
   ttsTesting: 'Génération vocale…',
   ttsUseMainKeyHint: 'Laissez vide pour réutiliser la clé API ci-dessus.',
   ttsFallbackHint: 'Voix cloud indisponible — voix locale activée.',

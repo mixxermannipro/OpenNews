@@ -412,6 +412,7 @@ export const DE = {
   ttsVoiceLabel: 'Stimme',
   ttsModelLabel: 'Sprachmodell',
   ttsTestVoice: 'Stimme testen',
+  secretStorageErrorWarning: 'Der sichere Schlüssel-Speicher ist nicht verfügbar. Schlüssel werden nur für diese Sitzung gehalten und nicht dauerhaft gespeichert.',
   ttsTesting: 'Erzeuge Stimme…',
   ttsUseMainKeyHint: 'Leer lassen, um den API-Key von oben mitzunutzen.',
   ttsFallbackHint: 'Cloud-Stimme nicht erreichbar — Systemstimme aktiv.',
