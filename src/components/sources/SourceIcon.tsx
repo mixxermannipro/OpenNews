@@ -31,7 +31,7 @@ export function SourceIcon({
       {source.shortCode}
       {!source.isCustom && !failed && (
         <img
-          src={`/source-icons/${brand}.png`}
+          src={`${import.meta.env.BASE_URL}source-icons/${brand}.png`}
           alt=""
           width={40}
           height={40}
