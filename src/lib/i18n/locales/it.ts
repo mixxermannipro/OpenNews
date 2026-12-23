@@ -394,6 +394,7 @@ export const IT: Dictionary = {
   ttsVoiceLabel: 'Voce',
   ttsModelLabel: 'Modello vocale',
   ttsTestVoice: 'Prova voce',
+  secretStorageErrorWarning: 'Archiviazione sicura delle chiavi non disponibile. Le chiavi vengono conservate solo per questa sessione e non vengono salvate in modo permanente.',
   ttsTesting: 'Generazione voce…',
   ttsUseMainKeyHint: 'Lascia vuoto per riutilizzare la chiave API sopra.',
   ttsFallbackHint: 'Voce cloud non disponibile — voce locale attiva.',

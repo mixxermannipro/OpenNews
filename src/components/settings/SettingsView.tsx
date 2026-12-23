@@ -70,6 +70,7 @@ interface SettingsViewProps {
   onRetrySource?: (source: NewsSource) => Promise<void> | void;
   onUpdateAIConfig: (config: AIProviderConfig) => void;
   onUpdateTTSConfig: (config: TTSProviderConfig) => void;
+  secretStorageError?: boolean;
   onUpdateNotifications: (next: NotificationSettings) => void;
   onSendTestNotification: () => void;
   onResetAlgorithm: () => void;
@@ -114,6 +115,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRetrySource,
   onUpdateAIConfig,
   onUpdateTTSConfig,
+  secretStorageError = false,
   onUpdateNotifications,
   onSendTestNotification,
   onResetAlgorithm,
@@ -230,6 +232,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           aiConfig={aiConfig}
           onUpdateAIConfig={onUpdateAIConfig}
           onResetAlgorithm={onResetAlgorithm}
+          secretStorageError={secretStorageError}
         />
       )}
 
