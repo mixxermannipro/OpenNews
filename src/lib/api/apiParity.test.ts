@@ -12,6 +12,8 @@ import {
   redactSecrets,
 } from './index.ts';
 import { handlePagesApiRequest } from './pagesApi.ts';
+import { handleMediaTranscript } from './articleHandler.ts';
+import type { ApiRuntimeDeps } from './types.ts';
 
 interface AdapterCallResult {
   status: number;
@@ -409,6 +411,33 @@ describe('extractArticleWithHtmlRewriter (Pages HTMLRewriter path)', () => {
         (globalThis as Record<string, unknown>).HTMLRewriter = origRewriter;
       }
     }
+  });
+});
+
+describe('handleMediaTranscript (Podcasting 2.0 formats)', () => {
+  const depsWithType = (contentType: string, body = '1\n00:00:01,000 --> 00:00:02,000\nHallo'): ApiRuntimeDeps => ({
+    fetchPublic: async () => new Response(body, { status: 200, headers: { 'Content-Type': contentType } }),
+    readPublicText: async response => response.text(),
+  });
+
+  it('accepts Podcasting 2.0 application/json, application/srt and text/srt transcripts', async () => {
+    for (const contentType of [
+      'application/json',
+      'application/json; charset=utf-8',
+      'application/srt',
+      'text/srt',
+      'text/srt; charset=utf-8',
+    ]) {
+      const res = await handleMediaTranscript('https://example.org/transcript', depsWithType(contentType));
+      assert.equal(res.status, 200, contentType);
+      assert.equal(res.body, '1\n00:00:01,000 --> 00:00:02,000\nHallo');
+    }
+  });
+
+  it('keeps accepting WebVTT and rejects unknown content types', async () => {
+    assert.equal((await handleMediaTranscript('https://example.org/c.vtt', depsWithType('text/vtt'))).status, 200);
+    assert.equal((await handleMediaTranscript('https://example.org/a.html', depsWithType('text/html'))).status, 502);
+    assert.equal((await handleMediaTranscript('https://example.org/a.xml', depsWithType('application/xml'))).status, 502);
   });
 });
 
