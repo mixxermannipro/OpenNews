@@ -24,13 +24,10 @@ export function useClipsModalLifecycle({
     if (dialog?.open) dialog.close();
     if (pushedHistoryRef.current) {
       pushedHistoryRef.current = false;
-      if (after) {
-        const nextState = { ...(window.history.state ?? {}) };
-        delete nextState.opennewsClips;
-        window.history.replaceState(nextState, '');
-      } else {
-        window.history.back();
-      }
+      // Pop the entry pushed on open, also when closing to open an article:
+      // replaceState only cleared the flag and left a stale duplicate entry
+      // in the history stack. The popstate handler is guarded by closedRef.
+      window.history.back();
     }
     onCloseRef.current();
     const pending = exitActionRef.current;
