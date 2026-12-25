@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type PointerEvent, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type PointerEvent, type RefObject } from 'react';
 import {
   DOCK_DRAG_THRESHOLD_PX,
   isPointOutsideCancelZone,
@@ -29,8 +29,10 @@ interface GestureState {
   cancelled: boolean;
   lastHapticIndex: number;
   metrics: DockMetrics;
-  suppressNextClick: boolean;
 }
+
+/** Suppress synthetic click events arriving late after pointerup on slow CPUs. */
+const CLICK_SUPPRESS_WINDOW_MS = 450;
 
 const EMPTY_METRICS: DockMetrics = {
   left: 0,
@@ -58,7 +60,7 @@ export function MobileDock({
 }) {
   const safeActiveIndex = Math.min(Math.max(0, activeIndex), Math.max(0, items.length - 1));
   const dockRef = useRef<HTMLDivElement | null>(null);
-  const suppressTimerRef = useRef<number | null>(null);
+  const lastPointerUpAtRef = useRef<number | null>(null);
   const [pressed, setPressed] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
@@ -73,16 +75,7 @@ export function MobileDock({
     cancelled: false,
     lastHapticIndex: safeActiveIndex,
     metrics: EMPTY_METRICS,
-    suppressNextClick: false,
   });
-
-  useEffect(() => {
-    return () => {
-      if (suppressTimerRef.current !== null) {
-        window.clearTimeout(suppressTimerRef.current);
-      }
-    };
-  }, []);
 
   useLayoutEffect(() => {
     const dockEl = dockRef.current;
@@ -150,7 +143,6 @@ export function MobileDock({
       cancelled: false,
       lastHapticIndex: safeActiveIndex,
       metrics,
-      suppressNextClick: false,
     };
 
     setPressed(true);
@@ -211,14 +203,7 @@ export function MobileDock({
     gesture.pointerId = null;
     gesture.isDragging = false;
     gesture.cancelled = false;
-    gesture.suppressNextClick = true;
-    if (suppressTimerRef.current !== null) {
-      window.clearTimeout(suppressTimerRef.current);
-    }
-    suppressTimerRef.current = window.setTimeout(() => {
-      suppressTimerRef.current = null;
-      gestureRef.current.suppressNextClick = false;
-    }, 0);
+    lastPointerUpAtRef.current = performance.now();
 
     endGestureUI();
 
@@ -286,10 +271,18 @@ export function MobileDock({
             <button
               key={id}
               type="button"
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  lastPointerUpAtRef.current = null;
+                }
+              }}
               onClick={() => {
-                if (gestureRef.current.suppressNextClick) {
-                  gestureRef.current.suppressNextClick = false;
-                  return;
+                const lastPointerUpAt = lastPointerUpAtRef.current;
+                if (lastPointerUpAt !== null) {
+                  if (performance.now() - lastPointerUpAt < CLICK_SUPPRESS_WINDOW_MS) {
+                    return;
+                  }
+                  lastPointerUpAtRef.current = null;
                 }
                 action({ via: 'tap' });
               }}
