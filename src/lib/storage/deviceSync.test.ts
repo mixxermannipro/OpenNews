@@ -17,13 +17,16 @@ import {
   serializeSyncDocument,
   setSyncHttpTransportForTests,
   stripSyncSecrets,
+  SYNC_MAX_LIKED_ARTICLES,
+  SYNC_MAX_QUEUE_ARTICLES,
+  SYNC_MAX_READ_ARTICLES,
   SYNC_TOMBSTONE_TTL_MS,
   type SyncDocument,
   type SyncStateInput,
 } from './deviceSync.ts';
 import { SyncHostStore } from '../api/syncHostStore.ts';
 import { DEFAULT_PREFERENCES } from './preferences.ts';
-import type { NewsSource } from '../../types/news.ts';
+import type { NewsArticle, NewsSource } from '../../types/news.ts';
 
 const source = (overrides: Partial<NewsSource> = {}): NewsSource => ({
   id: 'ts',
@@ -155,7 +158,7 @@ describe('device sync without cloud', () => {
     assert.deepEqual(materialized.dislikedIds, []);
   });
 
-  it('merges weights by max and read status as union, and never contains API keys', () => {
+  it('merges weights deterministically by timestamp/deviceId, keeps counters as max and read status as union, and never contains API keys', () => {
     const { ledgerA, ledgerB, stateA, stateB } = twoDeviceDocs();
     const docA = buildLocalSyncDocument(
       {
@@ -187,14 +190,312 @@ describe('device sync without cloud', () => {
       2000,
     );
     const { document } = mergeSyncDocuments(docA, docB, 3000);
+    const reversed = mergeSyncDocuments(docB, docA, 3000).document;
     const materialized = materializeSyncDocument(document);
     assert.deepEqual([...materialized.readIds].sort(), ['r1', 'r2']);
-    assert.equal(materialized.weights.topicWeights.Politik, 3);
+    // Bei gleichem Zeitstempel entscheidet syncWinner deterministisch über deviceId (dev-b > dev-a)
+    assert.equal(materialized.weights.topicWeights.Politik, 1);
+    assert.equal(reversed.weights.topicWeights.Politik, 1);
     assert.equal(materialized.weights.topicWeights.Sport, 4);
     assert.equal(materialized.weights.keywordWeights.klima, 2);
     assert.equal(materialized.weights.totalReadingSeconds, 120);
     assert.equal(document.radioPlayCounts.dlf, 9);
     assert.equal(/apiKey|AIzaSy|sk-/i.test(serializeSyncDocument(document)), false);
+  });
+
+  it('propagates lowered, negative, and removed weights deterministically instead of taking Math.max', () => {
+    const { ledgerA, ledgerB, stateA, stateB } = twoDeviceDocs();
+    const initialA = buildLocalSyncDocument(
+      {
+        ...stateA,
+        profile: {
+          ...stateA.profile,
+          topicWeights: { Politik: 8, Kultur: 5 },
+          sourceWeights: { ts: 6 },
+        },
+      },
+      ledgerA,
+      1000,
+    );
+    const docB = buildLocalSyncDocument(
+      {
+        ...stateB,
+        profile: {
+          ...stateB.profile,
+          topicWeights: { Politik: 8, Kultur: 5 },
+          sourceWeights: { ts: 6 },
+        },
+      },
+      ledgerB,
+      2000,
+    );
+    const ledgerA2 = ledgerFromDocument(initialA, ledgerA, 1500);
+    const updatedA = buildLocalSyncDocument(
+      {
+        ...stateA,
+        profile: {
+          ...stateA.profile,
+          topicWeights: { Politik: 1 }, // abgesenkt; Kultur entfernt
+          sourceWeights: { ts: -2 }, // negativ angepasst
+        },
+      },
+      ledgerA2,
+      3000,
+    );
+
+    const forward = mergeSyncDocuments(updatedA, docB, 4000).document;
+    const backward = mergeSyncDocuments(docB, updatedA, 4000).document;
+    assert.equal(forward.weights.topicWeights.Politik, 1);
+    assert.equal(backward.weights.topicWeights.Politik, 1);
+    assert.equal('Kultur' in forward.weights.topicWeights, false);
+    assert.equal('Kultur' in backward.weights.topicWeights, false);
+    assert.equal(forward.weights.sourceWeights.ts, -2);
+    assert.equal(backward.weights.sourceWeights.ts, -2);
+
+    // Auch Gewicht 0 bleibt erhalten und verliert nicht gegen älteren höheren Wert
+    const ledgerA3 = ledgerFromDocument(forward, ledgerA2, 4000);
+    const zeroedA = buildLocalSyncDocument(
+      {
+        ...stateA,
+        profile: { ...stateA.profile, topicWeights: { Politik: 0 }, sourceWeights: { ts: -2 } },
+      },
+      ledgerA3,
+      5000,
+    );
+    const mergedZero = mergeSyncDocuments(zeroedA, docB, 6000).document;
+    assert.equal(mergedZero.weights.topicWeights.Politik, 0);
+  });
+
+  it('propagates weightsResetAt to clear older weights while preserving newer post-reset adjustments', () => {
+    const { ledgerA, ledgerB, stateA, stateB } = twoDeviceDocs();
+    const initialA = buildLocalSyncDocument(
+      {
+        ...stateA,
+        profile: {
+          ...stateA.profile,
+          topicWeights: { Politik: 9 },
+          sourceLastOpenedAt: { ts: 1000 },
+          sourceFirstSeenAt: { ts: 500 },
+        },
+      },
+      ledgerA,
+      1000,
+    );
+    const ledgerA2 = ledgerFromDocument(initialA, ledgerA, 1500);
+    const resetA = buildLocalSyncDocument(
+      {
+        ...stateA,
+        weightsResetAt: 3000,
+        profile: {
+          ...stateA.profile,
+          topicWeights: {},
+          sourceLastOpenedAt: {},
+          sourceFirstSeenAt: {},
+        },
+      },
+      ledgerA2,
+      3000,
+    );
+
+    const oldB = buildLocalSyncDocument(
+      {
+        ...stateB,
+        profile: {
+          ...stateB.profile,
+          topicWeights: { Politik: 12, Wirtschaft: 4 },
+          sourceLastOpenedAt: { ts: 2000 },
+          sourceFirstSeenAt: { ts: 1200 },
+        },
+      },
+      ledgerB,
+      2000,
+    );
+    const ledgerB2 = ledgerFromDocument(oldB, ledgerB, 2500);
+    const postResetB = buildLocalSyncDocument(
+      {
+        ...stateB,
+        profile: {
+          ...stateB.profile,
+          topicWeights: { Politik: 12, Wirtschaft: 4 },
+          sourceWeights: { dlf: 3 },
+          sourceLastOpenedAt: { ts: 2000, dlf: 4500 },
+          sourceFirstSeenAt: { ts: 1200, dlf: 4200 },
+        },
+      },
+      ledgerB2,
+      4000,
+    );
+
+    const merged = mergeSyncDocuments(resetA, postResetB, 5000).document;
+    const reversed = mergeSyncDocuments(postResetB, resetA, 5000).document;
+    for (const doc of [merged, reversed]) {
+      assert.equal(doc.weights.weightsResetAt, 3000);
+      assert.equal('Politik' in doc.weights.topicWeights, false);
+      assert.equal('Wirtschaft' in doc.weights.topicWeights, false);
+      assert.equal(doc.weights.sourceWeights.dlf, 3);
+      assert.deepEqual(doc.weights.sourceLastOpenedAt, { dlf: 4500 });
+      assert.deepEqual(doc.weights.sourceFirstSeenAt, { dlf: 4200 });
+    }
+
+    // Ein drittes, länger offline gewesenes Gerät mit älteren Gewichten darf sie nach Persistenz nicht wiederbeleben
+    const ledgerAfterReset = ledgerFromDocument(merged, ledgerA2, 5000);
+    const docAfterSync = buildLocalSyncDocument(
+      {
+        ...stateA,
+        profile: {
+          ...stateA.profile,
+          topicWeights: {},
+          sourceWeights: { dlf: 3 },
+          sourceLastOpenedAt: { dlf: 4500 },
+          sourceFirstSeenAt: { dlf: 4200 },
+        },
+      },
+      ledgerAfterReset,
+      6000,
+    );
+    const lateOldC = buildLocalSyncDocument(
+      { ...stateB, profile: { ...stateB.profile, topicWeights: { Sport: 7 } } },
+      createSyncLedger('dev-c', 'Gerät C'),
+      2500,
+    );
+    const afterLateSync = mergeSyncDocuments(docAfterSync, lateOldC, 7000).document;
+    assert.equal('Sport' in afterLateSync.weights.topicWeights, false);
+    assert.equal(afterLateSync.weights.sourceWeights.dlf, 3);
+  });
+
+  it('stays backward compatible when merging with a legacy document without weightEntries or article snapshots', () => {
+    const { ledgerA, stateA } = twoDeviceDocs();
+    const docA = buildLocalSyncDocument(
+      {
+        ...stateA,
+        profile: { ...stateA.profile, topicWeights: { Politik: 2 } },
+      },
+      ledgerA,
+      3000,
+    );
+    const legacyRaw = JSON.parse(serializeSyncDocument(docA)) as Record<string, unknown>;
+    legacyRaw.deviceId = 'dev-legacy';
+    legacyRaw.exportedAt = 2000;
+    delete legacyRaw.likedArticles;
+    delete legacyRaw.queueArticles;
+    delete legacyRaw.readArticles;
+    const legacyWeights = legacyRaw.weights as Record<string, unknown>;
+    delete legacyWeights.weightEntries;
+    delete legacyWeights.weightsResetAt;
+    delete legacyWeights.weightsResetDeviceId;
+    legacyWeights.topicWeights = { Politik: 10, Sport: 4 };
+
+    const parsedLegacy = parseSyncDocument(JSON.stringify(legacyRaw));
+    assert.ok(parsedLegacy);
+    assert.equal(parsedLegacy.weights.weightEntries, undefined);
+
+    const merged = mergeSyncDocuments(docA, parsedLegacy, 4000).document;
+    assert.equal(merged.weights.topicWeights.Politik, 2);
+    assert.equal(merged.weights.topicWeights.Sport, 4);
+
+    // Ein Reset auf Gerät A verwirft auch Legacy-Gewichte mit älterem exportedAt
+    const resetA = buildLocalSyncDocument(
+      { ...stateA, weightsResetAt: 2500, profile: { ...stateA.profile, topicWeights: {} } },
+      ledgerA,
+      2500,
+    );
+    const mergedReset = mergeSyncDocuments(resetA, parsedLegacy, 4000).document;
+    assert.deepEqual(mergedReset.weights.topicWeights, {});
+  });
+
+  it('preserves full metadata for likedArticles, queueArticles, and readArticles within bounds and strips contentHtml', () => {
+    const makeArticle = (id: string, dayOffset: number): NewsArticle => ({
+      id,
+      sourceId: 'ts',
+      sourceName: 'Tagesschau',
+      sourceShortCode: 'TS',
+      sourceColor: '#003366',
+      title: `Titel ${id}`,
+      summary: `Kurz ${id}`,
+      paragraphs: [`Absatz ${id}`],
+      contentHtml: '<p>raw html</p>',
+      link: `https://www.tagesschau.de/${id}`,
+      category: 'Politik',
+      publishedAt: new Date(Date.UTC(2026, 10, 1) + dayOffset * 60_000).toISOString(),
+      readingTimeMin: 4,
+      keywords: ['politik'],
+      author: `Autor ${id}`,
+      imageUrl: `https://www.tagesschau.de/img/${id}.jpg`,
+    });
+
+    const { ledgerA, ledgerB, stateA, stateB } = twoDeviceDocs();
+    const docA = buildLocalSyncDocument(
+      {
+        ...stateA,
+        likedArticles: [makeArticle('l-1', 1)],
+        queueArticles: [makeArticle('q-1', 2)],
+        readArticles: [makeArticle('r-1', 3)],
+        profile: { ...stateA.profile, likedIds: ['l-1'], readIds: ['r-1'] },
+        readingQueueIds: ['q-1'],
+      },
+      ledgerA,
+      2000,
+    );
+    const docB = buildLocalSyncDocument(
+      {
+        ...stateB,
+        likedArticles: [makeArticle('l-2', 4)],
+        queueArticles: [makeArticle('q-2', 5)],
+        readArticles: [makeArticle('r-2', 6)],
+        profile: { ...stateB.profile, likedIds: ['l-2'], readIds: ['r-2'] },
+        readingQueueIds: ['q-2'],
+      },
+      ledgerB,
+      2500,
+    );
+
+    const serialized = serializeSyncDocument(mergeSyncDocuments(docA, docB, 3000).document);
+    const parsed = parseSyncDocument(serialized);
+    assert.ok(parsed);
+    const mat = materializeSyncDocument(parsed);
+    assert.deepEqual(mat.likedArticles?.map(a => a.id).sort(), ['l-1', 'l-2']);
+    assert.deepEqual(mat.queueArticles?.map(a => a.id).sort(), ['q-1', 'q-2']);
+    assert.deepEqual(mat.readArticles?.map(a => a.id).sort(), ['r-1', 'r-2']);
+    assert.equal(mat.likedArticles?.find(a => a.id === 'l-1')?.author, 'Autor l-1');
+    assert.equal(mat.queueArticles?.find(a => a.id === 'q-1')?.imageUrl, 'https://www.tagesschau.de/img/q-1.jpg');
+    assert.equal(mat.readArticles?.find(a => a.id === 'r-2')?.summary, 'Kurz r-2');
+    assert.equal(mat.likedArticles?.find(a => a.id === 'l-1')?.contentHtml, undefined);
+
+    // Begrenzung (bounded snapshots) prüfen
+    const manyLiked = Array.from({ length: SYNC_MAX_LIKED_ARTICLES + 25 }, (_, i) => makeArticle(`l-${i}`, i));
+    const manyQueue = Array.from({ length: SYNC_MAX_QUEUE_ARTICLES + 10 }, (_, i) => makeArticle(`q-${i}`, i));
+    const manyRead = Array.from({ length: SYNC_MAX_READ_ARTICLES + 15 }, (_, i) => makeArticle(`r-${i}`, i));
+    const bounded = buildLocalSyncDocument(
+      { ...stateA, likedArticles: manyLiked, queueArticles: manyQueue, readArticles: manyRead },
+      ledgerA,
+      5000,
+    );
+    assert.equal(Object.keys(bounded.likedArticles ?? {}).length, SYNC_MAX_LIKED_ARTICLES);
+    assert.equal(Object.keys(bounded.queueArticles ?? {}).length, SYNC_MAX_QUEUE_ARTICLES);
+    assert.equal(Object.keys(bounded.readArticles ?? {}).length, SYNC_MAX_READ_ARTICLES);
+    // Neueste Artikel bleiben erhalten
+    assert.ok(bounded.likedArticles?.[`l-${SYNC_MAX_LIKED_ARTICLES + 24}`]);
+    assert.equal(bounded.likedArticles?.['l-0'], undefined);
+  });
+
+  it('ignores prototype pollution keys when merging maps', () => {
+    const { docA, docB } = twoDeviceDocs();
+    const evilA = structuredClone(docA) as SyncDocument;
+    Object.defineProperty(evilA.weights.topicWeights, '__proto__', { value: 99, enumerable: true });
+    Object.defineProperty(evilA.weights.topicWeights, 'constructor', { value: 42, enumerable: true });
+    Object.defineProperty(evilA.weights.topicWeights, 'prototype', { value: 17, enumerable: true });
+    if (evilA.weights.weightEntries?.topicWeights) {
+      Object.defineProperty(evilA.weights.weightEntries.topicWeights, '__proto__', {
+        value: { value: 99, updatedAt: 9999, deviceId: 'evil' },
+        enumerable: true,
+      });
+    }
+    const { document } = mergeSyncDocuments(evilA, docB, 3000);
+    assert.equal(({} as Record<string, unknown>).polluted, undefined);
+    assert.equal(Object.hasOwn(document.weights.topicWeights, '__proto__'), false);
+    assert.equal(Object.hasOwn(document.weights.topicWeights, 'constructor'), false);
+    assert.equal(Object.hasOwn(document.weights.topicWeights, 'prototype'), false);
+    assert.equal(Object.hasOwn(document.weights.weightEntries?.topicWeights ?? {}, '__proto__'), false);
   });
 
   it('rejects tampered documents and strips secrets before sending', () => {

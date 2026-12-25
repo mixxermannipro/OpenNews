@@ -3,6 +3,7 @@ import { fromBase64Url, toBase64Url } from './base64';
 import { sanitizeSmartFeeds } from '../search/smartFeeds';
 import { sanitizeBookmarkCollections } from './bookmarkCollections';
 import {
+  isSafeKey,
   sanitizeAiSettings,
   sanitizeAndroidAuto,
   sanitizeAudioPositions,
@@ -42,6 +43,8 @@ import type {
   SyncSettings,
   SyncStamp,
   SyncStateInput,
+  SyncWeightEntries,
+  SyncWeightMapKey,
   SyncWeights,
 } from './syncTypes';
 import {
@@ -49,6 +52,9 @@ import {
   SYNC_DOCUMENT_VERSION,
   SYNC_LEDGER_STORAGE_KEY,
   SYNC_MAX_DOCUMENT_BYTES,
+  SYNC_MAX_LIKED_ARTICLES,
+  SYNC_MAX_QUEUE_ARTICLES,
+  SYNC_MAX_READ_ARTICLES,
   SYNC_SETTINGS_STORAGE_KEY,
   SYNC_TOMBSTONE_TTL_MS,
   createDeviceId,
@@ -60,6 +66,9 @@ export {
   SYNC_DOCUMENT_VERSION,
   SYNC_LEDGER_STORAGE_KEY,
   SYNC_MAX_DOCUMENT_BYTES,
+  SYNC_MAX_LIKED_ARTICLES,
+  SYNC_MAX_QUEUE_ARTICLES,
+  SYNC_MAX_READ_ARTICLES,
   SYNC_SETTINGS_STORAGE_KEY,
   SYNC_TOMBSTONE_TTL_MS,
   createDeviceId,
@@ -79,8 +88,18 @@ export type {
   SyncSettings,
   SyncStamp,
   SyncStateInput,
+  SyncWeightEntries,
+  SyncWeightMapKey,
   SyncWeights,
 };
+
+const WEIGHT_MAP_KEYS: readonly SyncWeightMapKey[] = [
+  'topicWeights',
+  'sourceWeights',
+  'keywordWeights',
+  'formatWeights',
+  'regionWeights',
+];
 
 /**
  * Geräte-Abgleich ohne Cloud (Issue #273).
@@ -90,7 +109,8 @@ export type {
  * - Skalare Abschnitte (Einstellungen): die neuere Änderung gewinnt.
  * - Listen (Quellen, Lesezeichen, Likes …): je Eintrag gewinnt der neuere Stand –
  *   inklusive Löschungen (Tombstone = „Lösch-Marker"), damit Gelöschtes nicht wiederkehrt.
- * - Zahlen-Gewichte der Personalisierung: je Schlüssel wird der größere Wert behalten.
+ * - Gewichte der Personalisierung: je Schlüssel gewinnt der neuere Zeitstempel (LWW);
+ *   ein Reset (`weightsResetAt`) verwirft ältere Gewichte. Lesezeiten bleiben monoton (Max).
  * API-Schlüssel sind in einem SyncDocument prinzipiell nicht enthalten.
  */
 
@@ -127,15 +147,102 @@ function deriveEntry<T>(
 ): Record<string, SyncEntry<T>> {
   const result: Record<string, SyncEntry<T>> = {};
   for (const [id, value] of current) {
-    const known = ledger[id];
+    if (!isSafeKey(id)) continue;
+    const known = Object.hasOwn(ledger, id) ? ledger[id] : undefined;
     const fp = fingerprintValue(value);
     result[id] = known && !known.deletedAt && known.fingerprint === fp
       ? { value, updatedAt: known.updatedAt, deviceId: known.deviceId }
       : { value, updatedAt: now, deviceId };
   }
   for (const [id, known] of Object.entries(ledger)) {
-    if (current.has(id)) continue;
+    if (!isSafeKey(id) || current.has(id)) continue;
     result[id] = known.deletedAt
+      ? { value: null, updatedAt: known.updatedAt, deviceId: known.deviceId, deletedAt: known.deletedAt }
+      : { value: null, updatedAt: now, deviceId, deletedAt: now };
+  }
+  return result;
+}
+
+function stripArticleHtml(article: NewsArticle): NewsArticle {
+  if (article.contentHtml === undefined) return article;
+  const { contentHtml: _omit, ...snapshot } = article;
+  return snapshot;
+}
+
+function publishedTime(article: NewsArticle | null): number {
+  if (!article) return 0;
+  const t = Date.parse(article.publishedAt);
+  return Number.isFinite(t) ? t : 0;
+}
+
+function boundArticleEntryMap(
+  entries: Record<string, SyncEntry<NewsArticle>>,
+  maxItems: number,
+): Record<string, SyncEntry<NewsArticle>> {
+  const alive: Array<[string, SyncEntry<NewsArticle>]> = [];
+  const dead: Array<[string, SyncEntry<NewsArticle>]> = [];
+  for (const [id, entry] of Object.entries(entries)) {
+    if (!isSafeKey(id)) continue;
+    if (entry.value === null) dead.push([id, entry]);
+    else alive.push([id, entry]);
+  }
+  const byNewest = (a: [string, SyncEntry<NewsArticle>], b: [string, SyncEntry<NewsArticle>]): number => {
+    const aTime = a[1].value === null ? (a[1].deletedAt ?? a[1].updatedAt) : a[1].updatedAt;
+    const bTime = b[1].value === null ? (b[1].deletedAt ?? b[1].updatedAt) : b[1].updatedAt;
+    if (bTime !== aTime) return bTime - aTime;
+    const dp = publishedTime(b[1].value) - publishedTime(a[1].value);
+    if (dp !== 0) return dp;
+    if (b[1].deviceId !== a[1].deviceId) return b[1].deviceId > a[1].deviceId ? 1 : -1;
+    return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0;
+  };
+  const out: Record<string, SyncEntry<NewsArticle>> = {};
+  for (const [id, entry] of (alive.length > maxItems ? alive.sort(byNewest).slice(0, maxItems) : alive)) {
+    out[id] = entry;
+  }
+  for (const [id, entry] of (dead.length > maxItems ? dead.sort(byNewest).slice(0, maxItems) : dead)) {
+    out[id] = entry;
+  }
+  return out;
+}
+
+function deriveArticleSnapshots(
+  articles: NewsArticle[] | undefined,
+  ledger: Record<string, SyncLedgerEntry> | undefined,
+  deviceId: string,
+  now: number,
+  maxItems: number,
+): Record<string, SyncEntry<NewsArticle>> | undefined {
+  if (articles === undefined) return undefined;
+  const map = new Map<string, NewsArticle>();
+  for (const article of articles) {
+    if (!isSafeKey(article.id) || map.has(article.id)) continue;
+    map.set(article.id, stripArticleHtml(article));
+  }
+  return boundArticleEntryMap(deriveEntry(map, ledger ?? {}, deviceId, now, v => fingerprint(v)), maxItems);
+}
+
+function deriveWeightEntries(
+  rawMap: Record<string, number> | undefined,
+  ledger: Record<string, SyncLedgerEntry> | undefined,
+  deviceId: string,
+  now: number,
+  explicitResetAt: number | undefined,
+): Record<string, SyncEntry<number>> {
+  const result: Record<string, SyncEntry<number>> = {};
+  const current = rawMap ?? {};
+  const knownMap = ledger ?? {};
+  for (const [key, value] of Object.entries(current)) {
+    if (!isSafeKey(key) || typeof value !== 'number' || !Number.isFinite(value)) continue;
+    const known = Object.hasOwn(knownMap, key) ? knownMap[key] : undefined;
+    const fp = fingerprint(value);
+    result[key] = known && known.deletedAt === undefined && known.fingerprint === fp
+      ? { value, updatedAt: known.updatedAt, deviceId: known.deviceId }
+      : { value, updatedAt: now, deviceId };
+  }
+  for (const [key, known] of Object.entries(knownMap)) {
+    if (!isSafeKey(key) || Object.hasOwn(current, key)) continue;
+    if (explicitResetAt !== undefined && Math.max(known.updatedAt, known.deletedAt ?? 0) <= explicitResetAt) continue;
+    result[key] = known.deletedAt !== undefined
       ? { value: null, updatedAt: known.updatedAt, deviceId: known.deviceId, deletedAt: known.deletedAt }
       : { value: null, updatedAt: now, deviceId, deletedAt: now };
   }
@@ -189,6 +296,26 @@ export function buildLocalSyncDocument(state: SyncStateInput, ledger: SyncLedger
   const mutedMap = new Map(state.mutedKeywords.map(m => [m.id, m]));
   const profile = state.profile;
 
+  const likedArticles = deriveArticleSnapshots(state.likedArticles, ledger.likedArticles, deviceId, now, SYNC_MAX_LIKED_ARTICLES);
+  const queueArticles = deriveArticleSnapshots(state.queueArticles, ledger.queueArticles, deviceId, now, SYNC_MAX_QUEUE_ARTICLES);
+  const readArticles = deriveArticleSnapshots(state.readArticles, ledger.readArticles, deviceId, now, SYNC_MAX_READ_ARTICLES);
+  const explicitResetAt = typeof state.weightsResetAt === 'number' && Number.isFinite(state.weightsResetAt)
+    ? state.weightsResetAt
+    : undefined;
+  const ledgerResetAt = typeof ledger.weightsResetAt === 'number' && Number.isFinite(ledger.weightsResetAt)
+    ? ledger.weightsResetAt
+    : undefined;
+  let weightsResetAt = ledgerResetAt;
+  let weightsResetDeviceId = ledgerResetAt !== undefined ? ledger.weightsResetDeviceId : undefined;
+  if (explicitResetAt !== undefined && (weightsResetAt === undefined || explicitResetAt > weightsResetAt)) {
+    weightsResetAt = explicitResetAt;
+    weightsResetDeviceId = deviceId;
+  }
+  const weightEntries: SyncWeightEntries = {};
+  for (const key of WEIGHT_MAP_KEYS) {
+    weightEntries[key] = deriveWeightEntries(profile[key], ledger.weightEntries?.[key], deviceId, now, explicitResetAt);
+  }
+
   return {
     kind: SYNC_DOCUMENT_KIND,
     version: SYNC_DOCUMENT_VERSION,
@@ -208,6 +335,9 @@ export function buildLocalSyncDocument(state: SyncStateInput, ledger: SyncLedger
     },
     sources: deriveEntry(sourceMap, ledger.sources, deviceId, now, v => fingerprint(v)),
     bookmarks: deriveEntry(bookmarkMap, ledger.bookmarks, deviceId, now, v => fingerprint(v)),
+    ...(likedArticles !== undefined && { likedArticles }),
+    ...(queueArticles !== undefined && { queueArticles }),
+    ...(readArticles !== undefined && { readArticles }),
     highlights: deriveEntry(highlightMap, ledger.highlights, deviceId, now, v => fingerprint(v)),
     smartFeeds: deriveEntry(smartFeedMap, ledger.smartFeeds, deviceId, now, v => fingerprint(v)),
     mutedKeywords: deriveEntry(mutedMap, ledger.mutedKeywords, deviceId, now, v => fingerprint(v)),
@@ -233,6 +363,8 @@ export function buildLocalSyncDocument(state: SyncStateInput, ledger: SyncLedger
       sourceLastOpenedAt: profile.sourceLastOpenedAt ?? {},
       sourceFirstSeenAt: profile.sourceFirstSeenAt ?? {},
       totalReadingSeconds: profile.totalReadingSeconds ?? 0,
+      weightEntries,
+      ...(weightsResetAt !== undefined && { weightsResetAt, weightsResetDeviceId: weightsResetDeviceId ?? deviceId }),
     },
   };
 }
@@ -267,10 +399,11 @@ function mergeEntries<T>(
   const result: Record<string, SyncEntry<T>> = {};
   const ids = new Set([...Object.keys(a), ...Object.keys(b)]);
   for (const id of ids) {
-    const left = a[id];
-    const right = b[id];
+    if (!isSafeKey(id)) continue;
+    const left = Object.hasOwn(a, id) ? a[id] : undefined;
+    const right = Object.hasOwn(b, id) ? b[id] : undefined;
     if (!left) {
-      if (!pruneTombstone(right, cutoff)) result[id] = right;
+      if (!pruneTombstone(right as SyncEntry<T>, cutoff)) result[id] = right as SyncEntry<T>;
       continue;
     }
     if (!right) {
@@ -297,8 +430,9 @@ function mergeSets(
   const result: Record<string, SyncSetEntry> = {};
   const ids = new Set([...Object.keys(a), ...Object.keys(b)]);
   for (const id of ids) {
-    const left = a[id];
-    const right = b[id];
+    if (!isSafeKey(id)) continue;
+    const left = Object.hasOwn(a, id) ? a[id] : undefined;
+    const right = Object.hasOwn(b, id) ? b[id] : undefined;
     if (!left || !right) {
       const only = (left ?? right) as SyncSetEntry;
       if (!(only.deletedAt !== undefined && only.deletedAt < cutoff)) result[id] = only;
@@ -315,22 +449,101 @@ function mergeSets(
   return result;
 }
 
-function mergeMaxMap(a: Record<string, number>, b: Record<string, number>): Record<string, number> {
+function mergeMaxMap(a: Record<string, number>, b: Record<string, number>, minValue?: number): Record<string, number> {
   const result: Record<string, number> = {};
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    const values = [a[key], b[key]].filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-    if (values.length) result[key] = Math.max(...values);
+    if (!isSafeKey(key)) continue;
+    const values = [Object.hasOwn(a, key) ? a[key] : undefined, Object.hasOwn(b, key) ? b[key] : undefined]
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    if (!values.length) continue;
+    const best = Math.max(...values);
+    if (minValue !== undefined && best < minValue) continue;
+    result[key] = best;
   }
   return result;
 }
 
-function mergeFirstSeenMap(a: Record<string, number>, b: Record<string, number>): Record<string, number> {
+function mergeFirstSeenMap(a: Record<string, number>, b: Record<string, number>, minValue?: number): Record<string, number> {
   const result: Record<string, number> = {};
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    const values = [a[key], b[key]].filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+    if (!isSafeKey(key)) continue;
+    const values = [Object.hasOwn(a, key) ? a[key] : undefined, Object.hasOwn(b, key) ? b[key] : undefined]
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && (minValue === undefined || v >= minValue));
     if (values.length) result[key] = Math.min(...values);
   }
   return result;
+}
+
+function mergeResetStamp(
+  local: SyncWeights,
+  remote: SyncWeights,
+): { resetAt?: number; resetDeviceId?: string } {
+  const lAt = typeof local.weightsResetAt === 'number' && Number.isFinite(local.weightsResetAt) ? local.weightsResetAt : undefined;
+  const rAt = typeof remote.weightsResetAt === 'number' && Number.isFinite(remote.weightsResetAt) ? remote.weightsResetAt : undefined;
+  if (lAt === undefined && rAt === undefined) return {};
+  if (lAt === undefined) return { resetAt: rAt, resetDeviceId: remote.weightsResetDeviceId ?? '' };
+  if (rAt === undefined) return { resetAt: lAt, resetDeviceId: local.weightsResetDeviceId ?? '' };
+  const lDev = local.weightsResetDeviceId ?? '';
+  const rDev = remote.weightsResetDeviceId ?? '';
+  return syncWinner({ updatedAt: lAt, deviceId: lDev }, { updatedAt: rAt, deviceId: rDev }) === 'a'
+    ? { resetAt: lAt, resetDeviceId: lDev }
+    : { resetAt: rAt, resetDeviceId: rDev };
+}
+
+function effectiveWeightEntries(doc: SyncDocument, key: SyncWeightMapKey): Record<string, SyncEntry<number>> {
+  const explicit = doc.weights.weightEntries?.[key];
+  if (explicit) {
+    const out: Record<string, SyncEntry<number>> = {};
+    for (const [k, entry] of Object.entries(explicit)) {
+      if (isSafeKey(k)) out[k] = entry;
+    }
+    return out;
+  }
+  // Legacy-Dokument ohne weightEntries: flache Map mit exportedAt/deviceId ableiten.
+  const legacyMap = doc.weights[key] ?? {};
+  const fallbackAt = Number.isFinite(doc.exportedAt) ? doc.exportedAt : 0;
+  const out: Record<string, SyncEntry<number>> = {};
+  for (const [k, value] of Object.entries(legacyMap)) {
+    if (!isSafeKey(k) || typeof value !== 'number' || !Number.isFinite(value)) continue;
+    out[k] = { value, updatedAt: fallbackAt, deviceId: doc.deviceId };
+  }
+  return out;
+}
+
+function mergeWeightEntryMap(
+  localEntries: Record<string, SyncEntry<number>>,
+  remoteEntries: Record<string, SyncEntry<number>>,
+  resetAt: number | undefined,
+  kind: string,
+  conflicts: SyncConflict[],
+  now: number,
+): { entries: Record<string, SyncEntry<number>>; values: Record<string, number> } {
+  const cutoff = now - SYNC_TOMBSTONE_TTL_MS;
+  const entries: Record<string, SyncEntry<number>> = {};
+  const values: Record<string, number> = {};
+  for (const key of new Set([...Object.keys(localEntries), ...Object.keys(remoteEntries)])) {
+    if (!isSafeKey(key)) continue;
+    const left = Object.hasOwn(localEntries, key) ? localEntries[key] : undefined;
+    const right = Object.hasOwn(remoteEntries, key) ? remoteEntries[key] : undefined;
+    let winner: SyncEntry<number>;
+    if (!left) {
+      winner = right as SyncEntry<number>;
+    } else if (!right) {
+      winner = left;
+    } else {
+      winner = syncWinner(left, right) === 'a' ? left : right;
+      if (left.value !== right.value) {
+        conflicts.push({ kind, id: key, winnerDeviceId: winner.deviceId, at: Math.max(winner.updatedAt, winner.deletedAt ?? 0) });
+      }
+    }
+    if (resetAt !== undefined && Math.max(winner.updatedAt, winner.deletedAt ?? 0) < resetAt) continue;
+    if (pruneTombstone(winner, cutoff)) continue;
+    entries[key] = winner;
+    if (winner.value !== null && typeof winner.value === 'number' && Number.isFinite(winner.value)) {
+      values[key] = winner.value;
+    }
+  }
+  return { entries, values };
 }
 
 export function mergeSyncDocuments(local: SyncDocument, remote: SyncDocument, now = Date.now()): { document: SyncDocument; conflicts: SyncConflict[] } {
@@ -353,8 +566,9 @@ export function mergeSyncDocuments(local: SyncDocument, remote: SyncDocument, no
 
   // Like und Dislike schließen sich aus: Der neuere Eintrag gewinnt, der andere wird gelöscht markiert.
   for (const id of new Set([...Object.keys(liked), ...Object.keys(disliked)])) {
-    const l = liked[id];
-    const d = disliked[id];
+    if (!isSafeKey(id)) continue;
+    const l = Object.hasOwn(liked, id) ? liked[id] : undefined;
+    const d = Object.hasOwn(disliked, id) ? disliked[id] : undefined;
     if (!l || !d || l.deletedAt !== undefined || d.deletedAt !== undefined) continue;
     const winner = syncWinner(l, d) === 'a' ? l : d;
     if (winner === l) {
@@ -367,16 +581,44 @@ export function mergeSyncDocuments(local: SyncDocument, remote: SyncDocument, no
 
   const readingProgress: Record<string, ReadingProgressEntry> = {};
   for (const key of new Set([...Object.keys(local.readingProgress), ...Object.keys(remote.readingProgress)])) {
-    const l = local.readingProgress[key];
-    const r = remote.readingProgress[key];
-    readingProgress[key] = !l ? r : !r ? l : l.updatedAt >= r.updatedAt ? l : r;
+    if (!isSafeKey(key)) continue;
+    const l = Object.hasOwn(local.readingProgress, key) ? local.readingProgress[key] : undefined;
+    const r = Object.hasOwn(remote.readingProgress, key) ? remote.readingProgress[key] : undefined;
+    readingProgress[key] = !l ? (r as ReadingProgressEntry) : !r ? l : l.updatedAt >= r.updatedAt ? l : r;
   }
   const audioPositions: Record<string, AudioPositionEntry> = {};
   for (const key of new Set([...Object.keys(local.audioPositions), ...Object.keys(remote.audioPositions)])) {
-    const l = local.audioPositions[key];
-    const r = remote.audioPositions[key];
-    audioPositions[key] = !l ? r : !r ? l : l.updatedAt >= r.updatedAt ? l : r;
+    if (!isSafeKey(key)) continue;
+    const l = Object.hasOwn(local.audioPositions, key) ? local.audioPositions[key] : undefined;
+    const r = Object.hasOwn(remote.audioPositions, key) ? remote.audioPositions[key] : undefined;
+    audioPositions[key] = !l ? (r as AudioPositionEntry) : !r ? l : l.updatedAt >= r.updatedAt ? l : r;
   }
+
+  const { resetAt, resetDeviceId } = mergeResetStamp(local.weights, remote.weights);
+  const mergedWeightEntries: SyncWeightEntries = {};
+  const mergedWeightValues = {} as Record<SyncWeightMapKey, Record<string, number>>;
+  for (const key of WEIGHT_MAP_KEYS) {
+    const merged = mergeWeightEntryMap(
+      effectiveWeightEntries(local, key),
+      effectiveWeightEntries(remote, key),
+      resetAt,
+      'Gewicht',
+      conflicts,
+      now,
+    );
+    mergedWeightEntries[key] = merged.entries;
+    mergedWeightValues[key] = merged.values;
+  }
+
+  const likedArticles = local.likedArticles !== undefined || remote.likedArticles !== undefined
+    ? boundArticleEntryMap(mergeEntries(local.likedArticles ?? {}, remote.likedArticles ?? {}, 'Like-Artikel', conflicts, now), SYNC_MAX_LIKED_ARTICLES)
+    : undefined;
+  const queueArticles = local.queueArticles !== undefined || remote.queueArticles !== undefined
+    ? boundArticleEntryMap(mergeEntries(local.queueArticles ?? {}, remote.queueArticles ?? {}, 'Leseliste-Artikel', conflicts, now), SYNC_MAX_QUEUE_ARTICLES)
+    : undefined;
+  const readArticles = local.readArticles !== undefined || remote.readArticles !== undefined
+    ? boundArticleEntryMap(mergeEntries(local.readArticles ?? {}, remote.readArticles ?? {}, 'Verlauf-Artikel', conflicts, now), SYNC_MAX_READ_ARTICLES)
+    : undefined;
 
   const document: SyncDocument = {
     kind: SYNC_DOCUMENT_KIND,
@@ -386,6 +628,9 @@ export function mergeSyncDocuments(local: SyncDocument, remote: SyncDocument, no
     sections,
     sources: mergeEntries(local.sources, remote.sources, 'Quelle', conflicts, now),
     bookmarks: mergeEntries(local.bookmarks, remote.bookmarks, 'Lesezeichen', conflicts, now),
+    ...(likedArticles !== undefined && { likedArticles }),
+    ...(queueArticles !== undefined && { queueArticles }),
+    ...(readArticles !== undefined && { readArticles }),
     highlights: mergeEntries(local.highlights, remote.highlights, 'Markierung', conflicts, now),
     smartFeeds: mergeEntries(local.smartFeeds, remote.smartFeeds, 'Smart-Feed', conflicts, now),
     mutedKeywords: mergeEntries(local.mutedKeywords, remote.mutedKeywords, 'Stummgeschaltetes Wort', conflicts, now),
@@ -401,16 +646,18 @@ export function mergeSyncDocuments(local: SyncDocument, remote: SyncDocument, no
     audioPositions,
     radioPlayCounts: mergeMaxMap(local.radioPlayCounts, remote.radioPlayCounts),
     weights: {
-      topicWeights: mergeMaxMap(local.weights.topicWeights, remote.weights.topicWeights),
-      sourceWeights: mergeMaxMap(local.weights.sourceWeights, remote.weights.sourceWeights),
-      keywordWeights: mergeMaxMap(local.weights.keywordWeights, remote.weights.keywordWeights),
+      topicWeights: mergedWeightValues.topicWeights,
+      sourceWeights: mergedWeightValues.sourceWeights,
+      keywordWeights: mergedWeightValues.keywordWeights,
       readingSecondsByTopic: mergeMaxMap(local.weights.readingSecondsByTopic, remote.weights.readingSecondsByTopic),
       readingSecondsBySource: mergeMaxMap(local.weights.readingSecondsBySource, remote.weights.readingSecondsBySource),
-      formatWeights: mergeMaxMap(local.weights.formatWeights, remote.weights.formatWeights),
-      regionWeights: mergeMaxMap(local.weights.regionWeights, remote.weights.regionWeights),
-      sourceLastOpenedAt: mergeMaxMap(local.weights.sourceLastOpenedAt, remote.weights.sourceLastOpenedAt),
-      sourceFirstSeenAt: mergeFirstSeenMap(local.weights.sourceFirstSeenAt, remote.weights.sourceFirstSeenAt),
+      formatWeights: mergedWeightValues.formatWeights,
+      regionWeights: mergedWeightValues.regionWeights,
+      sourceLastOpenedAt: mergeMaxMap(local.weights.sourceLastOpenedAt, remote.weights.sourceLastOpenedAt, resetAt),
+      sourceFirstSeenAt: mergeFirstSeenMap(local.weights.sourceFirstSeenAt, remote.weights.sourceFirstSeenAt, resetAt),
       totalReadingSeconds: Math.max(local.weights.totalReadingSeconds ?? 0, remote.weights.totalReadingSeconds ?? 0),
+      weightEntries: mergedWeightEntries,
+      ...(resetAt !== undefined && { weightsResetAt: resetAt, weightsResetDeviceId: resetDeviceId ?? '' }),
     },
   };
   return { document, conflicts };
@@ -448,6 +695,9 @@ export function materializeSyncDocument(doc: SyncDocument): MaterializedSyncStat
     removedSourceUrls,
     bookmarks,
     removedBookmarkIds: Object.entries(doc.bookmarks).filter(([, e]) => e.value === null).map(([id]) => id),
+    likedArticles: aliveValues(doc.likedArticles ?? {}),
+    queueArticles: aliveValues(doc.queueArticles ?? {}),
+    readArticles: aliveValues(doc.readArticles ?? {}),
     highlights: aliveValues(doc.highlights),
     smartFeeds: aliveValues(doc.smartFeeds),
     mutedKeywords: aliveValues(doc.mutedKeywords),
@@ -472,11 +722,12 @@ export function ledgerFromDocument(doc: SyncDocument, previous: SyncLedger, now 
   const fromEntries = <T>(entries: Record<string, SyncEntry<T>>, fp: (v: unknown) => string): Record<string, SyncLedgerEntry> => {
     const out: Record<string, SyncLedgerEntry> = {};
     for (const [id, e] of Object.entries(entries)) {
+      if (!isSafeKey(id)) continue;
       out[id] = {
         updatedAt: e.updatedAt,
         deviceId: e.deviceId,
         ...(e.deletedAt !== undefined && { deletedAt: e.deletedAt }),
-        fingerprint: e.value ? fp(e.value) : fp('null'),
+        fingerprint: e.value !== null ? fp(e.value) : fp('null'),
       };
     }
     return out;
@@ -484,20 +735,32 @@ export function ledgerFromDocument(doc: SyncDocument, previous: SyncLedger, now 
   const fromSet = (set: Record<string, SyncSetEntry>): Record<string, SyncLedgerEntry> => {
     const out: Record<string, SyncLedgerEntry> = {};
     for (const [id, e] of Object.entries(set)) {
+      if (!isSafeKey(id)) continue;
       out[id] = { updatedAt: e.updatedAt, deviceId: e.deviceId, ...(e.deletedAt !== undefined && { deletedAt: e.deletedAt }), fingerprint: fpOf(id) };
     }
     return out;
   };
   const sections: Record<string, SyncLedgerEntry> = {};
   for (const [name, section] of Object.entries(doc.sections)) {
-    if (!section) continue;
+    if (!section || !isSafeKey(name)) continue;
     sections[name] = { updatedAt: section.updatedAt, deviceId: section.deviceId, fingerprint: fpOf(section.value) };
   }
+  const weightEntries: SyncLedger['weightEntries'] = doc.weights.weightEntries
+    ? Object.fromEntries(WEIGHT_MAP_KEYS.map(key => [key, fromEntries(doc.weights.weightEntries?.[key] ?? {}, fpOf)]))
+    : undefined;
   return {
     ...previous,
     sections,
     sources: fromEntries(doc.sources, v => fpOf(v)),
     bookmarks: fromEntries(doc.bookmarks, fpOf),
+    ...(doc.likedArticles !== undefined && { likedArticles: fromEntries(doc.likedArticles, fpOf) }),
+    ...(doc.queueArticles !== undefined && { queueArticles: fromEntries(doc.queueArticles, fpOf) }),
+    ...(doc.readArticles !== undefined && { readArticles: fromEntries(doc.readArticles, fpOf) }),
+    ...(weightEntries !== undefined && { weightEntries }),
+    ...(doc.weights.weightsResetAt !== undefined && {
+      weightsResetAt: doc.weights.weightsResetAt,
+      weightsResetDeviceId: doc.weights.weightsResetDeviceId,
+    }),
     highlights: fromEntries(doc.highlights, fpOf),
     smartFeeds: fromEntries(doc.smartFeeds, fpOf),
     mutedKeywords: fromEntries(doc.mutedKeywords, fpOf),
@@ -545,10 +808,15 @@ function sanitizedStamp(raw: unknown): SyncStamp | null {
   return { updatedAt: raw.updatedAt, deviceId: typeof raw.deviceId === 'string' ? raw.deviceId.slice(0, 100) : 'unknown' };
 }
 
-function sanitizedEntryMap<T>(raw: unknown, sanitize: (v: unknown) => T | null): Record<string, SyncEntry<T>> {
+function sanitizedEntryMap<T>(
+  raw: unknown,
+  sanitize: (v: unknown) => T | null,
+  maxEntries = 3000,
+): Record<string, SyncEntry<T>> {
   if (!isObject(raw)) return {};
   const out: Record<string, SyncEntry<T>> = {};
-  for (const [id, item] of Object.entries(raw).slice(0, 3000)) {
+  for (const [id, item] of Object.entries(raw).slice(0, maxEntries)) {
+    if (!isSafeKey(id)) continue;
     const stamp = sanitizedStamp(item);
     if (!stamp || !isObject(item)) continue;
     const deletedAt = typeof item.deletedAt === 'number' && Number.isFinite(item.deletedAt) ? item.deletedAt : undefined;
@@ -566,6 +834,7 @@ function sanitizedSetMap(raw: unknown): Record<string, SyncSetEntry> {
   if (!isObject(raw)) return {};
   const out: Record<string, SyncSetEntry> = {};
   for (const [id, item] of Object.entries(raw).slice(0, 5000)) {
+    if (!isSafeKey(id)) continue;
     const stamp = sanitizedStamp(item);
     if (!stamp || !isObject(item)) continue;
     out[id] = {
@@ -574,6 +843,33 @@ function sanitizedSetMap(raw: unknown): Record<string, SyncSetEntry> {
     };
   }
   return out;
+}
+
+function sanitizedWeightEntries(raw: unknown): SyncWeightEntries | undefined {
+  if (!isObject(raw)) return undefined;
+  const out: SyncWeightEntries = {};
+  let hasAny = false;
+  for (const key of WEIGHT_MAP_KEYS) {
+    const rawMap = raw[key];
+    if (!isObject(rawMap)) continue;
+    const map: Record<string, SyncEntry<number>> = {};
+    for (const [id, item] of Object.entries(rawMap).slice(0, 2000)) {
+      if (!isSafeKey(id) || id.length > 200) continue;
+      const stamp = sanitizedStamp(item);
+      if (!stamp || !isObject(item)) continue;
+      const deletedAt = typeof item.deletedAt === 'number' && Number.isFinite(item.deletedAt) ? item.deletedAt : undefined;
+      if (item.value === null || deletedAt !== undefined) {
+        map[id] = { ...stamp, value: null, ...(deletedAt !== undefined && { deletedAt }) };
+        continue;
+      }
+      if (typeof item.value === 'number' && Number.isFinite(item.value)) {
+        map[id] = { ...stamp, value: item.value };
+      }
+    }
+    out[key] = map;
+    hasAny = true;
+  }
+  return hasAny ? out : undefined;
 }
 
 function sanitizedSection<T>(raw: unknown, sanitize: (v: unknown) => T | undefined): SyncSection<T> | undefined {
@@ -599,6 +895,18 @@ export function sanitizeSyncDocument(data: unknown): SyncDocument | null {
     try { return sanitizeBookmark(v); } catch { return null; }
   };
   const weights = data.weights as Record<string, unknown>;
+  const weightEntries = sanitizedWeightEntries(weights.weightEntries);
+  const weightsResetAt = typeof weights.weightsResetAt === 'number' && Number.isFinite(weights.weightsResetAt)
+    ? weights.weightsResetAt
+    : undefined;
+  const weightsResetDeviceId = weightsResetAt !== undefined && typeof weights.weightsResetDeviceId === 'string'
+    ? weights.weightsResetDeviceId.slice(0, 100)
+    : undefined;
+  const sanitizeSnapshotMap = (raw: unknown, maxItems: number): Record<string, SyncEntry<NewsArticle>> | undefined =>
+    isObject(raw) ? boundArticleEntryMap(sanitizedEntryMap(raw, sanitizeBookmarkEntry, maxItems * 2), maxItems) : undefined;
+  const likedArticles = sanitizeSnapshotMap(data.likedArticles, SYNC_MAX_LIKED_ARTICLES);
+  const queueArticles = sanitizeSnapshotMap(data.queueArticles, SYNC_MAX_QUEUE_ARTICLES);
+  const readArticles = sanitizeSnapshotMap(data.readArticles, SYNC_MAX_READ_ARTICLES);
   return {
     kind: SYNC_DOCUMENT_KIND,
     version: SYNC_DOCUMENT_VERSION,
@@ -625,6 +933,9 @@ export function sanitizeSyncDocument(data: unknown): SyncDocument | null {
     },
     sources: sanitizedEntryMap(data.sources, sanitizeSyncSource),
     bookmarks: sanitizedEntryMap(data.bookmarks, sanitizeBookmarkEntry),
+    ...(likedArticles !== undefined && { likedArticles }),
+    ...(queueArticles !== undefined && { queueArticles }),
+    ...(readArticles !== undefined && { readArticles }),
     highlights: sanitizedEntryMap(data.highlights, v => sanitizeHighlights([v])[0] ?? null),
     smartFeeds: sanitizedEntryMap(data.smartFeeds, v => sanitizeSmartFeeds([v])[0] ?? null),
     mutedKeywords: sanitizedEntryMap(data.mutedKeywords, v => sanitizeMutedKeywords([v])[0] ?? null),
@@ -650,6 +961,8 @@ export function sanitizeSyncDocument(data: unknown): SyncDocument | null {
       sourceLastOpenedAt: sanitizeNumberMap(weights.sourceLastOpenedAt),
       sourceFirstSeenAt: sanitizeNumberMap(weights.sourceFirstSeenAt),
       totalReadingSeconds: typeof weights.totalReadingSeconds === 'number' && Number.isFinite(weights.totalReadingSeconds) ? Math.max(0, weights.totalReadingSeconds) : 0,
+      ...(weightEntries !== undefined && { weightEntries }),
+      ...(weightsResetAt !== undefined && { weightsResetAt, weightsResetDeviceId: weightsResetDeviceId ?? 'unknown' }),
     },
   };
 }
