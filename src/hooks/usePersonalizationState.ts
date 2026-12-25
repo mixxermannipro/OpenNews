@@ -26,11 +26,50 @@ export interface LessLikeThisUndoPatch {
   articleId: string;
   wasLiked: boolean;
   wasDisliked: boolean;
+  siblingIds?: string[];
+  previouslyLikedSiblingIds?: string[];
+  previouslyDislikedSiblingIds?: string[];
   topicDiff: Record<string, number>;
   sourceDiff: Record<string, number>;
   keywordDiff: Record<string, number>;
   formatDiff: Record<string, number>;
   regionDiff: Record<string, number>;
+}
+
+function resolveSiblingIds(leadId: string, candidateIds?: readonly string[]): string[] {
+  if (!candidateIds?.length) return [];
+  const unique = new Set<string>();
+  for (const id of candidateIds) {
+    if (id && id !== leadId) unique.add(id);
+  }
+  return [...unique];
+}
+
+function applyClusterDislikeIds(
+  profile: PersonalizationProfile,
+  leadId: string,
+  siblingIds: readonly string[],
+): PersonalizationProfile {
+  const uniqueSiblings = resolveSiblingIds(leadId, siblingIds);
+  if (uniqueSiblings.length === 0) return profile;
+  const siblingSet = new Set(uniqueSiblings);
+  const existingDisliked = new Set(profile.dislikedIds);
+  const newSiblings = uniqueSiblings.filter(id => !existingDisliked.has(id));
+  const hasLikedSibling = profile.likedIds.some(id => siblingSet.has(id));
+  if (newSiblings.length === 0 && !hasLikedSibling) return profile;
+
+  const dislikedIds = newSiblings.length > 0
+    ? [leadId, ...newSiblings, ...profile.dislikedIds.filter(id => id !== leadId)].slice(0, 400)
+    : profile.dislikedIds;
+  const likedIds = hasLikedSibling
+    ? profile.likedIds.filter(id => !siblingSet.has(id))
+    : profile.likedIds;
+
+  return {
+    ...profile,
+    dislikedIds,
+    likedIds,
+  };
 }
 
 function computeWeightDiff(
@@ -66,11 +105,20 @@ export function createLessLikeThisUndoPatch(
   articleId: string,
   before: PersonalizationProfile,
   after: PersonalizationProfile,
+  siblingIds: readonly string[] = [],
 ): LessLikeThisUndoPatch {
+  const uniqueSiblings = resolveSiblingIds(articleId, siblingIds);
+  const previouslyLikedSiblingIds = uniqueSiblings.filter(id => before.likedIds.includes(id));
+  const previouslyDislikedSiblingIds = uniqueSiblings.filter(id => before.dislikedIds.includes(id));
   return {
     articleId,
     wasLiked: before.likedIds.includes(articleId),
     wasDisliked: before.dislikedIds.includes(articleId),
+    ...(uniqueSiblings.length > 0 && {
+      siblingIds: uniqueSiblings,
+      previouslyLikedSiblingIds,
+      previouslyDislikedSiblingIds,
+    }),
     topicDiff: computeWeightDiff(before.topicWeights, after.topicWeights),
     sourceDiff: computeWeightDiff(before.sourceWeights, after.sourceWeights),
     keywordDiff: computeWeightDiff(before.keywordWeights, after.keywordWeights),
@@ -88,11 +136,28 @@ export function applyLessLikeThisUndoPatch(
   patch: LessLikeThisUndoPatch,
 ): PersonalizationProfile {
   const normalized = normalizeProfile(latest);
-  const dislikedIds = patch.wasDisliked
-    ? normalized.dislikedIds
-    : normalized.dislikedIds.filter(id => id !== patch.articleId);
-  const likedIds = patch.wasLiked && !normalized.likedIds.includes(patch.articleId)
-    ? [patch.articleId, ...normalized.likedIds]
+  const previouslyDislikedSiblings = new Set(patch.previouslyDislikedSiblingIds ?? []);
+  const removedSiblings = new Set(
+    (patch.siblingIds ?? []).filter(id => !previouslyDislikedSiblings.has(id)),
+  );
+  const dislikedIds = normalized.dislikedIds.filter(id => {
+    if (id === patch.articleId) return patch.wasDisliked;
+    return !removedSiblings.has(id);
+  });
+  const likedSet = new Set(normalized.likedIds);
+  const restoredLikes: string[] = [];
+  if (patch.wasLiked && !likedSet.has(patch.articleId)) {
+    restoredLikes.push(patch.articleId);
+    likedSet.add(patch.articleId);
+  }
+  for (const id of patch.previouslyLikedSiblingIds ?? []) {
+    if (!likedSet.has(id)) {
+      restoredLikes.push(id);
+      likedSet.add(id);
+    }
+  }
+  const likedIds = restoredLikes.length > 0
+    ? [...restoredLikes, ...normalized.likedIds]
     : normalized.likedIds;
 
   return {
@@ -113,6 +178,7 @@ export function usePersonalizationState({
   preferences,
   setPreferences,
   setSavedArticles,
+  getClusterReportIds,
   onClearReaderSnapshot,
   onRemoveFromReaderSnapshot,
   onGoBack,
@@ -122,6 +188,7 @@ export function usePersonalizationState({
   preferences: AppPreferences;
   setPreferences: Dispatch<SetStateAction<AppPreferences>>;
   setSavedArticles: Dispatch<SetStateAction<Record<string, NewsArticle>>>;
+  getClusterReportIds?: (articleId: string) => readonly string[];
   onClearReaderSnapshot: () => void;
   onRemoveFromReaderSnapshot: (articleId: string) => void;
   onGoBack: () => void;
@@ -214,17 +281,26 @@ export function usePersonalizationState({
     setProfile(prev => recordReadingDuration(normalizeProfile(prev), article, seconds, sourcesById.get(article.sourceId)));
   }, [setProfile, sourcesById]);
 
-  const handleDismissLessLikeThis = useCallback((article: NewsArticle) => {
+  const handleDismissLessLikeThis = useCallback((article: NewsArticle, siblingIds?: readonly string[]) => {
     window.clearTimeout(undoTimerRef.current);
     const source = sourcesById.get(article.sourceId);
+    const resolvedSiblingIds = resolveSiblingIds(article.id, siblingIds ?? getClusterReportIds?.(article.id));
     const snapshot = normalizeProfile(profile);
-    const dismissed = dismissArticleLessLikeThis(snapshot, article, source);
-    const patch = createLessLikeThisUndoPatch(article.id, snapshot, dismissed);
-    setProfile(prev => dismissArticleLessLikeThis(normalizeProfile(prev), article, source));
+    const dismissed = applyClusterDislikeIds(
+      dismissArticleLessLikeThis(snapshot, article, source),
+      article.id,
+      resolvedSiblingIds,
+    );
+    const patch = createLessLikeThisUndoPatch(article.id, snapshot, dismissed, resolvedSiblingIds);
+    setProfile(prev => applyClusterDislikeIds(
+      dismissArticleLessLikeThis(normalizeProfile(prev), article, source),
+      article.id,
+      resolvedSiblingIds,
+    ));
     onRemoveFromReaderSnapshot(article.id);
     setUndoDismiss({ article, patch });
     undoTimerRef.current = window.setTimeout(() => setUndoDismiss(null), 5200);
-  }, [profile, setProfile, sourcesById, onRemoveFromReaderSnapshot]);
+  }, [profile, setProfile, sourcesById, getClusterReportIds, onRemoveFromReaderSnapshot]);
 
   const handleUndoDismiss = useCallback(() => {
     if (!undoDismiss) return;
