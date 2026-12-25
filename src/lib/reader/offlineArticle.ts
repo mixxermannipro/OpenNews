@@ -23,6 +23,7 @@ export interface OfflineArticle {
   paragraphs: string[];
   headingIndexes: number[];
   image?: Blob;
+  imageUrl?: string;
   manual?: boolean;
   savedAt?: number;
 }
@@ -34,6 +35,7 @@ export interface OfflineArticleRecord {
   manual: boolean;
   savedAt: number;
   image?: Blob;
+  imageUrl?: string;
 }
 
 export interface OfflineStoreAdapter {
@@ -132,6 +134,19 @@ function base64ToBlob(base64: string, mimeType: string): Blob {
   return new Blob([bytes], { type: mimeType });
 }
 
+export function resolveSafeImageUrl(imageUrl: string | undefined): string | undefined {
+  if (!imageUrl) return undefined;
+  try {
+    const baseOrigin = typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+      ? location.origin
+      : 'https://opennews.local';
+    const resolved = new URL(imageUrl, baseOrigin);
+    return isSafeHttpUrl(resolved.href) ? resolved.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function fetchOfflineImageBlob(imageUrl: string, allowDirectCrossOrigin = true): Promise<Blob | undefined> {
   try {
     const baseOrigin = typeof location !== 'undefined' && location.origin && location.origin !== 'null'
@@ -215,10 +230,12 @@ export async function readOfflineArticle(link: string): Promise<OfflineArticle |
     try {
       const record = await activeAdapter.get(link);
       if (record) {
+        const safeImageUrl = resolveSafeImageUrl(record.imageUrl);
         return {
           paragraphs: record.paragraphs,
           headingIndexes: record.headingIndexes,
           image: record.image,
+          ...(safeImageUrl ? { imageUrl: safeImageUrl } : {}),
           manual: record.manual,
           savedAt: record.savedAt,
         };
@@ -259,7 +276,10 @@ export async function storeOfflineArticle(
   const existing = await activeAdapter.get(link).catch(() => undefined);
   const manual = options.manual ?? existing?.manual ?? true;
   const allowDirectCrossOrigin = manual && !options.skipCrossOriginImageFetch;
-  const image = imageUrl ? await fetchOfflineImageBlob(imageUrl, allowDirectCrossOrigin) : existing?.image;
+  const safeImageUrl = resolveSafeImageUrl(imageUrl);
+  const safeExistingImageUrl = resolveSafeImageUrl(existing?.imageUrl);
+  const storedImageUrl = safeImageUrl ?? safeExistingImageUrl;
+  const image = safeImageUrl ? await fetchOfflineImageBlob(safeImageUrl, allowDirectCrossOrigin) : existing?.image;
   const record: OfflineArticleRecord = {
     link,
     paragraphs,
@@ -267,6 +287,7 @@ export async function storeOfflineArticle(
     manual: existing?.manual ? true : manual,
     savedAt: options.now ?? Date.now(),
     ...(image ? { image } : {}),
+    ...(storedImageUrl ? { imageUrl: storedImageUrl } : {}),
   };
   await activeAdapter.put(record);
   await pruneOfflineBudget(activeAdapter);

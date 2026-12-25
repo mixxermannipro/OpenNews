@@ -8,6 +8,7 @@ import {
   isOfflineStorageSupported,
   readOfflineArticle,
   removeOfflineArticle,
+  resolveSafeImageUrl,
   storeOfflineArticle,
 } from '../../lib/reader/offlineArticle';
 import { recipientHostOf, recordTransfer } from '../../lib/storage/transparencyLog';
@@ -45,7 +46,9 @@ export function useArticleLoader({
   const [translationError, setTranslationError] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
   const [headingIndexes, setHeadingIndexes] = useState<number[]>([]);
-  const [heroImage, setHeroImage] = useState<string | undefined>(article.imageUrl);
+  const [sourceImageUrl, setSourceImageUrl] = useState<string | undefined>(() => resolveSafeImageUrl(article.imageUrl));
+  const [offlineBlobUrl, setOfflineBlobUrl] = useState<string | undefined>(undefined);
+  const heroImage = offlineBlobUrl ?? sourceImageUrl;
 
   const likelyPaywalled = useMemo(() => isLikelyPaywalledArticle(article), [article]);
   const effectiveAllowFullText = Boolean(allowFullText) && !likelyPaywalled;
@@ -91,6 +94,10 @@ export function useArticleLoader({
     setFullTextUnavailable(false);
     setBlockedWall(false);
     setPublisherOptOut(false);
+    setOfflineSaved(false);
+    const articleImageUrl = resolveSafeImageUrl(article.imageUrl);
+    setSourceImageUrl(articleImageUrl);
+    setOfflineBlobUrl(undefined);
     let offlineImage: string | undefined;
 
     const load = async () => {
@@ -103,9 +110,11 @@ export function useArticleLoader({
           setOfflineSaved(true);
           setParagraphs(cached.paragraphs);
           setHeadingIndexes(cached.headingIndexes);
+          const cachedImageUrl = resolveSafeImageUrl(cached.imageUrl);
+          if (!articleImageUrl && cachedImageUrl) setSourceImageUrl(cachedImageUrl);
           if (cached.image) {
             offlineImage = URL.createObjectURL(cached.image);
-            setHeroImage(offlineImage);
+            setOfflineBlobUrl(offlineImage);
           }
           if (!navigator.onLine) {
             setFullTextSettled(true);
@@ -158,7 +167,8 @@ export function useArticleLoader({
         } else if (!cached) {
           setFullTextUnavailable(true);
         }
-        if (!article.imageUrl && data?.ogImage) setHeroImage(data.ogImage);
+        const extractedImageUrl = resolveSafeImageUrl(data?.ogImage);
+        if (!articleImageUrl && extractedImageUrl) setSourceImageUrl(extractedImageUrl);
       } catch {
         if (!cancelled) setFullTextUnavailable(true);
       } finally {
@@ -224,7 +234,7 @@ export function useArticleLoader({
           article.link,
           originalParagraphs.length ? originalParagraphs : [article.summary],
           headingIndexes,
-          heroImage,
+          sourceImageUrl,
           { manual: true },
         );
         if (!isBookmarked) onToggleBookmark(article);
