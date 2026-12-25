@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, Check, CheckCheck, CheckCircle2, Download, Filter, Headphones, Layers, LoaderCircle, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
 import type { NewsArticle, NewsCategory, NewsSource, PersonalizationProfile } from '../../types/news';
 import { filterFreeStories, matchesUserRegionFilter, type HomeStory } from '../../lib/feeds/newsFeed';
@@ -23,8 +23,11 @@ import { CATEGORY_TEXT_STYLES, CompactArticleCard, HeadlineArticleCard, Swipeabl
 import { DailyBriefingCard } from './DailyBriefingCard';
 import { HomeSkeleton } from './HomeSkeleton';
 import { HomeTopicRail, type HomeTopicFilter } from './HomeTopicRail';
-import { SmartFeedModal } from './SmartFeedModal';
 import { StoryClusterDisclosure, uniqueSourcesOf } from './StoryClusterDisclosure';
+
+const SmartFeedModal = lazy(() =>
+  import('./SmartFeedModal').then(m => ({ default: m.SmartFeedModal })),
+);
 
 const LANG_DEFAULT_REGION: Record<string, UserRegion> = {
   de: 'DE',
@@ -1201,34 +1204,36 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
         </div>
       </div>
       {smartModalOpen && onSaveSmartFeed && (
-        <SmartFeedModal
-          initial={editingSmartFeed}
-          sources={sources}
-          articles={allArticles.length > 0 ? allArticles : stories.map(story => story.lead)}
-          readIds={readSet}
-          offlineLinks={offlineLinks}
-          mutedSourceIds={mutedSourceIds}
-          onSave={feed => {
-            onSaveSmartFeed(feed);
-            onSelectSmartFeed?.(feed.id);
-            setSmartModalOpen(false);
-            setEditingSmartFeed(null);
-          }}
-          onDelete={
-            editingSmartFeed && onDeleteSmartFeed
-              ? id => {
-                onDeleteSmartFeed(id);
-                if (activeSmartFeedId === id) onSelectSmartFeed?.(null);
-                setSmartModalOpen(false);
-                setEditingSmartFeed(null);
-              }
-              : undefined
-          }
-          onClose={() => {
-            setSmartModalOpen(false);
-            setEditingSmartFeed(null);
-          }}
-        />
+        <Suspense fallback={null}>
+          <SmartFeedModal
+            initial={editingSmartFeed}
+            sources={sources}
+            articles={allArticles.length > 0 ? allArticles : stories.map(story => story.lead)}
+            readIds={readSet}
+            offlineLinks={offlineLinks}
+            mutedSourceIds={mutedSourceIds}
+            onSave={feed => {
+              onSaveSmartFeed(feed);
+              onSelectSmartFeed?.(feed.id);
+              setSmartModalOpen(false);
+              setEditingSmartFeed(null);
+            }}
+            onDelete={
+              editingSmartFeed && onDeleteSmartFeed
+                ? id => {
+                  onDeleteSmartFeed(id);
+                  if (activeSmartFeedId === id) onSelectSmartFeed?.(null);
+                  setSmartModalOpen(false);
+                  setEditingSmartFeed(null);
+                }
+                : undefined
+            }
+            onClose={() => {
+              setSmartModalOpen(false);
+              setEditingSmartFeed(null);
+            }}
+          />
+        </Suspense>
       )}
     </section>
   );

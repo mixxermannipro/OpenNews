@@ -79,7 +79,7 @@ describe('Issue #275 Core Features', () => {
     expect(snippet.querySelector('mark')?.textContent?.toLowerCase()).toBe('wärmepumpen');
   });
 
-  it('renders feed explanation, direct mute-source button, offline pack button, and Smart-Feed creation in HomeView', () => {
+  it('renders feed explanation, direct mute-source button, offline pack button, and Smart-Feed creation in HomeView', async () => {
     const article = makeArticle({ id: 'lead-1', isBreaking: true });
     const onMuteSource = vi.fn();
     const onDownloadOfflinePack = vi.fn();
@@ -126,7 +126,7 @@ describe('Issue #275 Core Features', () => {
 
     fireEvent.click(screen.getByTestId('home-more-menu-btn'));
     fireEvent.click(screen.getByTestId('create-smart-feed-btn'));
-    fireEvent.change(screen.getByTestId('smart-feed-name-input'), { target: { value: 'Energie-Filter' } });
+    fireEvent.change(await screen.findByTestId('smart-feed-name-input'), { target: { value: 'Energie-Filter' } });
     fireEvent.change(screen.getByTestId('smart-feed-include-input'), { target: { value: 'Stromnetze' } });
     fireEvent.click(screen.getByTestId('smart-feed-save-btn'));
     expect(onSaveSmartFeed).toHaveBeenCalledWith(
