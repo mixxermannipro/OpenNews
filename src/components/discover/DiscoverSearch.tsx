@@ -6,7 +6,13 @@ import {
   buildArticleSearchIndex,
   searchIndexedArticles,
   type ArticleMatchField,
+  type ArticleSearchIndex,
 } from '../../lib/search/articleSearch';
+import {
+  computeArticleSearchIndexAsync,
+  isFeedComputeWorkerReady,
+  WORKER_MIN_ARTICLES,
+} from '../../lib/feeds/feedComputeClient';
 import { getDiscoverCopy, type DiscoverExtraCopy } from '../../lib/i18n/discoverCopy';
 import {
   extractLiveSearchSuggestions,
@@ -149,13 +155,45 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
     [sources],
   );
 
-  const articleIndex = useMemo(
-    () => buildArticleSearchIndex(articles, offlineTexts),
-    [articles, offlineTexts],
+  const useWorkerIndex =
+    articles.length >= WORKER_MIN_ARTICLES && isFeedComputeWorkerReady();
+
+  const syncArticleIndex = useMemo(
+    () => (useWorkerIndex ? null : buildArticleSearchIndex(articles, offlineTexts)),
+    [useWorkerIndex, articles, offlineTexts],
   );
 
+  const [asyncArticleIndex, setAsyncArticleIndex] = useState<ArticleSearchIndex | null>(null);
+
+  useEffect(() => {
+    if (!useWorkerIndex) {
+      setAsyncArticleIndex(null);
+      return;
+    }
+    const controller = new AbortController();
+    void computeArticleSearchIndexAsync(articles, offlineTexts, controller.signal)
+      .then((index) => {
+        if (!controller.signal.aborted) {
+          setAsyncArticleIndex(index);
+        }
+      })
+      .catch(() => {
+        // Ignore aborted stale computations
+      });
+    return () => controller.abort();
+  }, [useWorkerIndex, articles, offlineTexts]);
+
+  const articleIndex = useWorkerIndex ? asyncArticleIndex : syncArticleIndex;
+
   const searchHits = useMemo(
-    () => (term ? searchIndexedArticles(articleIndex, term, { sort, mediaOnly, dislikedIds: profile.dislikedIds }) : []),
+    () =>
+      term && articleIndex
+        ? searchIndexedArticles(articleIndex, term, {
+            sort,
+            mediaOnly,
+            dislikedIds: profile.dislikedIds,
+          })
+        : [],
     [articleIndex, term, sort, mediaOnly, profile.dislikedIds],
   );
 
@@ -413,7 +451,7 @@ export const DiscoverSearch: React.FC<DiscoverSearchProps> = ({
             {t('discoverResultsFor', { count: searchHits.length, query: term })}
           </p>
 
-          {searchHits.length === 0 && unifiedResults.length === 0 ? (
+          {searchHits.length === 0 && unifiedResults.length === 0 && articleIndex !== null ? (
             <ViewStatus
               title={articles.length === 0 ? t('discoverEmptyFeedTitle') : t('discoverNoResults', { query: term })}
               action={(
