@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FEED_FETCH_TIMEOUT_MS, handleFeedsFetch, type FeedCacheEntry } from './feedsHandler';
 import type { ApiRuntimeDeps } from './types';
-import type { NewsSource } from '../../types/news';
+import { parseFeedPayload } from '../feeds/rssParser';
+import type { NewsArticle, NewsSource } from '../../types/news';
 
 type FeedStatus = {
   sourceId: string;
@@ -143,4 +144,228 @@ test('stale cache is served on upstream failure with last-success timestamp, oth
   assert.equal(stale?.count, 1);
   assert.equal(second.articles[0].title, 'Hallo');
   assert.equal(second.feedStatuses.find(s => s.sourceId === 'good-2')?.ok, true);
+});
+
+test('warm cache hit with pre-parsed articles skips XML re-parsing and matches uncached output', async () => {
+  const url = 'https://parsed-cache.example/feed.xml';
+  const cache = new Map<string, FeedCacheEntry>();
+  let parseCalls = 0;
+  let fetchCalls = 0;
+
+  const deps = depsWith(async () => {
+    fetchCalls += 1;
+    return new Response(RSS, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/rss+xml',
+        ETag: '"v1"',
+        'Last-Modified': 'Wed, 25 Dec 2026 10:00:00 GMT',
+      },
+    });
+  });
+
+  const options = {
+    parseFeed: (rawText: string, src: NewsSource) => {
+      parseCalls += 1;
+      return parseFeedPayload(rawText, src);
+    },
+    getCachedEntry: (key: string) => cache.get(key),
+    onParsedFeed: (
+      key: string,
+      articles: NewsArticle[],
+      src: NewsSource,
+      validators?: { etag?: string; lastModified?: string },
+    ) => {
+      cache.set(key, {
+        articles,
+        sourceId: src.id,
+        sourceName: src.name,
+        sourceShortCode: src.shortCode,
+        sourceColor: src.accentColor,
+        sourceCategory: src.category,
+        fresh: true,
+        etag: validators?.etag,
+        lastModified: validators?.lastModified,
+        fetchedAt: Date.now(),
+      });
+    },
+  };
+
+  const first = await fetchStatuses([source('parsed-src', url)], deps, options);
+  const second = await fetchStatuses([source('parsed-src', url)], deps, options);
+
+  assert.equal(fetchCalls, 1);
+  assert.equal(parseCalls, 1);
+  assert.equal(cache.get(url)?.rawText, undefined);
+  assert.deepEqual(second.articles, first.articles);
+  assert.deepEqual(second.feedStatuses, first.feedStatuses);
+});
+
+test('304 Not Modified reuses pre-parsed articles without re-parsing and refreshes validators and fetchedAt', async () => {
+  const url = 'https://parsed-304.example/feed.xml';
+  const cache = new Map<string, FeedCacheEntry>();
+  let parseCalls = 0;
+  let upstreamStatus = 200;
+  let upstreamEtag = '"v1"';
+  let upstreamLastModified = 'Wed, 25 Dec 2026 10:00:00 GMT';
+  const oldFetchedAt = Date.now() - 10 * 60_000;
+
+  const deps = depsWith(async () => {
+    if (upstreamStatus === 304) {
+      return new Response(null, {
+        status: 304,
+        headers: { ETag: upstreamEtag, 'Last-Modified': upstreamLastModified },
+      });
+    }
+    return new Response(RSS, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/rss+xml',
+        ETag: upstreamEtag,
+        'Last-Modified': upstreamLastModified,
+      },
+    });
+  });
+
+  const options = {
+    parseFeed: (rawText: string, src: NewsSource) => {
+      parseCalls += 1;
+      return parseFeedPayload(rawText, src);
+    },
+    getCachedEntry: (key: string) => cache.get(key),
+    onParsedFeed: (
+      key: string,
+      articles: NewsArticle[],
+      src: NewsSource,
+      validators?: { etag?: string; lastModified?: string },
+    ) => {
+      cache.set(key, {
+        articles,
+        sourceId: src.id,
+        sourceName: src.name,
+        sourceShortCode: src.shortCode,
+        sourceColor: src.accentColor,
+        sourceCategory: src.category,
+        fresh: true,
+        etag: validators?.etag,
+        lastModified: validators?.lastModified,
+        fetchedAt: oldFetchedAt,
+      });
+    },
+    onNotModified: (key: string, validators?: { etag?: string; lastModified?: string }) => {
+      const existing = cache.get(key);
+      if (existing) {
+        cache.set(key, {
+          ...existing,
+          fresh: true,
+          fetchedAt: Date.now(),
+          etag: validators?.etag ?? existing.etag,
+          lastModified: validators?.lastModified ?? existing.lastModified,
+        });
+      }
+    },
+  };
+
+  const first = await fetchStatuses([source('p304', url)], deps, options);
+  assert.equal(parseCalls, 1);
+
+  const entry = cache.get(url);
+  assert.ok(entry);
+  cache.set(url, { ...entry, fresh: false });
+  upstreamStatus = 304;
+  upstreamEtag = '"v2"';
+  upstreamLastModified = 'Wed, 25 Dec 2026 12:00:00 GMT';
+
+  const second = await fetchStatuses([source('p304', url)], deps, options);
+  assert.equal(parseCalls, 1);
+  assert.deepEqual(second.articles, first.articles);
+  assert.equal(second.feedStatuses[0].ok, true);
+  assert.equal((second.feedStatuses[0] as { notModified?: boolean }).notModified, true);
+  assert.equal((second.feedStatuses[0] as { etag?: string }).etag, '"v2"');
+
+  const updated = cache.get(url);
+  assert.ok(updated);
+  assert.equal(updated.etag, '"v2"');
+  assert.equal(updated.lastModified, 'Wed, 25 Dec 2026 12:00:00 GMT');
+  assert.ok((updated.fetchedAt ?? 0) > oldFetchedAt);
+});
+
+test('pre-parsed stale cache serves fallback on upstream failure without re-parsing and guards mismatched sourceId', async () => {
+  const url = 'https://parsed-stale.example/feed.xml';
+  const cache = new Map<string, FeedCacheEntry>();
+  const fetchedAt = Date.now() - 3_600_000;
+  let parseCalls = 0;
+  let failUpstream = false;
+  let seenIfNoneMatch: string | null = null;
+
+  const deps: ApiRuntimeDeps = {
+    fetchPublic: async (_url, init) => {
+      seenIfNoneMatch = new Headers(init?.headers).get('if-none-match');
+      if (failUpstream) return new Response('down', { status: 502 });
+      return new Response(RSS, {
+        status: 200,
+        headers: { 'Content-Type': 'application/rss+xml', ETag: '"stale-v1"' },
+      });
+    },
+    readPublicText: async (response: Response) => response.text(),
+  };
+
+  const options = {
+    parseFeed: (rawText: string, src: NewsSource) => {
+      parseCalls += 1;
+      return parseFeedPayload(rawText, src);
+    },
+    getCachedEntry: (key: string) => cache.get(key),
+    onParsedFeed: (
+      key: string,
+      articles: NewsArticle[],
+      src: NewsSource,
+      validators?: { etag?: string; lastModified?: string },
+    ) => {
+      cache.set(key, {
+        articles,
+        sourceId: src.id,
+        sourceName: src.name,
+        sourceShortCode: src.shortCode,
+        sourceColor: src.accentColor,
+        sourceCategory: src.category,
+        fresh: false,
+        etag: validators?.etag,
+        lastModified: validators?.lastModified,
+        fetchedAt,
+      });
+    },
+  };
+
+  const first = await fetchStatuses([source('src-a', url)], deps, options);
+  assert.equal(parseCalls, 1);
+
+  // Stale fallback for the same source reuses cached parsed articles with 0 re-parses.
+  failUpstream = true;
+  const staleRes = await fetchStatuses([source('src-a', url)], deps, options);
+  assert.equal(parseCalls, 1);
+  assert.equal(staleRes.feedStatuses[0].ok, false);
+  assert.equal(staleRes.feedStatuses[0].stale, true);
+  assert.equal(staleRes.feedStatuses[0].lastSuccessAt, fetchedAt);
+  assert.deepEqual(staleRes.articles, first.articles);
+
+  // Renamed metadata for the same sourceId rebinds without re-parsing.
+  const entry = cache.get(url);
+  assert.ok(entry);
+  cache.set(url, { ...entry, fresh: true });
+  const renamed = { ...source('src-a', url), name: 'Umbenannt', shortCode: 'U', accentColor: '#f00', category: 'Europa' as const };
+  const reboundRes = await fetchStatuses([renamed], deps, options);
+  assert.equal(parseCalls, 1);
+  assert.equal((reboundRes.articles[0] as unknown as NewsArticle).sourceName, 'Umbenannt');
+  assert.equal((reboundRes.articles[0] as unknown as NewsArticle).sourceShortCode, 'U');
+  assert.equal((reboundRes.articles[0] as unknown as NewsArticle).sourceColor, '#f00');
+  assert.equal((reboundRes.articles[0] as unknown as NewsArticle).category, 'Europa');
+
+  // A different sourceId sharing the URL must not send src-a's ETag or receive src-a's articles.
+  failUpstream = false;
+  seenIfNoneMatch = 'unset';
+  const otherRes = await fetchStatuses([source('src-b', url)], deps, options);
+  assert.equal(seenIfNoneMatch, null);
+  assert.equal(parseCalls, 2);
+  assert.equal((otherRes.articles[0] as unknown as NewsArticle).sourceId, 'src-b');
 });
