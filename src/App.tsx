@@ -90,11 +90,13 @@ function AppContent({ prefs }: { prefs: ReturnType<typeof usePreferences> }) {
   const bridgeRefs = useRef<{
     setProfile: ReturnType<typeof usePersonalizationState>['setProfile'];
     setSavedArticles: ReturnType<typeof useFeedEngine>['setSavedArticles'];
+    getClusterReportIds: (id: string) => readonly string[];
     clearReaderSnapshot: () => void;
     removeArticleFromReaderSnapshot: (id: string) => void;
   }>({
     setProfile: () => {},
     setSavedArticles: () => {},
+    getClusterReportIds: () => [],
     clearReaderSnapshot: () => {},
     removeArticleFromReaderSnapshot: () => {},
   });
@@ -106,6 +108,7 @@ function AppContent({ prefs }: { prefs: ReturnType<typeof usePreferences> }) {
     preferences: prefs.preferences,
     setPreferences: prefs.setPreferences,
     setSavedArticles: next => bridgeRefs.current.setSavedArticles(next),
+    getClusterReportIds: id => bridgeRefs.current.getClusterReportIds(id),
     onClearReaderSnapshot: () => bridgeRefs.current.clearReaderSnapshot(),
     onRemoveFromReaderSnapshot: id => bridgeRefs.current.removeArticleFromReaderSnapshot(id),
     onGoBack: nav.goBack,
@@ -140,6 +143,19 @@ function AppContent({ prefs }: { prefs: ReturnType<typeof usePreferences> }) {
   });
 
   bridgeRefs.current.setSavedArticles = feeds.setSavedArticles;
+  bridgeRefs.current.getClusterReportIds = id => {
+    const pools = [
+      feeds.readerFeedSnapshot,
+      feeds.homeSections.Heute,
+      feeds.homeSections['Für dich'],
+      feeds.homeSections.Neueste,
+    ];
+    for (const pool of pools) {
+      const story = pool?.find(item => item.lead.id === id || item.reports.some(report => report.id === id));
+      if (story) return story.reports.map(report => report.id);
+    }
+    return [];
+  };
   bridgeRefs.current.clearReaderSnapshot = feeds.clearReaderSnapshot;
   bridgeRefs.current.removeArticleFromReaderSnapshot = feeds.removeArticleFromReaderSnapshot;
   useEffect(() => { setFeedClockSnap(feeds.feedClock); }, [feeds.feedClock]);
