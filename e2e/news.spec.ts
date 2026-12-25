@@ -190,7 +190,8 @@ test('opens portrait clips full-screen, keeps the sound choice and closes the pl
   await clips.evaluate(element => element.scrollTo(0, 2 * element.clientHeight));
   const youtube = dialog.locator('iframe');
   await expect(youtube).toHaveAttribute('src', /autoplay=1/);
-  await expect(youtube).not.toHaveAttribute('src', /mute=1/);
+  await expect(youtube).toHaveAttribute('src', /mute=1/);
+  await expect(youtube).toHaveAttribute('src', /enablejsapi=1/);
   expect((await youtube.boundingBox())!.height).toBeGreaterThan(844 * 0.68);
   await page.setViewportSize({ width: 844, height: 400 });
   await clips.evaluate(element => element.scrollTo(0, 2 * element.clientHeight));
