@@ -245,9 +245,11 @@ export function usePersonalizationState({
 
   const handleToggleDislike = useCallback((article: NewsArticle) => {
     triggerHaptic('warning');
+    const wasDisliked = normalizedProfile.dislikedIds.includes(article.id);
     setProfile(prev => toggleArticleDislike(normalizeProfile(prev), article, sourcesById.get(article.sourceId)));
+    if (!wasDisliked) onRemoveFromReaderSnapshot(article.id);
     onGoBack();
-  }, [setProfile, onGoBack, sourcesById]);
+  }, [normalizedProfile, setProfile, onRemoveFromReaderSnapshot, onGoBack, sourcesById]);
 
   const handleToggleRead = useCallback((article: NewsArticle) => {
     triggerHaptic('selection');

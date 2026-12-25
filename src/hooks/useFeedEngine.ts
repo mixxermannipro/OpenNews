@@ -92,8 +92,12 @@ export function useFeedEngine({
   const [feedRateLimitedRetryAfterSeconds, setFeedRateLimitedRetryAfterSeconds] = useState<number | null>(null);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const lastUpdatedAtRef = useRef<number | null>(null);
+  const activeSourceKey = useMemo(
+    () => activeSources.map(source => source.id).sort().join(','),
+    [activeSources],
+  );
   const [readerFeedSnapshot, setReaderFeedSnapshot] = useState<ReturnType<typeof buildHomeSections>[HomeTab] | null>(null);
-  useEffect(() => { setReaderFeedSnapshot(null); }, [activeTab, homeCategory]);
+  useEffect(() => { setReaderFeedSnapshot(null); }, [activeTab, homeCategory, activeSourceKey, activeMutedRules]);
   const [readerContextList, setReaderContextList] = useState<NewsArticle[]>([]);
 
   const [feedClock, setFeedClock] = useState(Date.now);
@@ -358,10 +362,6 @@ export function useFeedEngine({
   const fetchLatest = useRef(fetchLiveFeeds);
   useEffect(() => { fetchLatest.current = fetchLiveFeeds; }, [fetchLiveFeeds]);
 
-  const activeSourceKey = useMemo(
-    () => activeSources.map(source => source.id).sort().join(','),
-    [activeSources],
-  );
   const previousActiveSourceKey = useRef<string>('');
   useEffect(() => {
     if (!cachedStorageReady) return;
@@ -586,6 +586,15 @@ export function useFeedEngine({
     const shownIds = new Set(readerFeedSnapshot.map(story => story.lead.id));
     return homeSections[homeCategory].filter(story => !shownIds.has(story.lead.id)).length;
   }, [readerFeedSnapshot, activeTab, homeSections, homeCategory]);
+
+  const wasReadingRef = useRef(false);
+  useEffect(() => {
+    const isReading = activeArticle !== null;
+    if (wasReadingRef.current && !isReading && pendingNewCount === 0) {
+      setReaderFeedSnapshot(null);
+    }
+    wasReadingRef.current = isReading;
+  }, [activeArticle, pendingNewCount]);
 
   const handleApplyPending = useCallback(() => {
     setReaderFeedSnapshot(null);
