@@ -55,7 +55,7 @@ export function SavedQuotesTab({
           const href = safeHref(item.articleLink);
           return (
             <li key={item.id} className="settings-group saved-quote-card p-4 space-y-2.5">
-              <blockquote className="border-l-2 border-[var(--accent)] pl-3 text-[15px] leading-relaxed text-[var(--ink)] font-editorial-serif">
+              <blockquote className="border-s-2 border-[var(--accent)] ps-3 text-[15px] leading-relaxed text-[var(--ink)] font-editorial-serif">
                 „{item.quote}“
               </blockquote>
 
@@ -101,7 +101,7 @@ export function SavedQuotesTab({
                 <button
                   type="button"
                   onClick={() => onOpenQuoteArticle(item)}
-                  className="min-w-0 flex-1 truncate text-left text-xs font-medium text-[var(--muted)] hover:text-[var(--accent)]"
+                  className="min-w-0 flex-1 truncate text-start text-xs font-medium text-[var(--muted)] hover:text-[var(--accent)]"
                 >
                   <span className="font-semibold text-[var(--ink)]">{item.sourceName}</span> · {item.articleTitle}
                 </button>
