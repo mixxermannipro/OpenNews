@@ -25,6 +25,18 @@ export const SYNC_TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 export const SYNC_LEDGER_STORAGE_KEY = 'opennews_sync_ledger';
 export const SYNC_SETTINGS_STORAGE_KEY = 'opennews_sync_settings';
 export const SYNC_MAX_DOCUMENT_BYTES = 10_000_000;
+export const SYNC_MAX_LIKED_ARTICLES = 200;
+export const SYNC_MAX_QUEUE_ARTICLES = 200;
+export const SYNC_MAX_READ_ARTICLES = 200;
+
+export type SyncWeightMapKey =
+  | 'topicWeights'
+  | 'sourceWeights'
+  | 'keywordWeights'
+  | 'formatWeights'
+  | 'regionWeights';
+
+export type SyncWeightEntries = Partial<Record<SyncWeightMapKey, Record<string, SyncEntry<number>>>>;
 
 export interface SyncStamp {
   updatedAt: number;
@@ -63,6 +75,12 @@ export interface SyncWeights {
   sourceLastOpenedAt: Record<string, number>;
   sourceFirstSeenAt: Record<string, number>;
   totalReadingSeconds: number;
+  /** Zeitstempelte Einzel-Gewichte (LWW + Tombstones); optional für Legacy-Dokumente. */
+  weightEntries?: SyncWeightEntries;
+  /** Zeitstempel des letzten Gewichts-/Algorithmus-Resets (verwirft ältere Gewichte). */
+  weightsResetAt?: number;
+  /** Geräte-ID des letzten Resets (deterministischer Gleichstand). */
+  weightsResetDeviceId?: string;
 }
 
 export interface SyncDocument {
@@ -84,6 +102,9 @@ export interface SyncDocument {
   };
   sources: Record<string, SyncEntry<NewsSource>>;
   bookmarks: Record<string, SyncEntry<NewsArticle>>;
+  likedArticles?: Record<string, SyncEntry<NewsArticle>>;
+  queueArticles?: Record<string, SyncEntry<NewsArticle>>;
+  readArticles?: Record<string, SyncEntry<NewsArticle>>;
   highlights: Record<string, SyncEntry<ArticleHighlight>>;
   smartFeeds: Record<string, SyncEntry<SmartFeed>>;
   mutedKeywords: Record<string, SyncEntry<MutedKeywordRule>>;
@@ -121,6 +142,10 @@ export interface SyncStateInput {
   bookmarkCollections: BookmarkCollectionsState;
   sources: NewsSource[];
   bookmarks: NewsArticle[];
+  likedArticles?: NewsArticle[];
+  queueArticles?: NewsArticle[];
+  readArticles?: NewsArticle[];
+  weightsResetAt?: number;
   profile: PersonalizationProfile;
   highlights: ArticleHighlight[];
   smartFeeds: SmartFeed[];
@@ -145,6 +170,12 @@ export interface SyncLedger {
   sections: Record<string, SyncLedgerEntry>;
   sources: Record<string, SyncLedgerEntry>;
   bookmarks: Record<string, SyncLedgerEntry>;
+  likedArticles?: Record<string, SyncLedgerEntry>;
+  queueArticles?: Record<string, SyncLedgerEntry>;
+  readArticles?: Record<string, SyncLedgerEntry>;
+  weightEntries?: Partial<Record<SyncWeightMapKey, Record<string, SyncLedgerEntry>>>;
+  weightsResetAt?: number;
+  weightsResetDeviceId?: string;
   highlights: Record<string, SyncLedgerEntry>;
   smartFeeds: Record<string, SyncLedgerEntry>;
   mutedKeywords: Record<string, SyncLedgerEntry>;
@@ -200,6 +231,9 @@ export interface MaterializedSyncState {
   removedSourceUrls: string[];
   bookmarks: NewsArticle[];
   removedBookmarkIds: string[];
+  likedArticles?: NewsArticle[];
+  queueArticles?: NewsArticle[];
+  readArticles?: NewsArticle[];
   highlights: ArticleHighlight[];
   smartFeeds: SmartFeed[];
   mutedKeywords: MutedKeywordRule[];
