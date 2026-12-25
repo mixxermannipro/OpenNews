@@ -50,26 +50,22 @@ test('skips onboarding and displays a feed article', async ({ page }) => {
   await expect(page.getByText(title, { exact: true }).filter({ visible: true }).first()).toBeVisible();
 });
 
-test('keeps the feed unchanged when returning to an open app', async ({ page }) => {
+test('refreshes stale feeds on reconnect or resume while keeping pull-to-refresh working', async ({ page }) => {
   await page.route('**/api/feeds/fetch', route => route.fulfill({ status: 429 }));
   await page.clock.install();
   await page.reload();
   await enterApp(page);
   await expect(page.getByText(/Der Server erhält zu viele Anfragen/)).toBeVisible();
 
-  const triggeredRequest = await page.evaluate(() => {
-    let triggered = false;
-    const originalFetch = window.fetch;
-    window.fetch = (input, options) => {
-      if (input === '/api/feeds/fetch') triggered = true;
-      return originalFetch(input, options);
-    };
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new Event('online'));
-    window.fetch = originalFetch;
-    return triggered;
-  });
-  expect(triggeredRequest).toBe(false);
+  const onlineRequest = page.waitForRequest('**/api/feeds/fetch');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await onlineRequest;
+  await expect(page.getByText(/Der Server erhält zu viele Anfragen/)).toBeVisible();
+
+  const resumeRequest = page.waitForRequest('**/api/feeds/fetch');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await resumeRequest;
+  await expect(page.getByText(/Der Server erhält zu viele Anfragen/)).toBeVisible();
 
   const requests: string[] = [];
   page.on('request', request => {
