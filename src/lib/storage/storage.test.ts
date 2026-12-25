@@ -14,6 +14,11 @@ import {
   STORAGE_SCHEMA_VERSION,
 } from './storage.ts';
 import { runStorageMigrations } from './storageMigrations.ts';
+import {
+  sanitizeAudioPositions,
+  sanitizeNumberMap,
+  sanitizeReadingProgress,
+} from './stateSanitizers.ts';
 
 function createQuotaStorage(failFirstN = 0): {
   storage: Storage;
@@ -529,5 +534,44 @@ describe('storage, migrations, and backups', () => {
     assert.equal(local.getItem('opennews_feature_flags'), null);
     assert.equal(local.getItem('opennews_reader_theme'), null);
     assert.equal(local.getItem('opennews_font_size'), null);
+  });
+
+  it('blocks prototype pollution keys (__proto__, constructor, prototype) in map sanitizers', () => {
+    const numberMapInput = JSON.parse(
+      '{"__proto__":1,"constructor":2,"prototype":3,"Politik":4.5}',
+    ) as unknown;
+    const numberMap = sanitizeNumberMap(numberMapInput);
+    assert.equal(({} as { polluted?: unknown }).polluted, undefined);
+    assert.equal(Object.hasOwn(numberMap, '__proto__'), false);
+    assert.equal(Object.hasOwn(numberMap, 'constructor'), false);
+    assert.equal(Object.hasOwn(numberMap, 'prototype'), false);
+    assert.deepEqual(numberMap, { Politik: 4.5 });
+
+    const progressInput = JSON.parse(
+      '{"__proto__":{"articleId":"p1","ratio":0.5,"updatedAt":10,"polluted":true},"constructor":{"articleId":"p2","ratio":0.5,"updatedAt":10},"prototype":{"articleId":"p3","ratio":0.5,"updatedAt":10},"a1":{"articleId":"a1","ratio":0.75,"updatedAt":100}}',
+    ) as unknown;
+    const progress = sanitizeReadingProgress(progressInput);
+    assert.equal(({} as { polluted?: unknown }).polluted, undefined);
+    assert.equal(Object.hasOwn(progress, '__proto__'), false);
+    assert.equal(Object.hasOwn(progress, 'constructor'), false);
+    assert.equal(Object.hasOwn(progress, 'prototype'), false);
+    assert.deepEqual(progress, { a1: { articleId: 'a1', ratio: 0.75, updatedAt: 100 } });
+
+    const audioInput = JSON.parse(
+      '{"__proto__":{"url":"https://example.org/p1.mp3","seconds":5,"duration":10,"updatedAt":10,"polluted":true},"constructor":{"url":"https://example.org/p2.mp3","seconds":5,"duration":10,"updatedAt":10},"prototype":{"url":"https://example.org/p3.mp3","seconds":5,"duration":10,"updatedAt":10},"https://example.org/ep1.mp3":{"url":"https://example.org/ep1.mp3","seconds":12,"duration":60,"updatedAt":200}}',
+    ) as unknown;
+    const audio = sanitizeAudioPositions(audioInput);
+    assert.equal(({} as { polluted?: unknown }).polluted, undefined);
+    assert.equal(Object.hasOwn(audio, '__proto__'), false);
+    assert.equal(Object.hasOwn(audio, 'constructor'), false);
+    assert.equal(Object.hasOwn(audio, 'prototype'), false);
+    assert.deepEqual(audio, {
+      'https://example.org/ep1.mp3': {
+        url: 'https://example.org/ep1.mp3',
+        seconds: 12,
+        duration: 60,
+        updatedAt: 200,
+      },
+    });
   });
 });

@@ -20,6 +20,11 @@ export interface BookmarkCollectionsState {
 export const BOOKMARK_COLLECTIONS_STORAGE_KEY = 'opennews_bookmark_collections';
 const MAX_FOLDERS = 30;
 const MAX_TAGS_PER_ARTICLE = 10;
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isSafeKey(key: string): boolean {
+  return key.length > 0 && !UNSAFE_KEYS.has(key);
+}
 
 export function createDefaultBookmarkCollections(): BookmarkCollectionsState {
   return {
@@ -215,7 +220,7 @@ export function sanitizeBookmarkCollections(raw: unknown): BookmarkCollectionsSt
     for (const f of obj.folders) {
       if (!f || typeof f !== 'object' || Array.isArray(f)) continue;
       const rec = f as Record<string, unknown>;
-      if (typeof rec.id !== 'string' || !rec.id.trim() || typeof rec.name !== 'string' || !rec.name.trim()) continue;
+      if (typeof rec.id !== 'string' || !isSafeKey(rec.id.trim()) || typeof rec.name !== 'string' || !rec.name.trim()) continue;
       if (validFolderIds.has(rec.id)) continue;
       validFolderIds.add(rec.id);
       folders.push({
@@ -235,7 +240,7 @@ export function sanitizeBookmarkCollections(raw: unknown): BookmarkCollectionsSt
   const items: Record<string, BookmarkItemMeta> = {};
   if (obj.items && typeof obj.items === 'object' && !Array.isArray(obj.items)) {
     for (const [articleId, val] of Object.entries(obj.items as Record<string, unknown>)) {
-      if (!articleId || articleId.length > 500 || !val || typeof val !== 'object' || Array.isArray(val)) continue;
+      if (!isSafeKey(articleId) || articleId.length > 500 || !val || typeof val !== 'object' || Array.isArray(val)) continue;
       const rec = val as Record<string, unknown>;
       const folderId = typeof rec.folderId === 'string' && validFolderIds.has(rec.folderId)
         ? rec.folderId
