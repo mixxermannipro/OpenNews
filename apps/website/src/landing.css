@@ -1,6 +1,15 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(html:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
 
 @theme {
   --font-sans: Schibsted, system-ui, sans-serif;
@@ -53,6 +62,35 @@ html:has(.page-landing)[data-theme="dark"] {
   --glass-bg: rgba(15, 16, 19, 0.84);
   --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.35), 0 22px 48px -20px rgba(0, 0, 0, 0.6);
   --shadow-device: 0 28px 64px -20px rgba(0, 0, 0, 0.78), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  html:has(.page-landing):not([data-theme]) {
+    color-scheme: dark;
+    --bg-page: #0f1013;
+    --bg-surface: #17191f;
+    --bg-elevated: #1f222a;
+    --text-primary: #f3f2ee;
+    --text-secondary: #c4cad5;
+    --text-muted: #98a0ae;
+    --border-subtle: #2b2f3b;
+    --border-strong: #414656;
+    --accent: #f0efe9;
+    --accent-ink: #14161b;
+    --editorial-accent: #e77b62;
+    --glass-bg: rgba(15, 16, 19, 0.84);
+    --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.35), 0 22px 48px -20px rgba(0, 0, 0, 0.6);
+    --shadow-device: 0 28px 64px -20px rgba(0, 0, 0, 0.78), 0 2px 8px rgba(0, 0, 0, 0.35);
+  }
+
+  html:not([data-theme]) .hero-backdrop-img {
+    opacity: 0.09;
+    filter: invert(1) contrast(1.05);
+  }
+
+  html:not([data-theme]) .editorial-art-img {
+    filter: brightness(0.92) contrast(1.03);
+  }
 }
 
 body.page-landing {
