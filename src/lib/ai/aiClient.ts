@@ -4,6 +4,7 @@ import { withAIResult } from './aiCache';
 import { Capacitor } from '@capacitor/core';
 import { buildGroundedPrompt, parseArticleAnswer, parseBriefingText, parseSourcedReport, parseSummaryBullets } from './aiResponse';
 import { isReasoningModel } from './aiConfig';
+import { isSafeHttpUrl } from '../api/publicHttpUrl';
 import type { AIProviderConfig, AIProviderId, AISummaryResult, AppLanguage, NewsArticle, SummaryStyle } from '../../types/news';
 import { recordTransfer } from '../storage/transparencyLog';
 export { DEFAULT_AI_CONFIG, isReasoningModel, migrateAIConfig } from './aiConfig';
@@ -80,6 +81,37 @@ export const AI_PROVIDERS: AIProviderMeta[] = [
     models: [{ id: 'gemini-nano', label: 'Gemini Nano' }],
   },
 ];
+
+const DEFAULT_CUSTOM_AI_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
+const CUSTOM_AI_ENDPOINT_ERROR =
+  'Der eigene KI-Endpunkt benötigt eine öffentliche HTTPS-Adresse (oder lokales http://localhost / http://127.0.0.1).';
+
+function resolveCustomEndpoint(raw?: string): string {
+  return raw?.trim() || DEFAULT_CUSTOM_AI_ENDPOINT;
+}
+
+export function isAllowedCustomAIEndpoint(endpoint: string): boolean {
+  const trimmed = endpoint.trim();
+  if (!trimmed) return false;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (url.username || url.password) return false;
+  if (url.protocol === 'https:') {
+    return isSafeHttpUrl(trimmed);
+  }
+  if (url.protocol === 'http:') {
+    const rawHost = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (!rawHost || rawHost.includes('..')) return false;
+    const host = rawHost.replace(/\.$/, '');
+    return LOOPBACK_HOSTS.has(host);
+  }
+  return false;
+}
 
 export function hasCloudAI(config: AIProviderConfig) {
   return config.provider !== 'device' && (Boolean(config.apiKey.trim()) || config.provider === 'custom');
@@ -177,6 +209,10 @@ async function requestAI(
   const modelId = config.model.trim();
   const model = config.provider === 'google' ? modelId.replace(/^models\//, '') : modelId;
   if (!model) throw new Error('Bitte gib eine Modell-ID ein.');
+  const customEndpoint = config.provider === 'custom' ? resolveCustomEndpoint(config.customEndpoint) : '';
+  if (config.provider === 'custom' && !isAllowedCustomAIEndpoint(customEndpoint)) {
+    throw new Error(CUSTOM_AI_ENDPOINT_ERROR);
+  }
 
   const { signal, cleanup } = combineAbortSignal(25_000, externalSignal);
   // Transparenz-Log (Issue #274): nur Empfänger + Weg merken, nie den Prompt selbst
@@ -187,7 +223,7 @@ async function requestAI(
         : config.provider === 'anthropic' ? 'Anthropic'
           : config.provider === 'mistral' ? 'Mistral'
             : config.provider === 'custom'
-              ? (() => { try { return new URL(config.customEndpoint || '').hostname || 'Eigener KI-Endpunkt'; } catch { return 'Eigener KI-Endpunkt'; } })()
+              ? (() => { try { return new URL(customEndpoint).hostname || 'Eigener KI-Endpunkt'; } catch { return 'Eigener KI-Endpunkt'; } })()
               : config.provider;
 
   try {
@@ -205,7 +241,7 @@ async function requestAI(
             provider: config.provider,
             apiKey: config.apiKey.trim(),
             model,
-            customEndpoint: config.customEndpoint?.trim(),
+            customEndpoint: config.provider === 'custom' ? customEndpoint : undefined,
             prompt,
             expectJson,
           }),
@@ -279,7 +315,7 @@ async function requestAI(
         ? 'https://api.openai.com/v1/chat/completions'
         : config.provider === 'mistral'
           ? 'https://api.mistral.ai/v1/chat/completions'
-          : config.customEndpoint || 'https://openrouter.ai/api/v1/chat/completions';
+          : customEndpoint;
 
     const payload: Record<string, unknown> = {
       model,
@@ -320,6 +356,9 @@ export async function testAIConnection(config: AIProviderConfig): Promise<{ ok: 
   }
   if (!config.apiKey.trim() && config.provider !== 'custom') {
     return { ok: false, message: 'Bitte gib zuerst einen API-Key ein.' };
+  }
+  if (config.provider === 'custom' && !isAllowedCustomAIEndpoint(resolveCustomEndpoint(config.customEndpoint))) {
+    return { ok: false, message: CUSTOM_AI_ENDPOINT_ERROR };
   }
   try {
     const reply = await requestAI(config, 'Antworte nur mit dem Wort OK.', false);

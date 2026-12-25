@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AI_PROVIDERS, buildSummaryPrompt, DEFAULT_AI_CONFIG, isReasoningModel, migrateAIConfig } from './aiClient';
+import {
+  AI_PROVIDERS,
+  buildSummaryPrompt,
+  DEFAULT_AI_CONFIG,
+  isAllowedCustomAIEndpoint,
+  isReasoningModel,
+  migrateAIConfig,
+} from './aiClient';
 import { DEPRECATED_AI_MODEL_IDS } from './aiConfig';
 import { handleAiProxy } from '../api/index.ts';
 
@@ -314,6 +321,122 @@ test('hasCloudAI, analyzeArticleWithBYOK, testAIConnection, and grounded AI help
 
     const transcriptSummary = await summarizeMediaTranscript(sampleArticle, 'Gesprochener Text zum Energieplan.', googleCfg, 'de');
     assert.deepEqual(transcriptSummary, ['Hintergrund 1', 'Hintergrund 2']);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('custom AI endpoint validation blocks SSRF, cleartext public hosts, userinfo, and invalid schemes while allowing HTTPS and loopback Ollama', async () => {
+  const { analyzeArticleWithBYOK, testAIConnection } = await import('./aiClient');
+
+  const rejected = [
+    'http://example.com/v1/chat/completions',
+    'http://192.168.1.10/v1/chat/completions',
+    'https://192.168.1.10/v1/chat/completions',
+    'http://10.0.0.1/v1/chat/completions',
+    'https://10.0.0.1/v1/chat/completions',
+    'http://172.16.0.1/v1/chat/completions',
+    'https://172.16.0.1/v1/chat/completions',
+    'http://169.254.169.254/latest/meta-data/',
+    'https://169.254.169.254/latest/meta-data/',
+    'http://0.0.0.0:11434/v1/chat/completions',
+    'http://127.0.0.2:11434/v1/chat/completions',
+    'http://evil.localhost:11434/v1/chat/completions',
+    'http://localhost../v1/chat/completions',
+    'https://service.internal/v1/chat/completions',
+    'https://user:pass@example.com/v1/chat/completions',
+    'http://user:pass@127.0.0.1:11434/v1/chat/completions',
+    'javascript:alert(1)',
+    'file:///etc/passwd',
+    'ftp://example.com/v1/chat/completions',
+  ];
+
+  const allowed = [
+    'https://api.example.com/v1/chat/completions',
+    'https://openrouter.ai/api/v1/chat/completions',
+    'http://127.0.0.1:11434/v1/chat/completions',
+    'http://localhost:11434/v1/chat/completions',
+    'http://[::1]:11434/v1/chat/completions',
+  ];
+
+  for (const endpoint of rejected) {
+    assert.equal(isAllowedCustomAIEndpoint(endpoint), false, `Expected rejected endpoint: ${endpoint}`);
+  }
+  for (const endpoint of allowed) {
+    assert.equal(isAllowedCustomAIEndpoint(endpoint), true, `Expected allowed endpoint: ${endpoint}`);
+  }
+
+  const sampleArticle = {
+    id: 'art-sec-1',
+    sourceId: 'tagesschau',
+    sourceName: 'Tagesschau',
+    sourceShortCode: 'TS',
+    sourceColor: '#0f4c81',
+    title: 'Sicherheitsprüfung',
+    summary: 'Testtext.',
+    paragraphs: ['Testtext.'],
+    link: 'https://example.org/sec',
+    category: 'Politik' as const,
+    publishedAt: new Date().toISOString(),
+    readingTimeMin: 1,
+    keywords: ['sec'],
+  };
+
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  const calledUrls: string[] = [];
+  globalThis.fetch = (async (input) => {
+    fetchCalls += 1;
+    calledUrls.push(String(input));
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    // Rejected endpoints must never trigger fetch (neither with nor without apiKey)
+    for (const endpoint of rejected) {
+      for (const apiKey of ['', 'sk-test-key']) {
+        const cfg = {
+          ...DEFAULT_AI_CONFIG,
+          provider: 'custom' as const,
+          apiKey,
+          model: 'qwen2.5:7b',
+          customEndpoint: endpoint,
+        };
+        const conn = await testAIConnection(cfg);
+        assert.equal(conn.ok, false, `testAIConnection should reject ${endpoint}`);
+        assert.match(conn.message, /HTTPS-Adresse/);
+
+        await assert.rejects(
+          () => analyzeArticleWithBYOK(sampleArticle, cfg, 'de'),
+          /HTTPS-Adresse/,
+          `analyzeArticleWithBYOK should reject ${endpoint}`,
+        );
+      }
+    }
+    assert.equal(fetchCalls, 0, 'fetch must not be called for any rejected custom endpoint');
+
+    // Allowed keyless loopback & public HTTPS endpoints reach fetch directly
+    for (const endpoint of [
+      'https://api.example.com/v1/chat/completions',
+      'http://127.0.0.1:11434/v1/chat/completions',
+      'http://localhost:11434/v1/chat/completions',
+      'http://[::1]:11434/v1/chat/completions',
+    ]) {
+      const conn = await testAIConnection({
+        ...DEFAULT_AI_CONFIG,
+        provider: 'custom',
+        apiKey: '',
+        model: 'qwen2.5:7b',
+        customEndpoint: endpoint,
+      });
+      assert.equal(conn.ok, true, `Expected allowed endpoint to connect: ${endpoint}`);
+    }
+    assert.deepEqual(calledUrls, [
+      'https://api.example.com/v1/chat/completions',
+      'http://127.0.0.1:11434/v1/chat/completions',
+      'http://localhost:11434/v1/chat/completions',
+      'http://[::1]:11434/v1/chat/completions',
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
   }
