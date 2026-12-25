@@ -169,17 +169,25 @@ export function useAppNavigation({
     if (hasWideViewport) return;
 
     const scroller = document.scrollingElement ?? document.documentElement;
-    const trackScroll = trackNavigationScroll(Math.max(0, scroller.scrollTop));
-    let hidden = false;
+    let lastScrollTop = Math.max(0, scroller.scrollTop);
+    let trackScroll = trackNavigationScroll(lastScrollTop);
+    let lastAppliedHidden = mobileNav?.getAttribute('data-scroll-hidden') === 'true';
 
     const onScroll = () => {
       if (mobileNav?.getAttribute('data-scrubbing') === 'true') return;
-      const nextHidden = trackScroll(scroller.scrollTop, scroller.scrollHeight - scroller.clientHeight);
-      if (nextHidden === hidden) return;
-      hidden = nextHidden;
-      if (hidden) canvas?.setAttribute('data-nav-hidden', 'true');
+      const domHidden = mobileNav?.getAttribute('data-scroll-hidden') === 'true';
+      if (domHidden !== lastAppliedHidden) {
+        lastAppliedHidden = domHidden;
+        trackScroll = trackNavigationScroll(lastScrollTop);
+      }
+      const currentTop = Math.max(0, scroller.scrollTop);
+      lastScrollTop = currentTop;
+      const nextHidden = trackScroll(currentTop, scroller.scrollHeight - scroller.clientHeight);
+      if (nextHidden === domHidden) return;
+      lastAppliedHidden = nextHidden;
+      if (nextHidden) canvas?.setAttribute('data-nav-hidden', 'true');
       else canvas?.removeAttribute('data-nav-hidden');
-      mobileNav?.setAttribute('data-scroll-hidden', String(hidden));
+      mobileNav?.setAttribute('data-scroll-hidden', String(nextHidden));
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
