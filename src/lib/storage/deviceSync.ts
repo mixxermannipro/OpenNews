@@ -1,3 +1,4 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { fromBase64Url, toBase64Url } from './base64';
 import { sanitizeSmartFeeds } from '../search/smartFeeds';
 import { sanitizeBookmarkCollections } from './bookmarkCollections';
@@ -712,8 +713,106 @@ export function createPairingToken(randomBytes: (n: number) => Uint8Array): stri
 
 // --- LAN-Transport ------------------------------------------------------------
 
+const NATIVE_SYNC_TIMEOUT_MS = 10_000;
+
+export interface SyncHttpTransport {
+  isNativePlatform: () => boolean;
+  get: typeof CapacitorHttp.get;
+  put: typeof CapacitorHttp.put;
+}
+
+const defaultSyncHttpTransport: SyncHttpTransport = {
+  isNativePlatform: () => Capacitor.isNativePlatform(),
+  get: options => CapacitorHttp.get(options),
+  put: options => CapacitorHttp.put(options),
+};
+
+let syncHttpTransportOverride: SyncHttpTransport | null = null;
+
+export function setSyncHttpTransportForTests(transport: SyncHttpTransport | null): void {
+  syncHttpTransportOverride = transport;
+}
+
+function isRfc1918Host(host: string): boolean {
+  const parts = host.split('.');
+  if (parts.length !== 4 || parts.some(part => !/^\d{1,3}$/.test(part))) return false;
+  const nums = parts.map(Number);
+  if (nums.some(n => n > 255)) return false;
+  const [first, second] = nums;
+  return first === 10 || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168);
+}
+
+/** True for validated loopback (`localhost`, `127.0.0.1`, `::1`) or plain-HTTP RFC1918 LAN sync URLs without credentials. */
+export function isLocalSyncTargetUrl(rawUrl: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+  if (url.protocol !== 'http:') return false;
+  return isRfc1918Host(host);
+}
+
+function abortError(signal: AbortSignal): Error {
+  return signal.reason instanceof Error
+    ? signal.reason
+    : new DOMException('The operation was aborted.', 'AbortError');
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(abortError(signal));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortError(signal));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      value => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      err => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
+function buildSyncDocumentUrl(peer: SyncPeer): string {
+  return `${peer.url.replace(/\/+$/, '')}/api/sync/document`;
+}
+
+function responseDataToText(data: unknown): string {
+  if (typeof data === 'string') return data;
+  if (data === null || data === undefined) return '';
+  return JSON.stringify(data);
+}
+
 export async function fetchSyncDocument(peer: SyncPeer, signal?: AbortSignal): Promise<SyncDocument | null> {
-  const response = await fetch(`${peer.url}/api/sync/document`, {
+  const url = buildSyncDocumentUrl(peer);
+  const transport = syncHttpTransportOverride ?? defaultSyncHttpTransport;
+  if (transport.isNativePlatform()) {
+    if (!isLocalSyncTargetUrl(url)) throw new Error('sync-invalid-url');
+    if (signal?.aborted) throw abortError(signal);
+    const response = await raceWithAbort(
+      transport.get({
+        url,
+        headers: { Authorization: `Bearer ${peer.token}` },
+        responseType: 'text',
+        disableRedirects: true,
+        connectTimeout: NATIVE_SYNC_TIMEOUT_MS,
+        readTimeout: NATIVE_SYNC_TIMEOUT_MS,
+      }),
+      signal,
+    );
+    if (response.status < 200 || response.status >= 300) throw new Error(`sync-http-${response.status}`);
+    return parseSyncDocument(responseDataToText(response.data));
+  }
+  const response = await fetch(url, {
     headers: { Authorization: `Bearer ${peer.token}` },
     signal,
   });
@@ -723,10 +822,25 @@ export async function fetchSyncDocument(peer: SyncPeer, signal?: AbortSignal): P
 }
 
 export async function pushSyncDocument(peer: SyncPeer, doc: SyncDocument): Promise<boolean> {
-  const response = await fetch(`${peer.url}/api/sync/document`, {
+  const url = buildSyncDocumentUrl(peer);
+  const body = serializeSyncDocument(stripSyncSecrets(doc));
+  const transport = syncHttpTransportOverride ?? defaultSyncHttpTransport;
+  if (transport.isNativePlatform()) {
+    if (!isLocalSyncTargetUrl(url)) throw new Error('sync-invalid-url');
+    const response = await transport.put({
+      url,
+      headers: { Authorization: `Bearer ${peer.token}`, 'Content-Type': 'application/json' },
+      data: body,
+      disableRedirects: true,
+      connectTimeout: NATIVE_SYNC_TIMEOUT_MS,
+      readTimeout: NATIVE_SYNC_TIMEOUT_MS,
+    });
+    return response.status >= 200 && response.status < 300;
+  }
+  const response = await fetch(url, {
     method: 'PUT',
     headers: { Authorization: `Bearer ${peer.token}`, 'Content-Type': 'application/json' },
-    body: serializeSyncDocument(stripSyncSecrets(doc)),
+    body,
   });
   return response.ok;
 }
