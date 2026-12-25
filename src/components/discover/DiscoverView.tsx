@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Check, ChevronRight, Flame, Plus, Radar, SlidersHorizontal } from 'lucide-react';
 import type { AppLanguage, NewsArticle, NewsCategory, NewsSource, PersonalizationProfile } from '../../types/news';
 import { STARTER_PACKS } from '../../lib/feeds/catalog';
@@ -25,11 +25,14 @@ import { formatRegionBadge, type ContentFormat, type UserRegion } from '../../li
 import { CompactArticleCard } from '../home/ArticleCards';
 import { ExploreMosaicCard } from './DiscoverCards';
 import { DiscoverSearch } from './DiscoverSearch';
-import { KeywordFilterDrawer } from './KeywordFilterDrawer';
 import type { ActiveAudioTrack } from '../media/MiniAudioPlayer';
 import { SourceIcon } from '../sources/SourceIcon';
 import { ViewStatus } from '../shell/ViewStatus';
 import type { ReadingProgressEntry } from '../../lib/reader/readerExtras';
+
+const KeywordFilterDrawer = lazy(() =>
+  import('./KeywordFilterDrawer').then(m => ({ default: m.KeywordFilterDrawer })),
+);
 
 interface DiscoverViewProps {
   articles: NewsArticle[];
@@ -280,14 +283,16 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         <div className="space-y-4">
           {/* Collapsible Keyword Radar & Mute Filter Drawer */}
           {filtersOpen && (
-            <KeywordFilterDrawer
-              trackedKeywords={trackedKeywords}
-              mutedKeywords={mutedKeywords}
-              onAddTrackedKeyword={onAddTrackedKeyword}
-              onRemoveTrackedKeyword={onRemoveTrackedKeyword}
-              onAddMuteKeyword={onAddMuteKeyword}
-              onRemoveMuteKeyword={onRemoveMuteKeyword}
-            />
+            <Suspense fallback={null}>
+              <KeywordFilterDrawer
+                trackedKeywords={trackedKeywords}
+                mutedKeywords={mutedKeywords}
+                onAddTrackedKeyword={onAddTrackedKeyword}
+                onRemoveTrackedKeyword={onRemoveTrackedKeyword}
+                onAddMuteKeyword={onAddMuteKeyword}
+                onRemoveMuteKeyword={onRemoveMuteKeyword}
+              />
+            </Suspense>
           )}
 
           {/* Minimal Broadsheet Topic Tab Rail (slim underline tabs, zero fat pills) */}
