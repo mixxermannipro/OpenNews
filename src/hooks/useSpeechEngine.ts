@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { claimAudioChannel, releaseAudioChannel } from '../lib/audio/audioCoordinator';
-import { isAndroidNative, NativeSpeech } from '../lib/audio/nativeSpeech';
+import { buildNativeSpeechOptions, isAndroidNative, NativeSpeech } from '../lib/audio/nativeSpeech';
 import { hasCloudTTS, prefetchSpeechClip, splitSpeechChunks, synthesizeSpeechBlob } from '../lib/audio/ttsClient';
 import type { AIProviderConfig, AppLanguage, TTSProviderConfig, TTSScenarioId } from '../types/news';
 
@@ -205,7 +205,7 @@ export function useSpeechEngine({
         }
         setActiveIndex(idx);
         onStepStartRef.current?.(liveSteps[idx], idx);
-        void NativeSpeech.speak({ text: remainingText }).then(
+        void NativeSpeech.speak(buildNativeSpeechOptions(remainingText, lang)).then(
           () => {
             if (runId === runRef.current) {
               setState('idle');
