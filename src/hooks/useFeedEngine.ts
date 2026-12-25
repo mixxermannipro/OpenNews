@@ -35,6 +35,9 @@ import { useArticleStorage } from './useArticleStorage';
  *  server's per-feed timeout (FEED_FETCH_TIMEOUT_MS) at concurrency 5. */
 export const FEED_BATCH_TIMEOUT_MS = 18_000;
 
+/** Max age before returning to the foreground triggers a background refresh. */
+const AUTO_REFRESH_STALE_MS = 10 * 60_000;
+
 export function useFeedEngine({
   activeTab,
   homeCategory,
@@ -88,6 +91,7 @@ export function useFeedEngine({
   const [feedRateLimited, setFeedRateLimited] = useState(false);
   const [feedRateLimitedRetryAfterSeconds, setFeedRateLimitedRetryAfterSeconds] = useState<number | null>(null);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
+  const lastUpdatedAtRef = useRef<number | null>(null);
   const [readerFeedSnapshot, setReaderFeedSnapshot] = useState<ReturnType<typeof buildHomeSections>[HomeTab] | null>(null);
   useEffect(() => { setReaderFeedSnapshot(null); }, [activeTab, homeCategory]);
   const [readerContextList, setReaderContextList] = useState<NewsArticle[]>([]);
@@ -108,6 +112,7 @@ export function useFeedEngine({
   }, []);
 
   const refresh = useRef<AbortController | null>(null);
+  const pendingSourceRefreshRef = useRef(false);
   const singleSourceRefreshRef = useRef<AbortController | null>(null);
   const [isLoadingFeeds, setIsLoadingFeeds] = useState(false);
 
@@ -331,7 +336,9 @@ export function useFeedEngine({
         }
       }
       if (anySuccess && !controller.signal.aborted) {
-        setLastUpdatedAt(Date.now());
+        const updatedAt = Date.now();
+        lastUpdatedAtRef.current = updatedAt;
+        setLastUpdatedAt(updatedAt);
       }
     } catch {
       // Keep the last successful results when the connection drops.
@@ -340,6 +347,10 @@ export function useFeedEngine({
         refresh.current = null;
         feedHasLoaded.current = true;
         setIsLoadingFeeds(false);
+        if (pendingSourceRefreshRef.current && !controller.signal.aborted) {
+          pendingSourceRefreshRef.current = false;
+          void fetchLatest.current(false);
+        }
       }
     }
   }, [activeSources, activeTab, allowDirectFetch, cachedStorageReady, checkForAlertRef, setCachedLiveArticles, setFeedHealth, setReadArticles, setSavedArticles]);
@@ -362,9 +373,32 @@ export function useFeedEngine({
     const hasNewSource = activeSources.some(source => !prevIds.has(source.id));
     previousActiveSourceKey.current = activeSourceKey;
     if (hasNewSource) {
-      void fetchLatest.current();
+      if (refresh.current) {
+        pendingSourceRefreshRef.current = true;
+      } else {
+        void fetchLatest.current(false);
+      }
     }
   }, [cachedStorageReady, activeSourceKey, activeSources]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      void fetchLatest.current(false);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      const last = lastUpdatedAtRef.current;
+      if (last === null || Date.now() - last > AUTO_REFRESH_STALE_MS) {
+        void fetchLatest.current(false);
+      }
+    };
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
 
   useEffect(() => {
     if (!activeSources.length) return;
@@ -378,6 +412,7 @@ export function useFeedEngine({
   }, [activeSourceKey, activeSources, setProfile]);
 
   useEffect(() => () => {
+    pendingSourceRefreshRef.current = false;
     refresh.current?.abort();
     refresh.current = null;
     setIsLoadingFeeds(false);
