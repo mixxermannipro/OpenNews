@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
 import {
   createApp,
   isAllowedSyncOrigin,
@@ -8,7 +9,14 @@ import {
   sortLanAddresses,
 } from '../../../server.ts';
 import { SyncHostStore } from './syncHostStore';
-import { extractArticleWithHtmlRewriter, MAX_ARTICLE_HTML_BYTES, MAX_LD_JSON_BUFFER_CHARS } from '../../../functions/api/[[path]].ts';
+import {
+  extractArticleWithHtmlRewriter,
+  MAX_ARTICLE_HTML_BYTES,
+  MAX_EXTRACTED_BLOCKS,
+  MAX_LD_JSON_BUFFER_CHARS,
+  MAX_PROCESSED_ELEMENTS,
+} from '../../../functions/api/[[path]].ts';
+import { extractArticle, preStripHtml } from '../reader/articleExtraction.ts';
 import {
   checkApiOrigin,
   fetchPublicWithRedirects,
@@ -536,6 +544,298 @@ describe('extractArticleWithHtmlRewriter JSON-LD paywall scan', () => {
       if (origRewriter === undefined) delete (globalThis as Record<string, unknown>).HTMLRewriter;
       else (globalThis as Record<string, unknown>).HTMLRewriter = origRewriter;
     }
+  });
+});
+
+describe('extractArticleWithHtmlRewriter Express extraction parity (#379)', () => {
+  type HandlerEntry = {
+    selector: string;
+    handlers: {
+      element?: (el: { tagName?: string; getAttribute(name: string): string | null; onEndTag(cb: () => void): void }) => void;
+      text?: (chunk: { text: string; lastInTextNode: boolean }) => void;
+    };
+  };
+
+  class JsdomBackedHTMLRewriter {
+    private entries: HandlerEntry[] = [];
+
+    on(selector: string, handlers: HandlerEntry['handlers']) {
+      this.entries.push({ selector, handlers });
+      return this;
+    }
+
+    transform(response: Response): Response {
+      const entries = this.entries;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start: controller => {
+            void response.text().then(html => {
+              const dom = new JSDOM(html);
+              const activeTextHandlers: Array<NonNullable<HandlerEntry['handlers']['text']>> = [];
+
+              const walk = (node: Node) => {
+                if (node.nodeType === 1) {
+                  const el = node as Element;
+                  const endCallbacks: Array<() => void> = [];
+                  const addedTextCount = activeTextHandlers.length;
+
+                  for (const entry of entries) {
+                    if (el.matches(entry.selector)) {
+                      entry.handlers.element?.({
+                        tagName: el.tagName,
+                        getAttribute: name => el.getAttribute(name),
+                        onEndTag: cb => endCallbacks.push(cb),
+                      });
+                      if (entry.handlers.text) {
+                        activeTextHandlers.push(entry.handlers.text);
+                      }
+                    }
+                  }
+
+                  for (const child of el.childNodes) {
+                    walk(child);
+                  }
+
+                  activeTextHandlers.length = addedTextCount;
+                  for (const cb of endCallbacks) {
+                    cb();
+                  }
+                } else if (node.nodeType === 3) {
+                  const text = node.nodeValue ?? '';
+                  for (const handler of activeTextHandlers) {
+                    handler({ text, lastInTextNode: true });
+                  }
+                }
+              };
+
+              walk(dom.window.document.documentElement);
+              controller.enqueue(new TextEncoder().encode(html));
+              controller.close();
+            }).catch(err => controller.error(err));
+          },
+        }),
+        { status: response.status, headers: response.headers },
+      );
+    }
+  }
+
+  const withJsdomRewriter = async (run: () => Promise<void>) => {
+    const origRewriter = (globalThis as Record<string, unknown>).HTMLRewriter;
+    (globalThis as Record<string, unknown>).HTMLRewriter = JsdomBackedHTMLRewriter;
+    try {
+      await run();
+    } finally {
+      if (origRewriter === undefined) delete (globalThis as Record<string, unknown>).HTMLRewriter;
+      else (globalThis as Record<string, unknown>).HTMLRewriter = origRewriter;
+    }
+  };
+
+  it('matches Express cleaned text length within ±10% and strips consent, newsletter, related, share, ad, comment, and paywall noise', async () => {
+    const url = 'https://example.org/news/solar-grid-expansion';
+    const title = 'Europe accelerates grid-scale battery storage rollout';
+    const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta property="og:title" content="${title}" />
+    <meta property="og:image" content="https://example.org/images/grid.jpg" />
+    <style>.hidden { display: none; }</style>
+  </head>
+  <body>
+    <header class="site-header">
+      <nav aria-label="Main navigation"><a href="/">Home</a><a href="/world">World</a></nav>
+      <p>Breaking news ticker that should never leak into reader output.</p>
+    </header>
+    <div id="onetrust-consent-sdk" class="cookie-banner" role="dialog">
+      <p>NOISE_CONSENT: We and our partners store and access information on your device to deliver personalised advertising.</p>
+      <button>Accept all cookies</button>
+    </div>
+    <nav aria-label="Breadcrumb" class="breadcrumb-list">
+      <p>NOISE_BREADCRUMB: Home / Economy / Energy transition coverage archive</p>
+    </nav>
+    <main>
+      <article>
+        <header class="article-header">
+          <h1>${title}</h1>
+          <p class="byline">By Jane Reporter, Energy Desk Berlin — updated this morning</p>
+        </header>
+        <p class="lead">Grid operators across twelve European countries commissioned a record wave of utility-scale battery facilities over the past six months, easing evening peaks on solar-heavy transmission lines.</p>
+        <p>Utilities report that falling lithium-iron-phosphate cell prices and streamlined permitting cut project delivery times by nearly one third compared with two years ago. Several regional substations now pair inverter controls directly with short-duration storage buffers.</p>
+        <div class="newsletter-box" data-testid="newsletter-signup">
+          <h2>Daily Briefing</h2>
+          <p>NOISE_NEWSLETTER: Subscribe to our morning newsletter for exclusive energy market updates every weekday.</p>
+          <form><button>Subscribe now</button></form>
+        </div>
+        <div class="ad-slot sponsored" id="ad-mid-1">
+          <p>NOISE_AD: Sponsored partner content promoting industrial cooling systems across northern Europe.</p>
+        </div>
+        <div class="paywall-banner">
+          <p>NOISE_PAYWALL_PROMO: Unlock unlimited access for one euro during your first three months as a digital subscriber.</p>
+        </div>
+        <h2>Regional grid bottlenecks</h2>
+        <p class="commentary-body">Engineers note that storage alone cannot replace high-voltage north-south interconnectors, though co-located batteries shave curtailment during windy autumn weekends. First-line operational data<br>shows measurable voltage stability gains.</p>
+        <p class="analysis-note">Independent analysts estimate that commercial storage operators captured a growing market share across balancing auctions while keeping household tariffs broadly steady throughout the quarter. Inline promo <span class="share-bar">NOISE_INLINE_SHARE</span> <span aria-hidden="true">NOISE_ARIA_HIDDEN</span> remains excluded.</p>
+        <div class="social-share share-buttons" aria-label="Share this article">
+          <p>NOISE_SHARE: Share this story on Mastodon, Bluesky, LinkedIn, or send it directly via email to colleagues.</p>
+        </div>
+        <section class="related-articles" aria-label="Related stories">
+          <h2>Related articles</h2>
+          <ul>
+            <li>NOISE_RELATED: How offshore wind developers are redesigning transformer platforms for deep water basins.</li>
+            <li>NOISE_RELATED: Municipalities expand district heating loops backed by industrial heat pumps.</li>
+          </ul>
+        </section>
+        <section id="comments" class="comment-section">
+          <p>NOISE_COMMENTS: Sign in to join the reader discussion and leave a comment below this article.</p>
+        </section>
+        <div class="editorial-note" hidden>
+          <p>NOISE_HIDDEN: Internal staging banner that must never appear in extracted article text.</p>
+        </div>
+        <figure>
+          <img src="https://example.org/images/grid.jpg" alt="Battery park" />
+          <figcaption>NOISE_FIGCAPTION: Battery storage containers at a substation outside Frankfurt.</figcaption>
+        </figure>
+      </article>
+      <aside class="more-stories">
+        <p>NOISE_ASIDE: Popular stories from this week curated by our editorial desk.</p>
+      </aside>
+    </main>
+    <template><p>NOISE_TEMPLATE: Deferred client-side modal markup for subscribers.</p></template>
+    <iframe title="Ad frame"><p>NOISE_IFRAME: Embedded external advertising widget frame.</p></iframe>
+    <footer class="site-footer">
+      <p>NOISE_FOOTER: Copyright 2026 Example Newsroom. All rights reserved worldwide.</p>
+    </footer>
+  </body>
+</html>`;
+
+    const expressDom = new JSDOM(preStripHtml(html), { url });
+    const expressResult = extractArticle(expressDom.window.document, url, title);
+
+    await withJsdomRewriter(async () => {
+      const pagesResult = await extractArticleWithHtmlRewriter(
+        new Response(html, { status: 200, headers: { 'Content-Type': 'text/html' } }),
+        url,
+        title,
+      );
+
+      assert.equal(pagesResult.unavailable, undefined);
+      assert.equal(pagesResult.ogImage, 'https://example.org/images/grid.jpg');
+
+      const pagesText = pagesResult.paragraphs.join('\n');
+      const expressText = expressResult.paragraphs.join('\n');
+
+      for (const noiseMarker of [
+        'NOISE_CONSENT',
+        'NOISE_BREADCRUMB',
+        'NOISE_NEWSLETTER',
+        'NOISE_AD',
+        'NOISE_PAYWALL_PROMO',
+        'NOISE_INLINE_SHARE',
+        'NOISE_ARIA_HIDDEN',
+        'NOISE_SHARE',
+        'NOISE_RELATED',
+        'NOISE_COMMENTS',
+        'NOISE_HIDDEN',
+        'NOISE_FIGCAPTION',
+        'NOISE_ASIDE',
+        'NOISE_TEMPLATE',
+        'NOISE_IFRAME',
+        'NOISE_FOOTER',
+      ]) {
+        assert.equal(pagesText.includes(noiseMarker), false, `Pages output leaked ${noiseMarker}`);
+      }
+
+      // Legitimate editorial paragraphs with words like "lead", "commentary", "market-share" survive.
+      assert.match(pagesText, /utility-scale battery facilities/);
+      assert.match(pagesText, /lithium-iron-phosphate cell prices/);
+      assert.match(pagesText, /north-south interconnectors/);
+      assert.match(pagesText, /First-line operational data shows measurable voltage stability gains/);
+      assert.match(pagesText, /balancing auctions/);
+      assert.match(pagesText, /remains excluded/);
+
+      const ratio = pagesText.length / expressText.length;
+      assert.ok(
+        ratio >= 0.9 && ratio <= 1.1,
+        `Expected Pages/Express text length ratio within ±10%, got ${ratio.toFixed(3)} (pages=${pagesText.length}, express=${expressText.length})`,
+      );
+    });
+  });
+
+  it('preserves wrappers containing article, main, or h1 while still stripping nested noise containers', async () => {
+    const html = `<!doctype html>
+<html>
+  <body>
+    <div class="has-cookie-consent">
+      <main>
+        <article>
+          <h1>Wrapper safety check headline</h1>
+          <p>First legitimate editorial paragraph wrapped inside a site-wide cookie status class container.</p>
+          <p class="market-share">Editorial paragraph using a hyphenated market-share class must not trigger share-bar noise stripping.</p>
+          <div class="newsletter-signup">
+            <p>NESTED_NEWSLETTER: Sign up for our weekly newsletter right here inside the article body.</p>
+          </div>
+          <p>Second legitimate editorial paragraph that must survive wrapper rescue without losing content.</p>
+        </article>
+      </main>
+    </div>
+    <div class="paywall-container">
+      <h1>Standalone paywall-wrapped headline</h1>
+      <p>Should not rescue an unrelated cookie popup outside main and article scopes.</p>
+    </div>
+    <div class="cookie-wall">
+      <p>OUTSIDE_COOKIE: Accept all cookies to continue reading our website with tracking.</p>
+    </div>
+  </body>
+</html>`;
+
+    await withJsdomRewriter(async () => {
+      const result = await extractArticleWithHtmlRewriter(
+        new Response(html, { status: 200, headers: { 'Content-Type': 'text/html' } }),
+        'https://example.org/wrapper-safety',
+        'Wrapper safety check headline',
+      );
+      const joined = result.paragraphs.join('\n');
+      assert.match(joined, /First legitimate editorial paragraph/);
+      assert.match(joined, /hyphenated market-share class/);
+      assert.match(joined, /Second legitimate editorial paragraph/);
+      assert.equal(joined.includes('NESTED_NEWSLETTER'), false);
+      assert.equal(joined.includes('OUTSIDE_COOKIE'), false);
+    });
+  });
+
+  it('safely enforces element and block caps on oversized fixtures without error or hang', async () => {
+    assert.equal(MAX_PROCESSED_ELEMENTS, 30_000);
+    assert.equal(MAX_EXTRACTED_BLOCKS, 300);
+
+    // 1) Block cap: 500 legitimate paragraphs inside <article> stay well under 1 MiB.
+    const manyParagraphs = Array.from(
+      { length: 500 },
+      (_, i) => `<p>Editorial paragraph number ${i + 1} with sufficient length to pass extraction thresholds cleanly.</p>`,
+    ).join('');
+    const blockHeavyHtml = `<html><body><article>${manyParagraphs}</article></body></html>`;
+    assert.ok(Buffer.byteLength(blockHeavyHtml, 'utf8') < MAX_ARTICLE_HTML_BYTES);
+
+    // 2) Element cap: 31,000 lightweight elements stay under 1 MiB.
+    const manySpans = '<span></span>'.repeat(MAX_PROCESSED_ELEMENTS + 1_000);
+    const nodeHeavyHtml = `<html><body><article><p>Initial paragraph captured cleanly before hitting the configured element cap.</p><p>Second paragraph captured cleanly before hitting the configured element cap.</p>${manySpans}<p>POST_CAP_PARAGRAPH must be safely truncated after exceeding MAX_PROCESSED_ELEMENTS.</p></article></body></html>`;
+    assert.ok(Buffer.byteLength(nodeHeavyHtml, 'utf8') < MAX_ARTICLE_HTML_BYTES);
+
+    await withJsdomRewriter(async () => {
+      const blockRes = await extractArticleWithHtmlRewriter(
+        new Response(blockHeavyHtml, { status: 200, headers: { 'Content-Type': 'text/html' } }),
+        'https://example.org/many-blocks',
+      );
+      assert.equal(blockRes.unavailable, undefined);
+      assert.ok(blockRes.paragraphs.length > 0 && blockRes.paragraphs.length <= MAX_EXTRACTED_BLOCKS);
+
+      const nodeRes = await extractArticleWithHtmlRewriter(
+        new Response(nodeHeavyHtml, { status: 200, headers: { 'Content-Type': 'text/html' } }),
+        'https://example.org/many-nodes',
+      );
+      assert.equal(nodeRes.unavailable, undefined);
+      const nodeText = nodeRes.paragraphs.join('\n');
+      assert.match(nodeText, /Initial paragraph captured cleanly/);
+      assert.equal(nodeText.includes('POST_CAP_PARAGRAPH'), false);
+    });
   });
 });
 

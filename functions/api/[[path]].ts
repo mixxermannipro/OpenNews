@@ -33,8 +33,77 @@ export const MAX_ARTICLE_HTML_BYTES = 1 * 1024 * 1024;
 // scanning only the first 32 KiB missed them. Only this inspection buffer
 // grows; the hard HTML limit stays MAX_ARTICLE_HTML_BYTES.
 export const MAX_LD_JSON_BUFFER_CHARS = 131_072; // 128 KiB
-const MAX_ACTIVE_BLOCK_CHARS = 16_384;
-const MAX_EXTRACTED_BLOCKS = 300;
+export const MAX_ACTIVE_BLOCK_CHARS = 16_384;
+export const MAX_EXTRACTED_BLOCKS = 300;
+// Unified with Express Readability maxElemsToParse to bound Cloudflare Worker CPU.
+export const MAX_PROCESSED_ELEMENTS = 30_000;
+const MAX_RAW_BLOCKS_PER_SCOPE = 600;
+const MAX_NOISE_STACK_DEPTH = 64;
+
+const HARD_NOISE_SELECTOR =
+  'nav, footer, aside, script, style, noscript, template, iframe, svg, form, button, figcaption';
+const NOISE_ROLES = new Set(['navigation', 'banner', 'complementary', 'contentinfo']);
+const SKIP_HEURISTIC_TAGS = new Set([
+  'html',
+  'body',
+  'article',
+  'main',
+  'h1',
+  'nav',
+  'footer',
+  'aside',
+  'script',
+  'style',
+  'noscript',
+  'template',
+  'iframe',
+  'svg',
+  'form',
+  'button',
+  'figcaption',
+]);
+
+// Substring matches mirroring Express NOISE_SELECTORS (src/lib/reader/articleExtraction.ts)
+// plus well-known consent-management vendors.
+const NOISE_SUBSTRING_RE =
+  /breadcrumb|paywall|consent|cookie|newsletter|outbrain|taboola|more-stories|recommendations?|audio-?player|podcast-player|print-error|print-notice|onetrust|cookiebot|didomi|sourcepoint|usercentrics|quantcast|sp_message|disqus/i;
+
+// Token-bounded matches for shorter/ambiguous noise words so editorial names like
+// "lead", "header", "commentary", "social-policy", or "market-share" are preserved.
+const NOISE_COMPOUND_RE =
+  /(?:^|[\s_-])(?:advert|advertis(?:ement|ing)|adslot|ad-?(?:slot|unit|container|box|wrapper|banner)|sponsored|dfp|gpt-ad|promotional|promo-?(?:box|banner|card|cta|unit|bar|block|container|wrapper|module|teaser|strip)|comments|comment-?(?:section|list|box|form|thread|widget|count|area|container|wrapper)|share-?(?:bar|box|buttons?|links?|tools?|widget|article|menu|container|panel|strip|list|icons?|actions?)|social-?(?:bar|box|buttons?|links?|tools?|widget|share|menu|container|panel|strip|list|icons?|follow|media)|related-?(?:articles?|links?|stories|posts?|content|items?|box|section|list|topics?|news|reads?|module|widget|cards?|container|block|wrapper)|read-?more|also-?read|further-?reading|subscribe-?(?:box|banner|card|cta|form|modal|widget|prompt|bar|wall|panel|module|now|teaser|block|container|wrapper|signup)?|subscription-?(?:box|banner|card|cta|form|modal|widget|prompt|bar|wall|panel|module)|paywall-?(?:box|banner|cta|modal|wall|prompt|teaser)|sharing)(?=$|[\s_-])/i;
+
+const NOISE_WHOLE_TOKEN_RE = /(?:^|\s)(?:ads?|adv|cmp|gdpr|promo|share|social|related)(?=$|\s)/i;
+
+function isNoiseAttrValue(value: string | null): boolean {
+  if (!value) return false;
+  return NOISE_SUBSTRING_RE.test(value) || NOISE_COMPOUND_RE.test(value) || NOISE_WHOLE_TOKEN_RE.test(value);
+}
+
+function isHeuristicNoiseElement(el: HTMLRewriterElement): boolean {
+  const tag = (el.tagName || '').toLowerCase();
+  if (!tag || SKIP_HEURISTIC_TAGS.has(tag)) return false;
+
+  const role = (el.getAttribute('role') || '').trim().toLowerCase();
+  if (role && NOISE_ROLES.has(role)) return true;
+
+  if ((el.getAttribute('aria-hidden') || '').trim().toLowerCase() === 'true') return true;
+  if (el.getAttribute('hidden') !== null) return true;
+
+  return (
+    isNoiseAttrValue(el.getAttribute('class'))
+    || isNoiseAttrValue(el.getAttribute('id'))
+    || isNoiseAttrValue(el.getAttribute('aria-label'))
+    || isNoiseAttrValue(el.getAttribute('data-component'))
+    || isNoiseAttrValue(el.getAttribute('data-testid'))
+  );
+}
+
+interface CandidateBlock {
+  text: string;
+  isHeading: boolean;
+  noiseIds: number[];
+}
 
 export async function extractArticleWithHtmlRewriter(
   response: Response,
@@ -55,20 +124,49 @@ export async function extractArticleWithHtmlRewriter(
   let ignoreDepth = 0;
   let articleDepth = 0;
   let mainDepth = 0;
+  let processedElements = 0;
+  let elementCapReached = false;
   let robotsBlocked = false;
   let paywallDetected = false;
   let ldJsonBuffer = '';
   let insideLdJson = false;
+  let nextNoiseId = 0;
+  const noiseStack: number[] = [];
+  const rescuedContainerIds = new Set<number>();
 
-  const articleBlocks: Array<{ text: string; isHeading: boolean }> = [];
-  const mainBlocks: Array<{ text: string; isHeading: boolean }> = [];
-  const bodyBlocks: Array<{ text: string; isHeading: boolean }> = [];
+  const articleBlocks: CandidateBlock[] = [];
+  const mainBlocks: CandidateBlock[] = [];
+  const bodyBlocks: CandidateBlock[] = [];
 
-  let activeBlock: { tag: string; buffer: string; scope: 'article' | 'main' | 'body' } | null = null;
+  let activeBlock: {
+    tag: string;
+    buffer: string;
+    scope: 'article' | 'main' | 'body';
+    noiseIds: number[];
+  } | null = null;
+
+  const rescueOpenNoiseContainers = () => {
+    for (const id of noiseStack) {
+      rescuedContainerIds.add(id);
+    }
+  };
+
+  const hasNestedNoise = (blockNoiseIds: number[]): boolean => {
+    if (noiseStack.length === 0) return false;
+    if (noiseStack.length === blockNoiseIds.length) {
+      return noiseStack.some((id, index) => id !== blockNoiseIds[index]);
+    }
+    return noiseStack.some(id => !blockNoiseIds.includes(id));
+  };
 
   const pushActive = () => {
     if (!activeBlock) return;
-    const text = activeBlock.buffer.replace(/\s+/g, ' ').trim();
+    const text = activeBlock.buffer
+      .replace(/\u00a0/g, ' ')
+      .replace(/[\u00ad\u200b-\u200d\ufeff]/g, '')
+      .replace(/\s+/g, ' ')
+      .replace(/\s+([,.;:!?])/g, '$1')
+      .trim();
     const isHeading = activeBlock.tag === 'h2' || activeBlock.tag === 'h3';
     if (text.length >= (isHeading ? 4 : 25)) {
       const target =
@@ -77,8 +175,8 @@ export async function extractArticleWithHtmlRewriter(
           : activeBlock.scope === 'main'
             ? mainBlocks
             : bodyBlocks;
-      if (target.length < MAX_EXTRACTED_BLOCKS) {
-        target.push({ text, isHeading });
+      if (target.length < MAX_RAW_BLOCKS_PER_SCOPE) {
+        target.push({ text, isHeading, noiseIds: activeBlock.noiseIds });
       }
     }
     activeBlock = null;
@@ -155,13 +253,35 @@ export async function extractArticleWithHtmlRewriter(
         if (content) ogTitle = content;
       },
     })
+    .on('*', {
+      element(el) {
+        processedElements++;
+        if (processedElements > MAX_PROCESSED_ELEMENTS) {
+          elementCapReached = true;
+          return;
+        }
+        if (ignoreDepth > 0 || noiseStack.length >= MAX_NOISE_STACK_DEPTH) return;
+        if (!isHeuristicNoiseElement(el)) return;
+        const id = ++nextNoiseId;
+        noiseStack.push(id);
+        el.onEndTag(() => {
+          const idx = noiseStack.lastIndexOf(id);
+          if (idx !== -1) noiseStack.splice(idx, 1);
+        });
+      },
+    })
     .on('h1', {
+      element() {
+        if (elementCapReached) return;
+        rescueOpenNoiseContainers();
+      },
       text(chunk) {
+        if (elementCapReached) return;
         if (!firstH1) firstH1 = chunk.text.trim();
         else if (firstH1.length < 300) firstH1 = `${firstH1}${chunk.text}`.trim();
       },
     })
-    .on('nav, footer, aside, script, style, noscript, svg, form, button, figcaption', {
+    .on(HARD_NOISE_SELECTOR, {
       element(el) {
         ignoreDepth++;
         el.onEndTag(() => {
@@ -180,6 +300,7 @@ export async function extractArticleWithHtmlRewriter(
     })
     .on('article', {
       element(el) {
+        rescueOpenNoiseContainers();
         articleDepth++;
         el.onEndTag(() => {
           articleDepth = Math.max(0, articleDepth - 1);
@@ -188,29 +309,48 @@ export async function extractArticleWithHtmlRewriter(
     })
     .on('main', {
       element(el) {
+        rescueOpenNoiseContainers();
         mainDepth++;
         el.onEndTag(() => {
           mainDepth = Math.max(0, mainDepth - 1);
         });
       },
     })
+    .on('br', {
+      element() {
+        if (ignoreDepth > 0 || !activeBlock || hasNestedNoise(activeBlock.noiseIds)) return;
+        if (activeBlock.buffer && !/\s$/.test(activeBlock.buffer) && activeBlock.buffer.length < MAX_ACTIVE_BLOCK_CHARS) {
+          activeBlock.buffer += ' ';
+        }
+      },
+    })
     .on('p, h2, h3, li, blockquote', {
       element(el) {
-        if (ignoreDepth > 0) return;
+        if (elementCapReached || ignoreDepth > 0) return;
         if (activeBlock) {
-          if (activeBlock.buffer && !/\s$/.test(activeBlock.buffer) && activeBlock.buffer.length < MAX_ACTIVE_BLOCK_CHARS) {
+          if (
+            !hasNestedNoise(activeBlock.noiseIds)
+            && activeBlock.buffer
+            && !/\s$/.test(activeBlock.buffer)
+            && activeBlock.buffer.length < MAX_ACTIVE_BLOCK_CHARS
+          ) {
             activeBlock.buffer += ' ';
           }
           return;
         }
         const scope = articleDepth > 0 ? 'article' : mainDepth > 0 ? 'main' : 'body';
-        activeBlock = { tag: el.tagName?.toLowerCase() || 'p', buffer: '', scope };
+        activeBlock = {
+          tag: el.tagName?.toLowerCase() || 'p',
+          buffer: '',
+          scope,
+          noiseIds: noiseStack.length > 0 ? [...noiseStack] : [],
+        };
         el.onEndTag(() => {
           pushActive();
         });
       },
       text(chunk) {
-        if (ignoreDepth > 0 || !activeBlock) return;
+        if (ignoreDepth > 0 || !activeBlock || hasNestedNoise(activeBlock.noiseIds)) return;
         if (activeBlock.buffer.length < MAX_ACTIVE_BLOCK_CHARS) {
           const remaining = MAX_ACTIVE_BLOCK_CHARS - activeBlock.buffer.length;
           activeBlock.buffer += chunk.text.slice(0, remaining);
@@ -253,8 +393,22 @@ export async function extractArticleWithHtmlRewriter(
     return { paragraphs: [], headingIndexes: [], unavailable: true, blockedWall: true };
   }
 
+  const keepRescued = (blocks: CandidateBlock[]): Array<{ text: string; isHeading: boolean }> =>
+    blocks
+      .filter(block => block.noiseIds.every(id => rescuedContainerIds.has(id)))
+      .slice(0, MAX_EXTRACTED_BLOCKS)
+      .map(({ text, isHeading }) => ({ text, isHeading }));
+
+  const cleanArticleBlocks = keepRescued(articleBlocks);
+  const cleanMainBlocks = keepRescued(mainBlocks);
+  const cleanBodyBlocks = keepRescued(bodyBlocks);
+
   const chosen =
-    articleBlocks.length >= 2 ? articleBlocks : mainBlocks.length >= 2 ? mainBlocks : bodyBlocks;
+    cleanArticleBlocks.length >= 2
+      ? cleanArticleBlocks
+      : cleanMainBlocks.length >= 2
+        ? cleanMainBlocks
+        : cleanBodyBlocks;
 
   const cleaned = cleanExtractedBlocks(chosen, { title: articleTitle || ogTitle || firstH1 });
   return {
