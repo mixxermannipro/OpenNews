@@ -2,7 +2,7 @@
 
 OpenNews bündelt Nachrichten aus selbst gewählten RSS-, Atom-, JSON- und Podcast-Feeds ohne Benutzerkonto, Werbung oder externes Tracking. Auswahl, Personalisierung, Lesezeichen und Einstellungen bleiben lokal auf dem Gerät.
 
-## Kernfunktionen (v0.2 Core Scope)
+## Kernfunktionen (v0.4.1)
 
 Diese Module sind fester Bestandteil jeder OpenNews-Installation und lassen sich nicht aus Versehen abschalten:
 
