@@ -6,12 +6,16 @@ import {
   createPairingPayload,
   createPairingToken,
   createSyncLedger,
+  fetchSyncDocument,
+  isLocalSyncTargetUrl,
   ledgerFromDocument,
   materializeSyncDocument,
   mergeSyncDocuments,
   parsePairingPayload,
   parseSyncDocument,
+  pushSyncDocument,
   serializeSyncDocument,
+  setSyncHttpTransportForTests,
   stripSyncSecrets,
   SYNC_TOMBSTONE_TTL_MS,
   type SyncDocument,
@@ -298,5 +302,221 @@ describe('device sync without cloud', () => {
     // Unveränderte Einstellungen behalten ihren ursprünglichen Zeitstempel
     assert.equal(second.sections.preferences?.updatedAt, 1000);
     assert.equal(second.sources['https://www.tagesschau.de/xml/rss2/']?.updatedAt, 1000);
+  });
+
+  it('validates RFC1918 and localhost sync targets strictly', () => {
+    for (const valid of [
+      'http://localhost:3000/api/sync/document',
+      'https://localhost/api/sync/document',
+      'http://127.0.0.1:5173/api/sync/document',
+      'http://[::1]:3000/api/sync/document',
+      'http://10.0.0.5:3000/api/sync/document',
+      'http://172.16.0.2:3000/api/sync/document',
+      'http://172.31.255.254:3000/api/sync/document',
+      'http://192.168.1.20:3000/api/sync/document',
+    ]) {
+      assert.equal(isLocalSyncTargetUrl(valid), true, valid);
+    }
+    for (const invalid of [
+      'http://8.8.8.8:3000/api/sync/document',
+      'http://172.15.255.255:3000/api/sync/document',
+      'http://172.32.0.1:3000/api/sync/document',
+      'http://100.64.0.1:3000/api/sync/document',
+      'http://169.254.169.254:80/api/sync/document',
+      'http://evil.example:3000/api/sync/document',
+      'http://localhost.evil.example:3000/api/sync/document',
+      'https://192.168.1.20:3000/api/sync/document',
+      'https://evil.example/api/sync/document',
+      'http://user:pass@192.168.1.20:3000/api/sync/document',
+      'javascript:alert(1)',
+      'file:///etc/passwd',
+      'not a url',
+    ]) {
+      assert.equal(isLocalSyncTargetUrl(invalid), false, invalid);
+    }
+  });
+
+  it('uses CapacitorHttp instead of fetch on native platform for validated RFC1918/localhost peers', async () => {
+    const { docA } = twoDeviceDocs();
+    const originalFetch = globalThis.fetch;
+    let fetchCalls = 0;
+    let nativeGetCalls = 0;
+    let nativePutCalls = 0;
+    let lastGetOptions: Record<string, unknown> | undefined;
+    let lastPutOptions: Record<string, unknown> | undefined;
+
+    globalThis.fetch = (async () => {
+      fetchCalls++;
+      return new Response(serializeSyncDocument(docA), { status: 200 });
+    }) as typeof fetch;
+
+    setSyncHttpTransportForTests({
+      isNativePlatform: () => true,
+      get: async options => {
+        nativeGetCalls++;
+        lastGetOptions = options as unknown as Record<string, unknown>;
+        return {
+          status: 200,
+          // Simulate CapacitorHttp auto-parsing JSON when Content-Type is application/json
+          data: JSON.parse(serializeSyncDocument(docA)),
+          headers: { 'content-type': 'application/json' },
+          url: options.url,
+        };
+      },
+      put: async options => {
+        nativePutCalls++;
+        lastPutOptions = options as unknown as Record<string, unknown>;
+        return { status: 204, data: '', headers: {}, url: options.url };
+      },
+    });
+
+    try {
+      const lanPeer = { url: 'http://192.168.1.20:3000/', token: '0123456789abcdef0123456789abcdef', addedAt: 1 };
+      const fetched = await fetchSyncDocument(lanPeer);
+      assert.equal(fetched?.deviceId, 'dev-a');
+      assert.equal(nativeGetCalls, 1);
+      assert.equal(fetchCalls, 0);
+      assert.equal(lastGetOptions?.url, 'http://192.168.1.20:3000/api/sync/document');
+      assert.equal(lastGetOptions?.disableRedirects, true);
+      assert.deepEqual(lastGetOptions?.headers, { Authorization: `Bearer ${lanPeer.token}` });
+
+      const localhostPeer = { url: 'http://localhost:3000', token: lanPeer.token, addedAt: 1 };
+      const docWithSecret = structuredClone(docA) as SyncDocument;
+      docWithSecret.sections.ai = {
+        value: { provider: 'openai', model: 'm', apiKey: 'sk-secret' } as never,
+        updatedAt: 1,
+        deviceId: 'dev-a',
+      };
+      const pushed = await pushSyncDocument(localhostPeer, docWithSecret);
+      assert.equal(pushed, true);
+      assert.equal(nativePutCalls, 1);
+      assert.equal(fetchCalls, 0);
+      assert.equal(lastPutOptions?.url, 'http://localhost:3000/api/sync/document');
+      assert.equal(lastPutOptions?.disableRedirects, true);
+      assert.deepEqual(lastPutOptions?.headers, {
+        Authorization: `Bearer ${lanPeer.token}`,
+        'Content-Type': 'application/json',
+      });
+      assert.equal(String(lastPutOptions?.data).includes('sk-secret'), false);
+    } finally {
+      setSyncHttpTransportForTests(null);
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('rejects non-RFC1918 and invalid targets on native platform without calling CapacitorHttp or fetch', async () => {
+    const { docA } = twoDeviceDocs();
+    const originalFetch = globalThis.fetch;
+    let fetchCalls = 0;
+    let nativeCalls = 0;
+
+    globalThis.fetch = (async () => {
+      fetchCalls++;
+      return new Response('', { status: 200 });
+    }) as typeof fetch;
+
+    setSyncHttpTransportForTests({
+      isNativePlatform: () => true,
+      get: async options => {
+        nativeCalls++;
+        return { status: 200, data: '', headers: {}, url: options.url };
+      },
+      put: async options => {
+        nativeCalls++;
+        return { status: 200, data: '', headers: {}, url: options.url };
+      },
+    });
+
+    try {
+      for (const url of [
+        'http://8.8.8.8:3000',
+        'http://172.32.0.1:3000',
+        'http://evil.example:3000',
+        'https://evil.example',
+        'http://user:pass@192.168.1.20:3000',
+        'javascript:alert(1)',
+      ]) {
+        const peer = { url, token: '0123456789abcdef0123456789abcdef', addedAt: 1 };
+        await assert.rejects(() => fetchSyncDocument(peer), /sync-invalid-url/);
+        await assert.rejects(() => pushSyncDocument(peer, docA), /sync-invalid-url/);
+      }
+      assert.equal(nativeCalls, 0);
+      assert.equal(fetchCalls, 0);
+    } finally {
+      setSyncHttpTransportForTests(null);
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('keeps native HTTP error status semantics, text parsing, and AbortSignal handling', async () => {
+    const { docA } = twoDeviceDocs();
+    setSyncHttpTransportForTests({
+      isNativePlatform: () => true,
+      get: async options => {
+        if (options.url.startsWith('http://10.0.0.5')) {
+          return { status: 503, data: '', headers: {}, url: options.url };
+        }
+        return { status: 200, data: serializeSyncDocument(docA), headers: {}, url: options.url };
+      },
+      put: async options => ({ status: 401, data: '', headers: {}, url: options.url }),
+    });
+
+    try {
+      const peer503 = { url: 'http://10.0.0.5:3000', token: '0123456789abcdef0123456789abcdef', addedAt: 1 };
+      await assert.rejects(() => fetchSyncDocument(peer503), /^Error: sync-http-503$/);
+      assert.equal(await pushSyncDocument(peer503, docA), false);
+
+      const peerOk = { url: 'http://192.168.1.20:3000', token: peer503.token, addedAt: 1 };
+      assert.equal((await fetchSyncDocument(peerOk))?.deviceId, 'dev-a');
+
+      const controller = new AbortController();
+      controller.abort();
+      await assert.rejects(() => fetchSyncDocument(peerOk, controller.signal), { name: 'AbortError' });
+    } finally {
+      setSyncHttpTransportForTests(null);
+    }
+  });
+
+  it('keeps using fetch on web platform', async () => {
+    const { docA } = twoDeviceDocs();
+    const originalFetch = globalThis.fetch;
+    let fetchGetCalls = 0;
+    let fetchPutCalls = 0;
+    let nativeCalls = 0;
+
+    globalThis.fetch = (async (_input, init) => {
+      if (init?.method === 'PUT') {
+        fetchPutCalls++;
+        return new Response('', { status: 200 });
+      }
+      fetchGetCalls++;
+      return new Response(serializeSyncDocument(docA), { status: 200 });
+    }) as typeof fetch;
+
+    setSyncHttpTransportForTests({
+      isNativePlatform: () => false,
+      get: async options => {
+        nativeCalls++;
+        return { status: 200, data: '', headers: {}, url: options.url };
+      },
+      put: async options => {
+        nativeCalls++;
+        return { status: 200, data: '', headers: {}, url: options.url };
+      },
+    });
+
+    try {
+      const peer = { url: 'http://192.168.1.20:3000', token: '0123456789abcdef0123456789abcdef', addedAt: 1 };
+      const fetched = await fetchSyncDocument(peer);
+      assert.equal(fetched?.deviceId, 'dev-a');
+      const pushed = await pushSyncDocument(peer, docA);
+      assert.equal(pushed, true);
+      assert.equal(fetchGetCalls, 1);
+      assert.equal(fetchPutCalls, 1);
+      assert.equal(nativeCalls, 0);
+    } finally {
+      setSyncHttpTransportForTests(null);
+      globalThis.fetch = originalFetch;
+    }
   });
 });
