@@ -1,5 +1,3 @@
-import type { FeedFormat } from '../../types/news';
-
 export interface DiscoveredFeedItem {
   name: string;
   url: string;
@@ -179,8 +177,4 @@ export function buildFallbackFeedCandidates(
     if (safe && !out.includes(safe)) out.push(safe);
   }
   return out;
-}
-
-export function formatToSourceFormat(format: 'rss' | 'atom' | 'json'): FeedFormat {
-  return format;
 }
