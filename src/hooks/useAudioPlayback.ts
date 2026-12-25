@@ -230,6 +230,36 @@ export function useAudioPlayback({
     if (!el) return;
     if (el.getAttribute('src') !== track.media.url) el.setAttribute('src', track.media.url);
 
+    let disposed = false;
+    let playInFlight = false;
+    let playStarted = false;
+
+    const attemptPlay = () => {
+      if (disposed || playInFlight || playStarted) return;
+      playInFlight = true;
+      let result: Promise<void> | undefined;
+      try {
+        result = el.play();
+      } catch {
+        playInFlight = false;
+        return;
+      }
+      if (result && typeof result.then === 'function') {
+        result.then(
+          () => {
+            playInFlight = false;
+            if (!disposed) playStarted = true;
+          },
+          () => {
+            playInFlight = false;
+          },
+        );
+      } else {
+        playInFlight = false;
+        playStarted = true;
+      }
+    };
+
     const handleLoaded = () => {
       setAudioError(false);
       if (isLive) {
@@ -253,12 +283,13 @@ export function useAudioPlayback({
         setCurrentTime(0);
       }
       el.playbackRate = speed;
-      void el.play().catch(() => {});
+      attemptPlay();
     };
 
     const handleWaiting = () => setBuffering(true);
     const handleCanPlay = () => setBuffering(false);
     const handlePlay = () => {
+      playStarted = true;
       claimPlaybackChannel();
       setAudioError(false);
       setBuffering(false);
@@ -321,9 +352,13 @@ export function useAudioPlayback({
       void el.play().catch(() => {});
     } else if (el.readyState >= 1) {
       handleLoaded();
+    } else {
+      el.playbackRate = speed;
+      attemptPlay();
     }
 
     return () => {
+      disposed = true;
       if (!isLive) onSavePositionRef.current(track.media.url, el.currentTime, el.duration || 0);
       el.pause();
       if (isLive) {
