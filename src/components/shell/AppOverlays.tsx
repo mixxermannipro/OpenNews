@@ -58,6 +58,9 @@ export function AppOverlays({
   handleOpenArticle: (article: NewsArticle, contextList?: readonly NewsArticle[]) => void;
 }) {
   const { t } = useI18n();
+  const activeArticleSourceLanguage = nav.activeArticle
+    ? src.sources.find(s => s.id === nav.activeArticle?.sourceId)?.language
+    : undefined;
   return (
     <>
       {(Boolean(nav.location.briefing) || audio.briefingActive) && (
@@ -127,8 +130,13 @@ export function AppOverlays({
             article={nav.activeArticle}
             allArticles={feeds.allArticles}
             perspectiveArticles={feeds.perspectiveArticles}
-            sourceLanguage={src.sources.find(s => s.id === nav.activeArticle?.sourceId)?.language}
-            translate={prefs.autoTranslate && Capacitor.getPlatform() === 'android' && src.sources.some(s => s.id === nav.activeArticle?.sourceId && s.language === 'en')}
+            sourceLanguage={activeArticleSourceLanguage}
+            translate={Boolean(
+              prefs.autoTranslate
+              && Capacitor.getPlatform() === 'android'
+              && activeArticleSourceLanguage
+              && activeArticleSourceLanguage !== prefs.activeLanguage,
+            )}
             backgroundPlayback={prefs.backgroundPlayback}
             reducedMotion={reducedMotion}
             isBookmarked={personalization.normalizedProfile.bookmarkedIds.includes(nav.activeArticle.id)}
