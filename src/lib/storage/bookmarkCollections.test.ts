@@ -89,3 +89,17 @@ test('sanitizeBookmarkCollections rejects invalid entries and preserves valid fo
   assert.deepEqual(sanitized.items.a1, { folderId: 'f1', tags: ['Tag1', 'Tag-2'] });
   assert.equal(sanitized.items.a2, undefined);
 });
+
+test('sanitizeBookmarkCollections blocks prototype pollution keys (__proto__, constructor, prototype)', () => {
+  const malicious = JSON.parse(
+    '{"folders":[{"id":"f1","name":"Arbeit"},{"id":"__proto__","name":"Proto"},{"id":"constructor","name":"Ctor"},{"id":"prototype","name":"ProtoObj"}],"items":{"__proto__":{"folderId":"f1","tags":["evil"],"polluted":true},"constructor":{"folderId":"f1","tags":["evil"]},"prototype":{"folderId":"f1","tags":["evil"]},"a1":{"folderId":"f1","tags":["ok"]}}}',
+  ) as unknown;
+  const sanitized = sanitizeBookmarkCollections(malicious);
+
+  assert.equal(({} as { polluted?: unknown }).polluted, undefined);
+  assert.equal(Object.hasOwn(sanitized.items, '__proto__'), false);
+  assert.equal(Object.hasOwn(sanitized.items, 'constructor'), false);
+  assert.equal(Object.hasOwn(sanitized.items, 'prototype'), false);
+  assert.deepEqual(sanitized.folders.map(f => f.id), ['f1']);
+  assert.deepEqual(sanitized.items, { a1: { folderId: 'f1', tags: ['ok'] } });
+});

@@ -36,6 +36,12 @@ const VALID_TTS_PROVIDERS = new Set(['system', 'google', 'openai', 'elevenlabs',
 const VALID_SUMMARY_STYLES = new Set(['highlights', 'five-w', 'plain', 'english']);
 const VALID_AUDIO_SPEEDS = [0.85, 1, 1.25, 1.5, 1.75, 2];
 
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function isSafeKey(key: string): boolean {
+  return key.length > 0 && !UNSAFE_KEYS.has(key);
+}
+
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -76,7 +82,7 @@ export function sanitizeNumberMap(value: unknown, maxEntries = 2000): Record<str
   const result: Record<string, number> = {};
   let count = 0;
   for (const [k, v] of Object.entries(value)) {
-    if (!k || k.length > 200 || typeof v !== 'number' || !Number.isFinite(v)) continue;
+    if (!isSafeKey(k) || k.length > 200 || typeof v !== 'number' || !Number.isFinite(v)) continue;
     result[k] = v;
     count++;
     if (count >= maxEntries) break;
@@ -299,7 +305,7 @@ export function sanitizeReadingProgress(raw: unknown, maxEntries = 2000): Record
   let count = 0;
   for (const [key, entry] of Object.entries(raw)) {
     if (
-      !key || key.length > 300 ||
+      !isSafeKey(key) || key.length > 300 ||
       !isPlainObject(entry) ||
       typeof entry.articleId !== 'string' ||
       typeof entry.ratio !== 'number' ||
@@ -326,7 +332,7 @@ export function sanitizeAudioPositions(raw: unknown, maxEntries = 2000): Record<
   let count = 0;
   for (const [key, entry] of Object.entries(raw)) {
     if (
-      !key || key.length > 500 ||
+      !isSafeKey(key) || key.length > 500 ||
       !isPlainObject(entry) ||
       typeof entry.url !== 'string' ||
       !isHttpUrl(entry.url) ||
