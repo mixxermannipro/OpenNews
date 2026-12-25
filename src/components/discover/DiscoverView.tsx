@@ -1,18 +1,25 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronRight, Flame, Plus, Radar, SlidersHorizontal } from 'lucide-react';
 import type { AppLanguage, NewsArticle, NewsCategory, NewsSource, PersonalizationProfile } from '../../types/news';
 import { STARTER_PACKS } from '../../lib/feeds/catalog';
+import {
+  computeDiscoverDataAsync,
+  isFeedComputeWorkerReady,
+  WORKER_MIN_ARTICLES,
+} from '../../lib/feeds/feedComputeClient';
 import { getDiscoverCopy } from '../../lib/i18n/discoverCopy';
 import {
   countDiscoverCategories,
-  curateDiscoverFeed,
   selectDiscoverSources,
   selectDiscoverStarterPacks,
   type DiscoverSourceTab,
 } from '../../lib/search/discoverEngine';
 import { useI18n } from '../../lib/i18n/i18n';
 import { buildKeywordRadarMatches, type MuteDuration, type MutedKeywordRule } from '../../lib/search/keywordFilter';
-import { buildTrendingTopics } from '../../lib/ai/localEditorialAI';
+import {
+  computeDiscoverData,
+  type DiscoverComputeResult,
+} from '../../workers/feedCompute.worker';
 import { TOPICS } from '../../lib/storage/preferences';
 import { formatRegionBadge, type ContentFormat, type UserRegion } from '../../lib/i18n/regionFormat';
 import { CompactArticleCard } from '../home/ArticleCards';
@@ -123,12 +130,62 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     return ['Alle', ...rest] as const;
   }, [profile.topicWeights, categoryCounts]);
 
-  const curated = useMemo(
-    () => curateDiscoverFeed(articles, category, referenceTime, profile.dislikedIds, personalizationOpts),
-    [articles, category, referenceTime, profile.dislikedIds, personalizationOpts],
+  const useWorkerDiscover =
+    articles.length >= WORKER_MIN_ARTICLES && isFeedComputeWorkerReady();
+
+  const syncDiscover = useMemo(
+    () =>
+      useWorkerDiscover
+        ? null
+        : computeDiscoverData({
+            articles,
+            category,
+            nowMs: referenceTime,
+            dislikedIds: profile.dislikedIds,
+            maxTopics: 6,
+            profile,
+            sources,
+            region: userRegion,
+          }),
+    [useWorkerDiscover, articles, category, referenceTime, profile, sources, userRegion],
   );
 
-  const trendingTopics = useMemo(() => buildTrendingTopics(articles, 6), [articles]);
+  const [asyncDiscover, setAsyncDiscover] = useState<DiscoverComputeResult | null>(null);
+
+  useEffect(() => {
+    if (!useWorkerDiscover) {
+      setAsyncDiscover(null);
+      return;
+    }
+    const controller = new AbortController();
+    void computeDiscoverDataAsync(
+      {
+        articles,
+        category,
+        nowMs: referenceTime,
+        dislikedIds: profile.dislikedIds,
+        maxTopics: 6,
+        profile,
+        sources,
+        region: userRegion,
+      },
+      controller.signal,
+    )
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setAsyncDiscover(result);
+        }
+      })
+      .catch(() => {
+        // Ignore aborted stale computations
+      });
+    return () => controller.abort();
+  }, [useWorkerDiscover, articles, category, referenceTime, profile, sources, userRegion]);
+
+  const activeDiscover = useWorkerDiscover ? asyncDiscover : syncDiscover;
+  const isDiscoverReady = activeDiscover !== null;
+  const curated = activeDiscover?.curated ?? [];
+  const trendingTopics = activeDiscover?.trendingTopics ?? [];
   const radarMatches = useMemo(
     () => buildKeywordRadarMatches(articles, trackedKeywords, 4),
     [articles, trackedKeywords],
@@ -553,7 +610,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             {/* DiscoverSearch already shows an empty-feed notice when there
                 are no articles at all; only show this topic empty state
                 when articles exist but none match the current topic. */}
-            {articles.length > 0 && curated.length === 0 && (
+            {articles.length > 0 && isDiscoverReady && curated.length === 0 && (
               <ViewStatus
                 title={t('discoverEmptyTopic')}
                 action={

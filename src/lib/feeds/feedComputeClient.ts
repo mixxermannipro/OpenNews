@@ -1,12 +1,18 @@
 import { buildHomeSections, type HomeStory } from './newsFeed';
+import type { ArticleSearchIndex } from '../search/articleSearch';
 import type { HomeTab } from '../storage/preferences';
 import type { NewsArticle, NewsSource, PersonalizationProfile } from '../../types/news';
-import type { FeedComputeRequest, FeedComputeResponse } from '../../workers/feedCompute.worker';
+import type {
+  DiscoverComputeParams,
+  DiscoverComputeResult,
+  FeedComputeRequest,
+  FeedComputeResponse,
+} from '../../workers/feedCompute.worker';
 
-const WORKER_MIN_ARTICLES = 36;
+export const WORKER_MIN_ARTICLES = 36;
 
 interface PendingJob {
-  resolve: (sections: Record<HomeTab, HomeStory[]>) => void;
+  resolve: (response: FeedComputeResponse) => void;
   reject: (err: unknown) => void;
 }
 
@@ -30,8 +36,8 @@ function spawnWorker(): Worker | null {
       const pending = pendingJobs.get(msg.id);
       if (!pending) return;
       pendingJobs.delete(msg.id);
-      if (msg.ok && msg.sections) {
-        pending.resolve(msg.sections);
+      if (msg.ok) {
+        pending.resolve(msg);
       } else {
         pending.reject(new Error(msg.error || 'Worker computation failed'));
       }
@@ -56,6 +62,10 @@ function spawnWorker(): Worker | null {
     workerFailed = true;
     return null;
   }
+}
+
+export function isFeedComputeWorkerReady(): boolean {
+  return workerReady && !workerFailed && typeof Worker !== 'undefined';
 }
 
 /**
@@ -97,6 +107,79 @@ export function resetFeedComputeWorker(): void {
   }
 }
 
+async function runWorkerTask<T>(
+  articleCount: number,
+  buildRequest: (id: number) => FeedComputeRequest,
+  extractResult: (response: FeedComputeResponse) => T | undefined,
+  fallback: () => T | Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+  if (articleCount < WORKER_MIN_ARTICLES) {
+    return fallback();
+  }
+  if (!workerReady) {
+    warmFeedComputeWorker();
+    return fallback();
+  }
+  const worker = spawnWorker();
+  if (!worker) {
+    return fallback();
+  }
+
+  const id = nextRequestId++;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      pendingJobs.delete(id);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    const resolveWithFallback = () => {
+      if (signal?.aborted) {
+        reject(new DOMException('Aborted', 'AbortError'));
+        return;
+      }
+      Promise.resolve()
+        .then(() => fallback())
+        .then(resolve, reject);
+    };
+    if (signal) {
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    pendingJobs.set(id, {
+      resolve: (response) => {
+        signal?.removeEventListener('abort', onAbort);
+        const value = extractResult(response);
+        if (value !== undefined) {
+          resolve(value);
+        } else {
+          resolveWithFallback();
+        }
+      },
+      reject: () => {
+        signal?.removeEventListener('abort', onAbort);
+        resolveWithFallback();
+      },
+    });
+
+    try {
+      worker.postMessage(buildRequest(id));
+    } catch {
+      pendingJobs.delete(id);
+      signal?.removeEventListener('abort', onAbort);
+      workerFailed = true;
+      workerReady = false;
+      resolveWithFallback();
+    }
+  });
+}
+
 /**
  * Computes Home feed sections (Heute / Für dich / Neueste) with clustering and ranking.
  * Uses the pre-warmed Web Worker for larger payloads so heavy work stays off the main
@@ -109,70 +192,70 @@ export async function computeHomeSectionsAsync(
   now: number,
   signal?: AbortSignal,
 ): Promise<Record<HomeTab, HomeStory[]>> {
-  if (signal?.aborted) {
-    throw new DOMException('Aborted', 'AbortError');
-  }
-  if (articles.length < WORKER_MIN_ARTICLES) {
-    return buildHomeSections(articles, profile, sources, now);
-  }
-  if (!workerReady) {
-    warmFeedComputeWorker();
-    return buildHomeSections(articles, profile, sources, now);
-  }
-  const worker = spawnWorker();
-  if (!worker) {
-    return buildHomeSections(articles, profile, sources, now);
-  }
-
-  const id = nextRequestId++;
-  return new Promise<Record<HomeTab, HomeStory[]>>((resolve, reject) => {
-    const onAbort = () => {
-      pendingJobs.delete(id);
-      reject(new DOMException('Aborted', 'AbortError'));
-    };
-    if (signal) {
-      if (signal.aborted) {
-        onAbort();
-        return;
-      }
-      signal.addEventListener('abort', onAbort, { once: true });
-    }
-
-    pendingJobs.set(id, {
-      resolve: (sections) => {
-        signal?.removeEventListener('abort', onAbort);
-        resolve(sections);
-      },
-      reject: () => {
-        signal?.removeEventListener('abort', onAbort);
-        if (signal?.aborted) {
-          reject(new DOMException('Aborted', 'AbortError'));
-          return;
-        }
-        try {
-          resolve(buildHomeSections(articles, profile, sources, now));
-        } catch (syncErr) {
-          reject(syncErr);
-        }
-      },
-    });
-
-    const request: FeedComputeRequest = {
+  return runWorkerTask(
+    articles.length,
+    (id) => ({
       id,
       type: 'buildHomeSections',
       articles,
       profile,
       sources,
       now,
-    };
-    try {
-      worker.postMessage(request);
-    } catch {
-      pendingJobs.delete(id);
-      signal?.removeEventListener('abort', onAbort);
-      workerFailed = true;
-      workerReady = false;
-      resolve(buildHomeSections(articles, profile, sources, now));
-    }
-  });
+    }),
+    (response) => response.sections,
+    () => buildHomeSections(articles, profile, sources, now),
+    signal,
+  );
+}
+
+/**
+ * Computes curated Discover stories and trending topics in a single clustering pass.
+ * Offloads to the pre-warmed Web Worker when `articles.length >= WORKER_MIN_ARTICLES`
+ * and falls back cleanly to the main thread when unavailable or on Worker error.
+ */
+export async function computeDiscoverDataAsync(
+  params: DiscoverComputeParams,
+  signal?: AbortSignal,
+): Promise<DiscoverComputeResult> {
+  return runWorkerTask(
+    params.articles.length,
+    (id) => ({
+      id,
+      type: 'computeDiscoverData',
+      ...params,
+    }),
+    (response) => response.discover,
+    async () => {
+      const { computeDiscoverData } = await import('../../workers/feedCompute.worker');
+      return computeDiscoverData(params);
+    },
+    signal,
+  );
+}
+
+/**
+ * Builds the pre-normalized article search index.
+ * Offloads to the pre-warmed Web Worker when `articles.length >= WORKER_MIN_ARTICLES`
+ * and falls back cleanly to the main thread when unavailable or on Worker error.
+ */
+export async function computeArticleSearchIndexAsync(
+  articles: NewsArticle[],
+  offlineTextByLink?: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<ArticleSearchIndex> {
+  return runWorkerTask(
+    articles.length,
+    (id) => ({
+      id,
+      type: 'buildArticleSearchIndex',
+      articles,
+      offlineTextByLink,
+    }),
+    (response) => response.searchIndex,
+    async () => {
+      const { buildArticleSearchIndex } = await import('../search/articleSearch');
+      return buildArticleSearchIndex(articles, offlineTextByLink);
+    },
+    signal,
+  );
 }
