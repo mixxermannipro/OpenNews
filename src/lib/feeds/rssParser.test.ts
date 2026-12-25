@@ -378,3 +378,72 @@ test('classifies Datenleck as Technologie, Bürgermeisterwahl as Politik, and st
     'Gesetz zur Reform, jetzt aktiv.',
   );
 });
+
+test('parses Podcasting 2.0 chapters tag with default type and array fallback', () => {
+  const xml = `<rss xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel>
+    <item>
+      <title>Episode with chapters</title>
+      <link>https://example.org/episodes/1</link>
+      <enclosure url="https://cdn.example.org/ep1.mp3" type="audio/mpeg" />
+      <podcast:chapters url="https://cdn.example.org/ep1-chapters.json" type="application/json+chapters" />
+    </item>
+    <item>
+      <title>Episode without type</title>
+      <link>https://example.org/episodes/2</link>
+      <podcast:chapters url="https://cdn.example.org/ep2-chapters.json" />
+    </item>
+    <item>
+      <title>Episode with array chapters</title>
+      <link>https://example.org/episodes/3</link>
+      <podcast:chapters url="http://insecure.example.org/ch.json" type="application/json+chapters" />
+      <podcast:chapters url="https://cdn.example.org/ep3-chapters.json" type="application/json+chapters; charset=utf-8" />
+    </item>
+  </channel></rss>`;
+
+  const articles = parseFeedPayload(xml, { ...mockSource, id: 'pod-ch', format: 'podcast' });
+  const byTitle = new Map(articles.map((article) => [article.title, article]));
+
+  assert.deepEqual(byTitle.get('Episode with chapters')?.chapters, {
+    url: 'https://cdn.example.org/ep1-chapters.json',
+    type: 'application/json+chapters',
+  });
+  assert.deepEqual(byTitle.get('Episode without type')?.chapters, {
+    url: 'https://cdn.example.org/ep2-chapters.json',
+    type: 'application/json+chapters',
+  });
+  assert.deepEqual(byTitle.get('Episode with array chapters')?.chapters, {
+    url: 'https://cdn.example.org/ep3-chapters.json',
+    type: 'application/json+chapters',
+  });
+});
+
+test('drops unsafe Podcasting 2.0 chapters URLs', () => {
+  const xml = `<rss xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel>
+    <item>
+      <title>HTTP chapters</title>
+      <podcast:chapters url="http://cdn.example.org/chapters.json" type="application/json+chapters" />
+    </item>
+    <item>
+      <title>JavaScript chapters</title>
+      <podcast:chapters url="javascript:alert(1)" type="application/json+chapters" />
+    </item>
+    <item>
+      <title>Private IP chapters</title>
+      <podcast:chapters url="https://192.168.1.1/chapters.json" type="application/json+chapters" />
+    </item>
+    <item>
+      <title>Loopback chapters</title>
+      <podcast:chapters url="https://localhost/chapters.json" type="application/json+chapters" />
+    </item>
+    <item>
+      <title>Empty chapters</title>
+      <podcast:chapters url="" type="application/json+chapters" />
+    </item>
+  </channel></rss>`;
+
+  const articles = parseFeedPayload(xml, { ...mockSource, id: 'pod-unsafe', format: 'podcast' });
+  assert.equal(articles.length, 5);
+  for (const article of articles) {
+    assert.equal(article.chapters, undefined, `Expected chapters to be undefined for "${article.title}"`);
+  }
+});

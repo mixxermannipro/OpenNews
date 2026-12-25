@@ -28,6 +28,7 @@ export interface NewsArticle {
   imageUrl?: string;
   media?: MediaAttachment[];
   transcript?: { url: string; format: string };
+  chapters?: { url: string; type: string };
   videoUrl?: string;
   audioUrl?: string;
   youtubeId?: string;
