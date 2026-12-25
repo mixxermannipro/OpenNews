@@ -1,3 +1,4 @@
+import type { NewsArticle, NewsSource } from '../../types/news.ts';
 import {
   checkApiOrigin,
   createSlidingWindowLimiter,
@@ -52,6 +53,7 @@ export interface PagesApiDeps {
     finalUrl: string,
     articleTitle?: string,
   ) => Promise<ExtractedArticlePayload>;
+  parseFeed?: (rawText: string, source: NewsSource) => NewsArticle[];
   rateLimiters?: {
     general?: RateLimiter;
     ai?: RateLimiter;
@@ -101,14 +103,23 @@ export function resetRateLimitStateForTests(): void {
   defaultFeedForceLimiter = createSlidingWindowLimiter(RATE_LIMIT_FALLBACK_FEED_FORCE);
 }
 
+interface PagesFeedCacheEntry {
+  articles: NewsArticle[];
+  sourceId: string;
+  sourceName: string;
+  sourceShortCode: string;
+  sourceColor: string;
+  sourceCategory: NewsSource['category'];
+  fetchedAt: number;
+  etag?: string;
+  lastModified?: string;
+}
+
 const PAGES_FEED_CACHE_TTL_MS = 3 * 60_000;
 const MAX_PAGES_FEED_CACHE_ENTRIES = 120;
-const pagesFeedCache = new Map<string, { rawText: string; fetchedAt: number; etag?: string; lastModified?: string }>();
+const pagesFeedCache = new Map<string, PagesFeedCacheEntry>();
 
-function touchPagesFeedCache(
-  key: string,
-  entry: { rawText: string; fetchedAt: number; etag?: string; lastModified?: string },
-): void {
+function touchPagesFeedCache(key: string, entry: PagesFeedCacheEntry): void {
   if (pagesFeedCache.has(key)) pagesFeedCache.delete(key);
   pagesFeedCache.set(key, entry);
   while (pagesFeedCache.size > MAX_PAGES_FEED_CACHE_ENTRIES) {
@@ -381,29 +392,45 @@ export async function handlePagesApiRequest(
     return toResponse(
       await handleFeedsFetch(parsed.value, runtimeDeps, {
         signal: request.signal,
+        parseFeed: deps.parseFeed,
         getCachedEntry: (normalizedUrl) => {
           const cached = pagesFeedCache.get(normalizedUrl);
           if (!cached) return undefined;
           return {
-            rawText: cached.rawText,
+            articles: cached.articles,
+            sourceId: cached.sourceId,
+            sourceName: cached.sourceName,
+            sourceShortCode: cached.sourceShortCode,
+            sourceColor: cached.sourceColor,
+            sourceCategory: cached.sourceCategory,
             etag: cached.etag,
             lastModified: cached.lastModified,
             fresh: !forceRefresh && now - cached.fetchedAt < PAGES_FEED_CACHE_TTL_MS,
             fetchedAt: cached.fetchedAt,
           };
         },
-        onRawFeed: (normalizedUrl, rawText, validators) => {
+        onParsedFeed: (normalizedUrl, articles, source, validators) => {
           touchPagesFeedCache(normalizedUrl, {
-            rawText,
+            articles,
+            sourceId: source.id,
+            sourceName: source.name,
+            sourceShortCode: source.shortCode,
+            sourceColor: source.accentColor,
+            sourceCategory: source.category,
             fetchedAt: Date.now(),
             etag: validators?.etag,
             lastModified: validators?.lastModified,
           });
         },
-        onNotModified: (normalizedUrl) => {
+        onNotModified: (normalizedUrl, validators) => {
           const existing = pagesFeedCache.get(normalizedUrl);
           if (existing) {
-            touchPagesFeedCache(normalizedUrl, { ...existing, fetchedAt: Date.now() });
+            touchPagesFeedCache(normalizedUrl, {
+              ...existing,
+              fetchedAt: Date.now(),
+              etag: validators?.etag ?? existing.etag,
+              lastModified: validators?.lastModified ?? existing.lastModified,
+            });
           }
         },
       }),

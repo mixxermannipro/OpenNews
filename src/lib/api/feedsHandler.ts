@@ -31,12 +31,61 @@ function classifyFetchError(error: unknown): FeedErrorKind {
 export { runWithConcurrency };
 
 export interface FeedCacheEntry {
-  rawText: string;
+  rawText?: string;
+  articles?: NewsArticle[];
+  /** Source fields bound when `articles` were parsed. */
+  sourceId?: string;
+  sourceName?: string;
+  sourceShortCode?: string;
+  sourceColor?: string;
+  sourceCategory?: NewsSource['category'];
   etag?: string;
   lastModified?: string;
   fresh: boolean;
-  /** When this raw payload was fetched successfully (ms epoch); drives the stale display. */
+  /** When this payload was fetched successfully (ms epoch); drives the stale display. */
   fetchedAt?: number;
+}
+
+type FeedParser = (rawText: string, source: NewsSource) => NewsArticle[];
+
+function rebindCachedArticles(
+  articles: NewsArticle[],
+  entry: FeedCacheEntry,
+  source: NewsSource,
+): NewsArticle[] | undefined {
+  if (entry.sourceId !== undefined && entry.sourceId !== source.id) {
+    return undefined;
+  }
+  const needsName = entry.sourceName !== undefined && entry.sourceName !== source.name;
+  const needsShortCode = entry.sourceShortCode !== undefined && entry.sourceShortCode !== source.shortCode;
+  const needsColor = entry.sourceColor !== undefined && entry.sourceColor !== source.accentColor;
+  const needsCategory = entry.sourceCategory !== undefined && entry.sourceCategory !== source.category;
+  if (!needsName && !needsShortCode && !needsColor && !needsCategory) {
+    return articles;
+  }
+  return articles.map((article) => ({
+    ...article,
+    ...(needsName ? { sourceName: source.name } : {}),
+    ...(needsShortCode ? { sourceShortCode: source.shortCode } : {}),
+    ...(needsColor ? { sourceColor: source.accentColor } : {}),
+    ...(needsCategory && article.category === entry.sourceCategory ? { category: source.category } : {}),
+  }));
+}
+
+function resolveCachedArticles(
+  entry: FeedCacheEntry | undefined,
+  source: NewsSource,
+  parseFeed: FeedParser,
+): NewsArticle[] | undefined {
+  if (!entry) return undefined;
+  if (entry.articles !== undefined) {
+    const rebound = rebindCachedArticles(entry.articles, entry, source);
+    if (rebound !== undefined) return rebound;
+  }
+  if (entry.rawText !== undefined) {
+    return parseFeed(entry.rawText, source).map(slimFeedArticle);
+  }
+  return undefined;
 }
 
 interface FeedFetchOutcome {
@@ -65,7 +114,17 @@ export async function handleFeedsFetch(
     getCachedRaw?: (normalizedUrl: string) => string | undefined;
     getCachedEntry?: (normalizedUrl: string) => FeedCacheEntry | undefined;
     onRawFeed?: (normalizedUrl: string, rawText: string, validators?: { etag?: string; lastModified?: string }) => void;
-    onNotModified?: (normalizedUrl: string) => void;
+    onParsedFeed?: (
+      normalizedUrl: string,
+      articles: NewsArticle[],
+      source: NewsSource,
+      validators?: { etag?: string; lastModified?: string },
+    ) => void;
+    onNotModified?: (
+      normalizedUrl: string,
+      validators?: { etag?: string; lastModified?: string },
+    ) => void;
+    parseFeed?: FeedParser;
   } = {},
 ): Promise<ApiResult> {
   const feeds = Array.isArray(body?.feeds) ? (body.feeds as Array<NewsSource & { etag?: string; lastModified?: string }>) : [];
@@ -73,6 +132,7 @@ export async function handleFeedsFetch(
     return { status: 200, body: { articles: [], feedStatuses: [] }, kind: 'json' };
   }
 
+  const parseFeed = options.parseFeed ?? parseFeedPayload;
   const limitedFeeds = feeds.slice(0, 20);
   const concurrency = Math.max(1, Math.min(options.concurrency ?? 5, 5));
   const results = await runWithConcurrency(
@@ -102,21 +162,33 @@ export async function handleFeedsFetch(
         };
       }
       const normalizedUrl = new URL(source.url).href;
-      const cachedEntry = options.getCachedEntry?.(normalizedUrl);
+      const rawCachedEntry = options.getCachedEntry?.(normalizedUrl);
+      // Do not reuse parsed-only cache entries (or their ETag/Last-Modified)
+      // for a different sourceId, because article IDs and sourceId are bound to it.
+      const cachedEntry =
+        rawCachedEntry
+        && rawCachedEntry.rawText === undefined
+        && rawCachedEntry.articles !== undefined
+        && rawCachedEntry.sourceId !== undefined
+        && rawCachedEntry.sourceId !== source.id
+          ? undefined
+          : rawCachedEntry;
       if (cachedEntry?.fresh) {
-        const articles = parseFeedPayload(cachedEntry.rawText, source).map(slimFeedArticle);
-        return {
-          sourceId: source.id,
-          ok: true,
-          count: articles.length,
-          etag: cachedEntry.etag,
-          lastModified: cachedEntry.lastModified,
-          articles,
-        };
+        const articles = resolveCachedArticles(cachedEntry, source, parseFeed);
+        if (articles !== undefined) {
+          return {
+            sourceId: source.id,
+            ok: true,
+            count: articles.length,
+            etag: cachedEntry.etag,
+            lastModified: cachedEntry.lastModified,
+            articles,
+          };
+        }
       }
       const cachedRaw = options.getCachedRaw?.(normalizedUrl);
       if (cachedRaw !== undefined) {
-        const articles = parseFeedPayload(cachedRaw, source).map(slimFeedArticle);
+        const articles = parseFeed(cachedRaw, source).map(slimFeedArticle);
         return { sourceId: source.id, ok: true, count: articles.length, articles };
       }
       const cached = options.getCached?.(source);
@@ -131,20 +203,18 @@ export async function handleFeedsFetch(
         errorKind: FeedErrorKind,
         extra: { status?: number; retryAfterSeconds?: number } = {},
       ) => {
-        if (cachedEntry?.rawText) {
-          const articles = parseFeedPayload(cachedEntry.rawText, source).map(slimFeedArticle);
-          if (articles.length) {
-            return {
-              sourceId: source.id,
-              ok: false,
-              count: articles.length,
-              stale: true,
-              errorKind,
-              ...(cachedEntry.fetchedAt ? { lastSuccessAt: cachedEntry.fetchedAt } : {}),
-              ...extra,
-              articles,
-            };
-          }
+        const articles = resolveCachedArticles(cachedEntry, source, parseFeed);
+        if (articles && articles.length) {
+          return {
+            sourceId: source.id,
+            ok: false,
+            count: articles.length,
+            stale: true,
+            errorKind,
+            ...(cachedEntry?.fetchedAt ? { lastSuccessAt: cachedEntry.fetchedAt } : {}),
+            ...extra,
+            articles,
+          };
         }
         return { sourceId: source.id, ok: false, count: 0, errorKind, ...extra, articles: [] as NewsArticle[] };
       };
@@ -178,17 +248,20 @@ export async function handleFeedsFetch(
         }
         if (response.status === 304) {
           await response.body?.cancel();
-          options.onNotModified?.(normalizedUrl);
-          if (cachedEntry?.rawText !== undefined) {
-            const articles = parseFeedPayload(cachedEntry.rawText, source).map(slimFeedArticle);
+          const nextEtag = response.headers.get('etag')?.trim() || cachedEntry?.etag || ifNoneMatch || undefined;
+          const nextLastModified =
+            response.headers.get('last-modified')?.trim() || cachedEntry?.lastModified || ifModifiedSince || undefined;
+          options.onNotModified?.(normalizedUrl, { etag: nextEtag, lastModified: nextLastModified });
+          const cachedArticles = resolveCachedArticles(cachedEntry, source, parseFeed);
+          if (cachedArticles !== undefined) {
             return {
               sourceId: source.id,
               ok: true,
-              count: articles.length,
+              count: cachedArticles.length,
               notModified: true,
-              etag: response.headers.get('etag') || cachedEntry.etag,
-              lastModified: response.headers.get('last-modified') || cachedEntry.lastModified,
-              articles,
+              etag: nextEtag,
+              lastModified: nextLastModified,
+              articles: cachedArticles,
             };
           }
           return {
@@ -196,8 +269,8 @@ export async function handleFeedsFetch(
             ok: true,
             count: 0,
             notModified: true,
-            etag: response.headers.get('etag') || ifNoneMatch || undefined,
-            lastModified: response.headers.get('last-modified') || ifModifiedSince || undefined,
+            etag: nextEtag,
+            lastModified: nextLastModified,
             articles: [] as NewsArticle[],
           };
         }
@@ -212,7 +285,7 @@ export async function handleFeedsFetch(
         const rawText = repairTruncatedFeedXml(
           await deps.readPublicText(response, 1_800_000, { truncateOnLimit: true }),
         );
-        const articles = parseFeedPayload(rawText, source).map(slimFeedArticle);
+        const articles = parseFeed(rawText, source).map(slimFeedArticle);
         // A 200 that is not a feed at all (HTML error page, empty body, …) is
         // "invalid data", distinct from a valid feed with no new items. Do
         // not cache it or hand it to onSourceResult consumers.
@@ -221,6 +294,7 @@ export async function handleFeedsFetch(
         }
         const etag = response.headers.get('etag')?.trim() || undefined;
         const lastModified = response.headers.get('last-modified')?.trim() || undefined;
+        options.onParsedFeed?.(normalizedUrl, articles, source, { etag, lastModified });
         options.onRawFeed?.(normalizedUrl, rawText, { etag, lastModified });
         options.onSourceResult?.(source, response, articles);
         return {

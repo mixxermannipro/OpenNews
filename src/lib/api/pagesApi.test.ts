@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { parseFeedPayload } from '../feeds/rssParser.ts';
+import type { NewsSource } from '../../types/news.ts';
 import {
   createSlidingWindowLimiter,
   RATE_LIMIT_FALLBACK_AI,
@@ -730,6 +732,128 @@ describe('handlePagesApiRequest', () => {
     assert.equal(forceRes.status, 429);
     assert.deepEqual(calls, ['api:api:198.51.100.7', 'force:feed-force:198.51.100.7']);
     resetRateLimitStateForTests();
+  });
+
+  it('caches pre-parsed articles on warm hits and 304 revalidations without re-parsing XML', async () => {
+    const { clearPagesFeedCache } = await import('./pagesApi.ts');
+    clearPagesFeedCache();
+    const sampleRss = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Cache Test</title><item><title>Einmal geparst</title><link>https://cache-once.example/1</link><description>Beschreibung</description><pubDate>Fri, 20 Nov 2026 12:00:00 GMT</pubDate></item></channel></rss>`;
+    const feed = {
+      id: 'cache-once',
+      name: 'Cache Once',
+      url: 'https://cache-once.example/rss.xml',
+      format: 'rss',
+      category: 'Welt',
+      shortCode: 'CO',
+      accentColor: '#123456',
+    };
+
+    let parseCalls = 0;
+    let fetchCalls = 0;
+    const seenIfNoneMatch: Array<string | null> = [];
+    const seenIfModifiedSince: Array<string | null> = [];
+    const parseFeed = (rawText: string, src: NewsSource) => {
+      parseCalls += 1;
+      return parseFeedPayload(rawText, src);
+    };
+
+    const makeReq = (force = false) =>
+      new Request('https://opennews-app.pages.dev/api/feeds/fetch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...SAME_ORIGIN },
+        body: JSON.stringify({ feeds: [feed], force }),
+      });
+
+    // 1. Cold fetch: fetches and parses once
+    const first = await handlePagesApiRequest(makeReq(false), {}, {
+      ...TEST_DEPS,
+      parseFeed,
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        return new Response(sampleRss, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/rss+xml',
+            ETag: '"v1"',
+            'Last-Modified': 'Fri, 20 Nov 2026 12:00:00 GMT',
+          },
+        });
+      },
+    });
+    assert.equal(first.status, 200);
+    const firstData = (await first.json()) as {
+      articles: Array<{ id: string; title: string; sourceId: string }>;
+      feedStatuses: Array<{ ok: boolean; count: number; etag?: string }>;
+    };
+    assert.equal(fetchCalls, 1);
+    assert.equal(parseCalls, 1);
+    assert.equal(firstData.articles[0].title, 'Einmal geparst');
+
+    // 2. Warm cache hit: no upstream fetch and no XML re-parse
+    const second = await handlePagesApiRequest(makeReq(false), {}, {
+      ...TEST_DEPS,
+      parseFeed,
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        throw new Error('upstream must not be called on fresh cache hit');
+      },
+    });
+    assert.equal(second.status, 200);
+    const secondData = (await second.json()) as typeof firstData;
+    assert.equal(fetchCalls, 1);
+    assert.equal(parseCalls, 1);
+    assert.deepEqual(secondData.articles, firstData.articles);
+    assert.deepEqual(secondData.feedStatuses, firstData.feedStatuses);
+
+    // 3. Forced revalidation returning 304: reuses cached articles, refreshes validators, no XML re-parse
+    const third = await handlePagesApiRequest(makeReq(true), {}, {
+      ...TEST_DEPS,
+      parseFeed,
+      fetchImpl: async (_url, init) => {
+        fetchCalls += 1;
+        const h = new Headers(init?.headers);
+        seenIfNoneMatch.push(h.get('if-none-match'));
+        seenIfModifiedSince.push(h.get('if-modified-since'));
+        return new Response(null, {
+          status: 304,
+          headers: {
+            ETag: '"v2"',
+            'Last-Modified': 'Fri, 20 Nov 2026 13:00:00 GMT',
+          },
+        });
+      },
+    });
+    assert.equal(third.status, 200);
+    const thirdData = (await third.json()) as {
+      articles: Array<{ id: string; title: string; sourceId: string }>;
+      feedStatuses: Array<{ ok: boolean; notModified?: boolean; etag?: string; lastModified?: string }>;
+    };
+    assert.equal(fetchCalls, 2);
+    assert.equal(parseCalls, 1);
+    assert.equal(seenIfNoneMatch[0], '"v1"');
+    assert.equal(seenIfModifiedSince[0], 'Fri, 20 Nov 2026 12:00:00 GMT');
+    assert.equal(thirdData.feedStatuses[0].notModified, true);
+    assert.equal(thirdData.feedStatuses[0].etag, '"v2"');
+    assert.deepEqual(thirdData.articles, firstData.articles);
+
+    // 4. Subsequent revalidation sends refreshed validators and still does not re-parse
+    const fourth = await handlePagesApiRequest(makeReq(true), {}, {
+      ...TEST_DEPS,
+      parseFeed,
+      fetchImpl: async (_url, init) => {
+        fetchCalls += 1;
+        const h = new Headers(init?.headers);
+        seenIfNoneMatch.push(h.get('if-none-match'));
+        seenIfModifiedSince.push(h.get('if-modified-since'));
+        return new Response(null, { status: 304 });
+      },
+    });
+    assert.equal(fourth.status, 200);
+    assert.equal(fetchCalls, 3);
+    assert.equal(parseCalls, 1);
+    assert.equal(seenIfNoneMatch[1], '"v2"');
+    assert.equal(seenIfModifiedSince[1], 'Fri, 20 Nov 2026 13:00:00 GMT');
+    clearPagesFeedCache();
   });
 
   it('returns 404 JSON with no-store for unknown /api/* paths across HTTP methods', async () => {
