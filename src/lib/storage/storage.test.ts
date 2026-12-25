@@ -19,6 +19,15 @@ import {
   sanitizeNumberMap,
   sanitizeReadingProgress,
 } from './stateSanitizers.ts';
+import {
+  articleManifestKey,
+  articleShardKey,
+  CACHED_ARTICLES_KEY,
+  CACHED_ARTICLES_LIMIT,
+  readShardedArticles,
+  writeShardedArticles,
+  type ShardKV,
+} from '../../hooks/useArticleStorage.ts';
 
 function createQuotaStorage(failFirstN = 0): {
   storage: Storage;
@@ -573,5 +582,228 @@ describe('storage, migrations, and backups', () => {
         updatedAt: 200,
       },
     });
+  });
+});
+
+interface SpyKV extends ShardKV {
+  data: Map<string, unknown>;
+  puts: string[];
+  deletes: string[];
+  resetSpies: () => void;
+}
+
+function createSpyKV(options?: { failPutKey?: string; failGetKey?: string }): SpyKV {
+  const data = new Map<string, unknown>();
+  const puts: string[] = [];
+  const deletes: string[] = [];
+  return {
+    data,
+    puts,
+    deletes,
+    resetSpies() {
+      puts.length = 0;
+      deletes.length = 0;
+    },
+    async get<T>(key: string): Promise<T | undefined> {
+      if (options?.failGetKey === key) throw new Error(`Read failed for ${key}`);
+      return data.get(key) as T | undefined;
+    },
+    async put<T>(key: string, value: T): Promise<void> {
+      if (options?.failPutKey === key) throw new Error(`Write failed for ${key}`);
+      puts.push(key);
+      data.set(key, value);
+    },
+    async delete(key: string): Promise<void> {
+      deletes.push(key);
+      data.delete(key);
+    },
+  };
+}
+
+function makeShardArticle(id: string, sourceId: string, publishedAt: string, title = `Title ${id}`) {
+  return {
+    id,
+    sourceId,
+    sourceName: `Source ${sourceId}`,
+    sourceShortCode: sourceId.slice(0, 2).toUpperCase(),
+    sourceColor: '#123456',
+    title,
+    summary: `Summary for ${id}`,
+    paragraphs: [`Paragraph 1 for ${id}`],
+    link: `https://example.org/${sourceId}/${id}`,
+    category: 'Politik' as const,
+    publishedAt,
+    readingTimeMin: 3,
+    keywords: ['news', sourceId],
+  };
+}
+
+describe('sharded IndexedDB article storage', () => {
+  it('migrates legacy v1 monolithic cached articles into shards preserving order, count, and fields', async () => {
+    const kv = createSpyKV();
+    const legacy = [
+      makeShardArticle('a1', 'src-a', '2026-12-25T12:00:00Z'),
+      makeShardArticle('b1', 'src-b', '2026-12-25T11:30:00Z'),
+      makeShardArticle('a2', 'src-a', '2026-12-25T11:00:00Z'),
+      makeShardArticle('c1', 'src-c', '2026-12-25T10:00:00Z'),
+    ];
+    kv.data.set(CACHED_ARTICLES_KEY, legacy);
+
+    const migrated = await readShardedArticles(kv, CACHED_ARTICLES_KEY);
+    assert.equal(migrated.found, true);
+    assert.equal(migrated.migrated, true);
+    assert.equal(migrated.migrationFailed, false);
+    assert.deepEqual(migrated.articles, legacy);
+    assert.equal(migrated.articles.length, 4);
+
+    // Legacy v1 key retired only after all shards and manifest were written
+    assert.equal(kv.data.has(CACHED_ARTICLES_KEY), false);
+    assert.deepEqual(kv.deletes, [CACHED_ARTICLES_KEY]);
+    assert.deepEqual(kv.data.get(articleManifestKey(CACHED_ARTICLES_KEY)), {
+      v: 2,
+      shards: ['src-a', 'src-b', 'src-c'],
+    });
+    assert.equal(kv.puts.length, 4); // 3 shards + 1 manifest
+
+    // Subsequent read loads directly from shards with identical articles
+    kv.resetSpies();
+    const reloaded = await readShardedArticles(kv, CACHED_ARTICLES_KEY);
+    assert.equal(reloaded.found, true);
+    assert.equal(reloaded.migrated, false);
+    assert.deepEqual(reloaded.articles, legacy);
+    assert.equal(kv.puts.length, 0);
+    assert.equal(kv.deletes.length, 0);
+  });
+
+  it('keeps legacy v1 key intact if a shard write fails during migration', async () => {
+    const kv = createSpyKV({ failPutKey: articleShardKey(CACHED_ARTICLES_KEY, 'src-b') });
+    const legacy = [
+      makeShardArticle('a1', 'src-a', '2026-12-25T12:00:00Z'),
+      makeShardArticle('b1', 'src-b', '2026-12-25T11:00:00Z'),
+    ];
+    kv.data.set(CACHED_ARTICLES_KEY, legacy);
+
+    const result = await readShardedArticles(kv, CACHED_ARTICLES_KEY);
+    assert.equal(result.found, true);
+    assert.equal(result.migrated, false);
+    assert.equal(result.migrationFailed, true);
+    assert.deepEqual(result.articles, legacy);
+    assert.equal(kv.data.has(CACHED_ARTICLES_KEY), true);
+    assert.equal(kv.deletes.length, 0);
+  });
+
+  it('writes only dirty shard on incremental single-source update without rewriting untouched shards or manifest', async () => {
+    const kv = createSpyKV();
+    const a1 = makeShardArticle('a1', 'src-a', '2026-12-25T12:00:00Z');
+    const b1 = makeShardArticle('b1', 'src-b', '2026-12-25T11:00:00Z');
+    const c1 = makeShardArticle('c1', 'src-c', '2026-12-25T10:00:00Z');
+
+    const initial = await writeShardedArticles(kv, CACHED_ARTICLES_KEY, [a1, b1, c1]);
+    assert.deepEqual(initial.writtenShards.sort(), ['src-a', 'src-b', 'src-c']);
+    assert.equal(initial.manifestWritten, true);
+    assert.equal(kv.puts.length, 4);
+
+    // Update only src-b; src-a and src-c stay untouched
+    kv.resetSpies();
+    const b2 = makeShardArticle('b2', 'src-b', '2026-12-25T12:30:00Z');
+    const updated = await writeShardedArticles(
+      kv,
+      CACHED_ARTICLES_KEY,
+      [b2, a1, b1, c1],
+      initial.shards,
+    );
+    assert.deepEqual(updated.writtenShards, ['src-b']);
+    assert.deepEqual(updated.deletedShards, []);
+    assert.equal(updated.manifestWritten, false);
+    assert.deepEqual(kv.puts, [articleShardKey(CACHED_ARTICLES_KEY, 'src-b')]);
+    assert.deepEqual(kv.deletes, []);
+
+    // Identical cloned articles trigger zero writes
+    kv.resetSpies();
+    const noop = await writeShardedArticles(
+      kv,
+      CACHED_ARTICLES_KEY,
+      [structuredClone(b2), structuredClone(a1), structuredClone(b1), structuredClone(c1)],
+      updated.shards,
+    );
+    assert.deepEqual(noop.writtenShards, []);
+    assert.equal(noop.manifestWritten, false);
+    assert.equal(kv.puts.length, 0);
+    assert.equal(kv.deletes.length, 0);
+
+    // Adding a new source writes only the new shard + manifest
+    kv.resetSpies();
+    const d1 = makeShardArticle('d1', 'src-d', '2026-12-25T13:00:00Z');
+    const withNew = await writeShardedArticles(
+      kv,
+      CACHED_ARTICLES_KEY,
+      [d1, b2, a1, b1, c1],
+      noop.shards,
+    );
+    assert.deepEqual(withNew.writtenShards, ['src-d']);
+    assert.equal(withNew.manifestWritten, true);
+    assert.deepEqual(kv.puts, [
+      articleShardKey(CACHED_ARTICLES_KEY, 'src-d'),
+      articleManifestKey(CACHED_ARTICLES_KEY),
+    ]);
+
+    // Removing all articles of src-c deletes only src-c + updates manifest
+    kv.resetSpies();
+    const removed = await writeShardedArticles(
+      kv,
+      CACHED_ARTICLES_KEY,
+      [d1, b2, a1, b1],
+      withNew.shards,
+    );
+    assert.deepEqual(removed.writtenShards, []);
+    assert.deepEqual(removed.deletedShards, ['src-c']);
+    assert.equal(removed.manifestWritten, true);
+    assert.deepEqual(kv.puts, [articleManifestKey(CACHED_ARTICLES_KEY)]);
+    assert.deepEqual(kv.deletes, [articleShardKey(CACHED_ARTICLES_KEY, 'src-c')]);
+  });
+
+  it('deduplicates by id and enforces the 420-article cap newest-first', async () => {
+    const kv = createSpyKV();
+    const baseMs = Date.parse('2026-12-25T12:00:00Z');
+    const items = Array.from({ length: CACHED_ARTICLES_LIMIT + 30 }, (_, index) =>
+      makeShardArticle(`art-${String(index).padStart(3, '0')}`, `src-${index % 5}`, new Date(baseMs - index * 60_000).toISOString()),
+    );
+    // Add duplicate id with older timestamp
+    items.push(makeShardArticle('art-000', 'src-0', new Date(baseMs - 999 * 60_000).toISOString(), 'Stale duplicate'));
+
+    await writeShardedArticles(kv, CACHED_ARTICLES_KEY, items);
+    const loaded = await readShardedArticles<ReturnType<typeof makeShardArticle>>(kv, CACHED_ARTICLES_KEY);
+    assert.equal(loaded.articles.length, CACHED_ARTICLES_LIMIT);
+    assert.equal(loaded.articles[0].id, 'art-000');
+    assert.equal(loaded.articles[0].title, 'Title art-000');
+    assert.equal(loaded.articles.at(-1)?.id, `art-${String(CACHED_ARTICLES_LIMIT - 1).padStart(3, '0')}`);
+  });
+
+  it('degrades cleanly on empty, missing, or corrupt manifests and shards', async () => {
+    // Empty storage
+    const emptyKv = createSpyKV();
+    const empty = await readShardedArticles(emptyKv, CACHED_ARTICLES_KEY);
+    assert.equal(empty.found, false);
+    assert.deepEqual(empty.articles, []);
+
+    // Corrupt manifest and corrupt legacy v1 blob
+    const corruptKv = createSpyKV();
+    corruptKv.data.set(articleManifestKey(CACHED_ARTICLES_KEY), { v: 99, shards: 'broken' });
+    corruptKv.data.set(CACHED_ARTICLES_KEY, 'not-an-array');
+    const corrupt = await readShardedArticles(corruptKv, CACHED_ARTICLES_KEY);
+    assert.deepEqual(corrupt.articles, []);
+
+    // Valid manifest with healthy shard + missing shard + corrupt shard + failing shard read
+    const partialKv = createSpyKV({ failGetKey: articleShardKey(CACHED_ARTICLES_KEY, 'src-throw') });
+    const healthy = makeShardArticle('ok-1', 'src-ok', '2026-12-25T12:00:00Z');
+    partialKv.data.set(articleManifestKey(CACHED_ARTICLES_KEY), {
+      v: 2,
+      shards: ['src-ok', 'src-missing', 'src-corrupt', 'src-throw'],
+    });
+    partialKv.data.set(articleShardKey(CACHED_ARTICLES_KEY, 'src-ok'), [healthy, null, { bad: true }]);
+    partialKv.data.set(articleShardKey(CACHED_ARTICLES_KEY, 'src-corrupt'), 'garbage');
+    const partial = await readShardedArticles(partialKv, CACHED_ARTICLES_KEY);
+    assert.equal(partial.found, true);
+    assert.deepEqual(partial.articles, [healthy]);
   });
 });
