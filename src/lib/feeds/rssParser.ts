@@ -1,3 +1,4 @@
+import { isSafeHttpUrl } from '../api/publicHttpUrl';
 import { transcriptFormat } from '../audio/transcript';
 import { XMLParser } from 'fast-xml-parser';
 import { deduplicateAttachments, isTrackingPixelUrl } from '../reader/articleMedia';
@@ -453,6 +454,13 @@ function collectMedia(
       return format ? [{ url: url.href, format }] : [];
     })[0];
 
+  const chapters = records(item['podcast:chapters']).flatMap((entry) => {
+    const url = mediaUrl(entry['@_url'], base);
+    if (!url || url.protocol !== 'https:' || !isSafeHttpUrl(url.href)) return [];
+    const rawType = typeof entry['@_type'] === 'string' ? entry['@_type'].split(';')[0].trim().toLowerCase() : '';
+    return [{ url: url.href, type: rawType || 'application/json+chapters' }];
+  })[0];
+
   const durationSec = extractItemDurationSec(item);
   const rawEntries = deduplicateAttachments([...media.values()]);
   const entries = durationSec
@@ -464,6 +472,7 @@ function collectMedia(
   return {
     media: entries.length ? entries : undefined,
     ...(transcript && { transcript }),
+    ...(chapters && { chapters }),
     ...(durationSec && { durationSec }),
     imageUrl: first('image') || safeImage,
     videoUrl: first('video'),
