@@ -42,11 +42,37 @@ export function MediaPlayer({
   const wasPlaying = useRef(false);
   const resumeFromAudio = useRef(false);
   const engagementRecorded = useRef(false);
-  const initialEmbed = useRef(true);
   const lastTapRef = useRef(0);
   const singleTapTimerRef = useRef<number | undefined>(undefined);
   const tapPulseTimerRef = useRef<number | undefined>(undefined);
   const claimTokenRef = useRef<number | undefined>(undefined);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const iframeLoadedRef = useRef(false);
+
+  const postYouTubeCommand = useCallback(
+    (func: 'mute' | 'unMute' | 'pauseVideo') => {
+      const win = iframeRef.current?.contentWindow;
+      if (!win) return;
+      let targetOrigin = 'https://www.youtube-nocookie.com';
+      try {
+        const parsed = new URL(media.url);
+        if (parsed.origin === 'https://www.youtube.com' || parsed.origin === 'https://www.youtube-nocookie.com') {
+          targetOrigin = parsed.origin;
+        }
+      } catch {
+        // Fallback to default YouTube nocookie origin
+      }
+      try {
+        win.postMessage(
+          JSON.stringify({ event: 'command', func, args: '' }),
+          targetOrigin,
+        );
+      } catch {
+        // Ignore cross-origin postMessage errors before iframe is ready
+      }
+    },
+    [media.url],
+  );
 
   const stopPlayback = useCallback(() => {
     element.current?.pause();
@@ -74,8 +100,11 @@ export function MediaPlayer({
     const player = element.current;
     const audio = soundtrack.current;
     const visibilityChanged = () => {
-      if (document.hidden) initialEmbed.current = false;
       setHidden(document.hidden);
+      if (media.type === 'youtube') {
+        if (document.hidden) postYouTubeCommand('pauseVideo');
+        return;
+      }
       if (!player) return;
 
       if (document.hidden) {
@@ -103,7 +132,7 @@ export function MediaPlayer({
       if (singleTapTimerRef.current) window.clearTimeout(singleTapTimerRef.current);
       if (tapPulseTimerRef.current) window.clearTimeout(tapPulseTimerRef.current);
     };
-  }, [background]);
+  }, [background, media.type, postYouTubeCommand]);
 
   const togglePlayback = () => {
     const player = element.current;
@@ -182,42 +211,34 @@ export function MediaPlayer({
     onError: () => setFailed(true),
   };
 
-  const iframeRef = useRef<HTMLIFrameElement>(null);
-  const initialMutedRef = useRef(muted);
+  useEffect(() => {
+    iframeLoadedRef.current = false;
+  }, [media.url]);
 
   useEffect(() => {
-    if (media.type !== 'youtube' || hidden) return;
-    const win = iframeRef.current?.contentWindow;
-    if (!win) return;
-    let targetOrigin = 'https://www.youtube-nocookie.com';
-    try {
-      const parsed = new URL(media.url);
-      if (parsed.origin === 'https://www.youtube.com' || parsed.origin === 'https://www.youtube-nocookie.com') {
-        targetOrigin = parsed.origin;
-      }
-    } catch {
-      // Fallback to default YouTube nocookie origin
+    if (media.type !== 'youtube' || hidden || !iframeLoadedRef.current) return;
+    postYouTubeCommand(muted ? 'mute' : 'unMute');
+  }, [muted, media.type, hidden, postYouTubeCommand]);
+
+  const handleIframeLoad = useCallback(() => {
+    iframeLoadedRef.current = true;
+    if (document.hidden) {
+      postYouTubeCommand('pauseVideo');
+      return;
     }
-    try {
-      win.postMessage(
-        JSON.stringify({ event: 'command', func: muted ? 'mute' : 'unMute', args: '' }),
-        targetOrigin,
-      );
-    } catch {
-      // Ignore cross-origin postMessage errors before iframe is ready
-    }
-  }, [muted, media.type, media.url, hidden]);
+    postYouTubeCommand(muted ? 'mute' : 'unMute');
+  }, [muted, postYouTubeCommand]);
 
   const embedParams = new URLSearchParams();
   embedParams.set('rel', '0');
   embedParams.set('modestbranding', '1');
   embedParams.set('enablejsapi', '1');
-  if (autoPlay && initialEmbed.current) {
+  if (clip) {
     embedParams.set('autoplay', '1');
-    if (clip) {
-      embedParams.set('playsinline', '1');
-      if (initialMutedRef.current) embedParams.set('mute', '1');
-    }
+    embedParams.set('playsinline', '1');
+    embedParams.set('mute', '1');
+  } else if (autoPlay) {
+    embedParams.set('autoplay', '1');
   }
   const embedSource = `${media.url}${media.url.includes('?') ? '&' : '?'}${embedParams.toString()}`;
 
@@ -245,18 +266,17 @@ export function MediaPlayer({
   return (
     <div className={media.type === 'audio' ? 'w-full' : 'relative h-full w-full bg-black'}>
       {media.type === 'youtube' ? (
-        !hidden && (
-          <iframe
-            ref={iframeRef}
-            title={title}
-            src={embedSource}
-            className="h-full w-full border-0"
-            loading={autoPlay ? undefined : 'lazy'}
-            referrerPolicy="strict-origin-when-cross-origin"
-            allow="autoplay; encrypted-media; picture-in-picture"
-            allowFullScreen
-          />
-        )
+        <iframe
+          ref={iframeRef}
+          title={title}
+          src={embedSource}
+          className="h-full w-full border-0"
+          loading={autoPlay ? undefined : 'lazy'}
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow="autoplay; encrypted-media; picture-in-picture"
+          allowFullScreen
+          onLoad={handleIframeLoad}
+        />
       ) : media.type === 'audio' ? (
         <div className="audio-deck space-y-2.5">
           <audio {...shared} ref={node => { element.current = node; }} className="hidden" />
