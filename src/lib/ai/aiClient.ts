@@ -341,6 +341,122 @@ export async function analyzeArticleWithBYOK(
   }));
 }
 
+const CORS_READY_BYOK_PROVIDERS = new Set<AIProviderId>(['google', 'mistral', 'anthropic', 'custom']);
+
+async function callProxy(
+  config: AIProviderConfig,
+  model: string,
+  customEndpoint: string,
+  prompt: string,
+  expectJson: boolean,
+  signal: AbortSignal,
+): Promise<{ text: string } | { notFound: true }> {
+  const proxyResp = await fetch('/api/ai/proxy', {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      provider: config.provider,
+      apiKey: config.apiKey.trim(),
+      model,
+      customEndpoint: config.provider === 'custom' ? customEndpoint : undefined,
+      prompt,
+      expectJson,
+    }),
+  });
+
+  if (proxyResp.ok) {
+    const data = (await proxyResp.json()) as { text?: string; error?: string };
+    if (data.error) throw new Error(data.error);
+    if (typeof data.text === 'string') return { text: data.text };
+    return { text: '' };
+  }
+  if (proxyResp.status === 404) return { notFound: true };
+
+  const errData = (await proxyResp.json().catch(() => ({}))) as { error?: string; code?: string };
+  if (errData.code && errData.code in AI_ERROR_MESSAGES.en) {
+    throw new AIError(errData.code as AIErrorCode, proxyResp.status);
+  }
+  throw new Error(errData.error || new AIError('ai_request_failed', proxyResp.status).message);
+}
+
+async function callDirectProvider(
+  config: AIProviderConfig,
+  model: string,
+  customEndpoint: string,
+  prompt: string,
+  expectJson: boolean,
+  signal: AbortSignal,
+): Promise<string> {
+  if (config.provider === 'google') {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const res = await fetch(url, {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey.trim() },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.3, responseMimeType: expectJson ? 'application/json' : 'text/plain' },
+      }),
+    });
+    if (!res.ok) throw new AIError('ai_upstream_failed', res.status);
+    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+    return json.candidates?.[0]?.content?.parts?.find(part => typeof part.text === 'string')?.text || '';
+  }
+
+  if (config.provider === 'anthropic') {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': config.apiKey.trim(),
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 1000,
+        messages: [{ role: 'user', content: prompt }],
+      }),
+    });
+    if (!response.ok) throw new AIError('ai_upstream_failed', response.status);
+    const json = (await response.json()) as { content?: Array<{ type?: string; text?: string }> };
+    return json.content?.find(part => part.type === 'text')?.text || '';
+  }
+
+  const endpoint =
+    config.provider === 'openai'
+      ? 'https://api.openai.com/v1/chat/completions'
+      : config.provider === 'mistral'
+        ? 'https://api.mistral.ai/v1/chat/completions'
+        : customEndpoint;
+
+  const payload: Record<string, unknown> = {
+    model,
+    messages: [{ role: 'user', content: prompt }],
+  };
+  if (!isReasoningModel(model)) {
+    payload.temperature = 0.3;
+  }
+  if (expectJson && (config.provider === 'openai' || config.provider === 'mistral')) {
+    payload.response_format = { type: 'json_object' };
+  }
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    signal,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(config.apiKey.trim() ? { Authorization: `Bearer ${config.apiKey.trim()}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new AIError('ai_upstream_failed', res.status);
+  const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+  return json.choices?.[0]?.message?.content || '';
+}
+
 async function requestAI(
   config: AIProviderConfig,
   prompt: string,
@@ -369,123 +485,42 @@ async function requestAI(
               : config.provider;
 
   try {
-    // The Node server exists only in web/dev mode; installed APKs use native HTTP.
-    // Avoid attempting https://localhost/api/... in the standalone Android WebView.
-    // Keyless custom endpoints can only be contacted directly from the device.
-    if (!Capacitor.isNativePlatform() && (config.provider !== 'custom' || config.apiKey.trim())) {
+    const canUseProxy = !Capacitor.isNativePlatform() && (config.provider !== 'custom' || Boolean(config.apiKey.trim()));
+    const preferDirect = Capacitor.isNativePlatform() || CORS_READY_BYOK_PROVIDERS.has(config.provider);
+
+    if (preferDirect) {
+      // Send BYOK keys directly from the browser for CORS-ready providers so keys
+      // never pass through /api/ai/proxy unless a transport/CORS error forces fallback.
+      transferPath = 'direct';
+      try {
+        return await callDirectProvider(config, model, customEndpoint, prompt, expectJson, signal);
+      } catch (err) {
+        if (!(err instanceof TypeError) || !canUseProxy) {
+          throw err;
+        }
+        transferPath = 'server';
+        const fallback = await callProxy(config, model, customEndpoint, prompt, expectJson, signal);
+        if ('notFound' in fallback) throw err;
+        return fallback.text;
+      }
+    }
+
+    if (canUseProxy) {
       try {
         transferPath = 'server';
-        const proxyResp = await fetch('/api/ai/proxy', {
-          method: 'POST',
-          signal,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            provider: config.provider,
-            apiKey: config.apiKey.trim(),
-            model,
-            customEndpoint: config.provider === 'custom' ? customEndpoint : undefined,
-            prompt,
-            expectJson,
-          }),
-        });
-
-        if (proxyResp.ok) {
-          transferPath = 'server';
-          const data = (await proxyResp.json()) as { text?: string; error?: string };
-          if (data.error) {
-            throw new Error(data.error);
-          }
-          if (typeof data.text === 'string') {
-            return data.text;
-          }
-        } else if (proxyResp.status !== 404) {
-          const errData = (await proxyResp.json().catch(() => ({}))) as { error?: string; code?: string };
-          if (errData.code && errData.code in AI_ERROR_MESSAGES.en) {
-            throw new AIError(errData.code as AIErrorCode, proxyResp.status);
-          }
-          throw new Error(errData.error || new AIError('ai_request_failed', proxyResp.status).message);
+        const proxyResult = await callProxy(config, model, customEndpoint, prompt, expectJson, signal);
+        if (!('notFound' in proxyResult)) {
+          return proxyResult.text;
         }
       } catch (err) {
-        // If offline or running pure Capacitor native without local Node server, try direct browser call
-        const isTransportError = err instanceof TypeError;
-        if (!isTransportError) {
+        if (!(err instanceof TypeError)) {
           throw err;
         }
       }
     }
 
-    // Direct fallback (works in Capacitor Android/iOS or standalone static PWA)
     transferPath = 'direct';
-    if (config.provider === 'google') {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-      const res = await fetch(url, {
-        method: 'POST',
-        signal,
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey.trim() },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.3, responseMimeType: expectJson ? 'application/json' : 'text/plain' },
-        }),
-      });
-      if (!res.ok) throw new AIError('ai_upstream_failed', res.status);
-      const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-      const text = json.candidates?.[0]?.content?.parts?.find(part => typeof part.text === 'string')?.text || '';
-      return text;
-    }
-
-    if (config.provider === 'anthropic') {
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': config.apiKey.trim(),
-          'anthropic-version': '2023-06-01',
-          'anthropic-dangerous-direct-browser-access': 'true',
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: 1000,
-          messages: [{ role: 'user', content: prompt }],
-        }),
-      });
-      if (!response.ok) throw new AIError('ai_upstream_failed', response.status);
-      const json = (await response.json()) as { content?: Array<{ type?: string; text?: string }> };
-      const text = json.content?.find(part => part.type === 'text')?.text || '';
-      return text;
-    }
-
-    const endpoint =
-      config.provider === 'openai'
-        ? 'https://api.openai.com/v1/chat/completions'
-        : config.provider === 'mistral'
-          ? 'https://api.mistral.ai/v1/chat/completions'
-          : customEndpoint;
-
-    const payload: Record<string, unknown> = {
-      model,
-      messages: [{ role: 'user', content: prompt }],
-    };
-    if (!isReasoningModel(model)) {
-      payload.temperature = 0.3;
-    }
-    if (expectJson && (config.provider === 'openai' || config.provider === 'mistral')) {
-      payload.response_format = { type: 'json_object' };
-    }
-
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      signal,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(config.apiKey.trim() ? { Authorization: `Bearer ${config.apiKey.trim()}` } : {}),
-      },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) throw new AIError('ai_upstream_failed', res.status);
-    const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const text = json.choices?.[0]?.message?.content || '';
-    return text;
+    return await callDirectProvider(config, model, customEndpoint, prompt, expectJson, signal);
   } finally {
     cleanup();
     if (transferPath) {
