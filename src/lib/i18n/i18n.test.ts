@@ -118,3 +118,17 @@ test('sourceSearch matches multilingual category terms like technology and scien
   assert.ok(scoreSourceMatch(scienceSource, 'science') > 0);
   assert.ok(scoreSourceMatch(scienceSource, 'ciencia') > 0);
 });
+
+test('feed and sync status strings are localized in EN and FR without German leaks', async () => {
+  await Promise.all(APP_LANGUAGES.map(lang => loadLanguageDictionary(lang.code)));
+  assert.equal(translate('en', 'syncDefaultDeviceName'), 'OpenNews Device');
+  assert.equal(translate('fr', 'syncDefaultDeviceName'), 'Appareil OpenNews');
+  assert.equal(translate('en', 'storageQuotaTitle'), 'OpenNews · Storage');
+  assert.equal(translate('fr', 'storageQuotaTitle'), 'OpenNews · Stockage');
+  for (const lang of ['en', 'fr', 'es', 'it', 'pt'] as const) {
+    assert.doesNotMatch(translate(lang, 'storageQuotaMessage'), /Speicherplatz|bereinigt/i);
+    assert.doesNotMatch(translate(lang, 'transferDirectAndroid'), /Direkter Abruf/i);
+    assert.doesNotMatch(translate(lang, 'transferDirectOptIn'), /vom Nutzer erlaubt/i);
+    assert.doesNotMatch(translate(lang, 'syncDefaultDeviceName'), /Gerät/i);
+  }
+});
