@@ -490,7 +490,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   );
 
   return (
-    <div ref={readerRootRef} role="dialog" aria-modal="true" aria-label={`Artikel lesen: ${loader.title}`}
+    <div ref={readerRootRef} role="dialog" aria-modal="true" aria-label={copy.readArticleAria(loader.title)}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
       <div aria-hidden="true" onClick={requestClose}
         className={`absolute inset-0 bg-black/60 backdrop-blur-[2px] ${reducedMotion ? '' : isClosing ? 'reader-backdrop-exit' : 'reader-backdrop-enter'}`} />

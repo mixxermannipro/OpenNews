@@ -5,7 +5,11 @@ import { I18nProvider } from '../../lib/i18n/i18n';
 import { DEFAULT_AI_CONFIG } from '../../lib/ai/aiClient';
 import { DEFAULT_TTS_CONFIG } from '../../lib/audio/ttsClient';
 import { notifyUpdateAvailable, dismissPwaUpdate } from '../../lib/platform/pwaUpdates';
+import { getReaderCopy } from '../../lib/i18n/readerCopy';
+import { ArticlePerspectives } from '../reader/ArticlePerspectives';
+import { ArticleQuestions } from '../reader/ArticleQuestions';
 import { ArticleReaderModal } from '../reader/ArticleReaderModal';
+import { ReaderHeader } from '../reader/ReaderHeader';
 import { PWAUpdateBanner } from '../settings/PWAInstallButton';
 import { SettingsAISection } from '../settings/SettingsAISection';
 import { SettingsTTSSection } from '../settings/SettingsTTSSection';
@@ -201,5 +205,56 @@ describe('Issues #357/#358/#359 Reader Escape & contrast', () => {
       expect(ttsErr.className).toContain('text-rose-700');
       expect(ttsErr.className).toContain('dark:text-rose-400');
     });
+  });
+
+  it('localizes reader UI components across EN, FR, ES, IT, and PT without German leaks', () => {
+    const germanSnippets = [
+      'Perspektiven vergleichen',
+      'Frag den Artikel',
+      'Deine Frage',
+      'Übersetzung wird vorbereitet',
+      'Übersetzung gerade nicht verfügbar',
+      'Deutsch anzeigen',
+      'Original anzeigen',
+      'Artikel lesen:',
+    ];
+    for (const lang of ['en', 'fr', 'es', 'it', 'pt'] as const) {
+      const copy = getReaderCopy(lang);
+      const { container, unmount } = render(
+        <I18nProvider lang={lang}>
+          <ReaderHeader
+            article={sampleArticle}
+            title={sampleArticle.title}
+            kicker="Politics"
+            newspaperMode={false}
+            effectiveSerif={false}
+            readingMinutes={3}
+            offlineSaved={false}
+            registerBlockNode={() => () => {}}
+            translate={true}
+            translationError={false}
+            hasTranslation={true}
+            showOriginal={true}
+            onToggleOriginal={vi.fn()}
+            resumeBannerPct={null}
+            onBackToTop={vi.fn()}
+            onDismissResumeBanner={vi.fn()}
+            copy={copy}
+          />
+          <ArticlePerspectives articles={[sampleArticle]} config={DEFAULT_AI_CONFIG} />
+          <ArticleQuestions article={sampleArticle} config={DEFAULT_AI_CONFIG} disabled={false} />
+        </I18nProvider>,
+      );
+
+      const text = container.textContent ?? '';
+      for (const snippet of germanSnippets) {
+        expect(text, `German leak "${snippet}" found in ${lang}`).not.toContain(snippet);
+        expect(copy.readArticleAria('Test'), `German leak in aria for ${lang}`).not.toContain('Artikel lesen:');
+      }
+      expect(text).toContain(copy.showTranslated);
+      expect(text).toContain(copy.perspectivesCompare);
+      expect(text).toContain(copy.questionsTitle);
+      unmount();
+    }
   });
 });

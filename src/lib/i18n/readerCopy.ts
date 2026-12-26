@@ -42,6 +42,24 @@ export interface ReaderCopy {
   briefingQuickNotesLabel: string;
   briefingAiLabel: string;
   speechError: string;
+  readArticleAria: (title: string) => string;
+  translationUnavailable: string;
+  translationPreparing: string;
+  showTranslated: string;
+  showOriginal: string;
+  perspectivesCompare: string;
+  perspectivesLoading: string;
+  perspectivesHint: string;
+  perspectivesError: string;
+  perspectivesHeading: string;
+  questionsTitle: string;
+  questionsHint: string;
+  questionsInputLabel: string;
+  questionsSubmit: string;
+  questionsLoading: string;
+  questionsError: string;
+  questionsNotFound: string;
+  questionsSuggestions: readonly string[];
 }
 
 const COPY: Record<AppLanguage, ReaderCopy> = {
@@ -87,6 +105,28 @@ const COPY: Record<AppLanguage, ReaderCopy> = {
     briefingQuickNotesLabel: 'Kurz notiert',
     briefingAiLabel: 'KI-Tagesüberblick',
     speechError: 'Vorlesen konnte nicht gestartet werden.',
+    readArticleAria: title => `Artikel lesen: ${title}`,
+    translationUnavailable: 'Übersetzung gerade nicht verfügbar. Für den Modell-Download wird WLAN benötigt.',
+    translationPreparing: 'Übersetzung wird vorbereitet …',
+    showTranslated: 'Deutsch anzeigen',
+    showOriginal: 'Original anzeigen',
+    perspectivesCompare: 'Perspektiven vergleichen',
+    perspectivesLoading: 'Perspektiven werden verglichen …',
+    perspectivesHint: 'Die eingestellte KI vergleicht Schwerpunkte und Wortwahl der beteiligten Quellen – auch sprachübergreifend.',
+    perspectivesError: 'Der Vergleich ist fehlgeschlagen. Bitte versuche es erneut.',
+    perspectivesHeading: 'KI-Einordnung',
+    questionsTitle: 'Frag den Artikel',
+    questionsHint: 'Die eingestellte KI erhält deine Frage und einen Ausschnitt des Artikeltexts. Je nach Tarif können Kosten anfallen.',
+    questionsInputLabel: 'Deine Frage',
+    questionsSubmit: 'Fragen',
+    questionsLoading: 'Frage wird beantwortet …',
+    questionsError: 'Die KI konnte die Frage nicht beantworten. Prüfe die KI-Einstellungen oder versuche es erneut.',
+    questionsNotFound: 'Die Antwort steht nicht im Artikeltext, den die KI erhalten hat.',
+    questionsSuggestions: [
+      'Um wen oder was geht es?',
+      'Welche Zahlen nennt der Artikel?',
+      'Was bleibt laut Artikel offen?',
+    ],
   },
   en: {
     resumeReading: pct => `Resumed at ${pct}%`,
@@ -130,6 +170,28 @@ const COPY: Record<AppLanguage, ReaderCopy> = {
     briefingQuickNotesLabel: 'Quick notes',
     briefingAiLabel: 'AI Daily Briefing',
     speechError: 'Could not start read-aloud playback.',
+    readArticleAria: title => `Read article: ${title}`,
+    translationUnavailable: 'Translation is currently unavailable. Wi-Fi is required to download the model.',
+    translationPreparing: 'Preparing translation …',
+    showTranslated: 'Show English',
+    showOriginal: 'Show original',
+    perspectivesCompare: 'Compare perspectives',
+    perspectivesLoading: 'Comparing perspectives …',
+    perspectivesHint: 'The configured AI compares focus and wording across the participating sources — even across languages.',
+    perspectivesError: 'Comparison failed. Please try again.',
+    perspectivesHeading: 'AI context',
+    questionsTitle: 'Ask the article',
+    questionsHint: 'The configured AI receives your question and an excerpt of the article text. Charges may apply depending on your plan.',
+    questionsInputLabel: 'Your question',
+    questionsSubmit: 'Ask',
+    questionsLoading: 'Answering question …',
+    questionsError: 'The AI could not answer the question. Check your AI settings or try again.',
+    questionsNotFound: 'The answer is not in the article excerpt sent to the AI.',
+    questionsSuggestions: [
+      'Who or what is this about?',
+      'What figures does the article mention?',
+      'What remains open according to the article?',
+    ],
   },
   fr: {
     resumeReading: pct => `Reprise à ${pct} %`,
@@ -173,6 +235,28 @@ const COPY: Record<AppLanguage, ReaderCopy> = {
     briefingQuickNotesLabel: 'En bref',
     briefingAiLabel: 'Briefing IA',
     speechError: 'Impossible de lancer la lecture audio.',
+    readArticleAria: title => `Lire l’article : ${title}`,
+    translationUnavailable: 'Traduction actuellement indisponible. Le Wi-Fi est nécessaire pour télécharger le modèle.',
+    translationPreparing: 'Préparation de la traduction …',
+    showTranslated: 'Afficher en français',
+    showOriginal: 'Afficher l’original',
+    perspectivesCompare: 'Comparer les perspectives',
+    perspectivesLoading: 'Comparaison des perspectives …',
+    perspectivesHint: 'L’IA configurée compare les priorités et la formulation des sources participantes, même entre langues.',
+    perspectivesError: 'La comparaison a échoué. Veuillez réessayer.',
+    perspectivesHeading: 'Analyse IA',
+    questionsTitle: 'Interroger l’article',
+    questionsHint: 'L’IA configurée reçoit votre question et un extrait de l’article. Des frais peuvent s’appliquer selon votre forfait.',
+    questionsInputLabel: 'Votre question',
+    questionsSubmit: 'Demander',
+    questionsLoading: 'Réponse en cours …',
+    questionsError: 'L’IA n’a pas pu répondre à la question. Vérifiez les réglages IA ou réessayez.',
+    questionsNotFound: 'La réponse ne figure pas dans l’extrait transmis à l’IA.',
+    questionsSuggestions: [
+      'De qui ou de quoi s’agit-il ?',
+      'Quels chiffres l’article cite-t-il ?',
+      'Qu’est-ce qui reste en suspens selon l’article ?',
+    ],
   },
   es: {
     resumeReading: pct => `Continuando en ${pct} %`,
@@ -216,6 +300,28 @@ const COPY: Record<AppLanguage, ReaderCopy> = {
     briefingQuickNotesLabel: 'En breve',
     briefingAiLabel: 'Resumen IA',
     speechError: 'No se pudo iniciar la lectura en voz alta.',
+    readArticleAria: title => `Leer artículo: ${title}`,
+    translationUnavailable: 'Traducción no disponible en este momento. Se requiere Wi-Fi para descargar el modelo.',
+    translationPreparing: 'Preparando traducción …',
+    showTranslated: 'Mostrar en español',
+    showOriginal: 'Mostrar original',
+    perspectivesCompare: 'Comparar perspectivas',
+    perspectivesLoading: 'Comparando perspectivas …',
+    perspectivesHint: 'La IA configurada compara el enfoque y el tono de las fuentes participantes, incluso entre idiomas.',
+    perspectivesError: 'La comparación ha fallado. Inténtalo de nuevo.',
+    perspectivesHeading: 'Contexto de IA',
+    questionsTitle: 'Pregunta al artículo',
+    questionsHint: 'La IA configurada recibe tu pregunta y un extracto del artículo. Pueden aplicarse costes según tu tarifa.',
+    questionsInputLabel: 'Tu pregunta',
+    questionsSubmit: 'Preguntar',
+    questionsLoading: 'Respondiendo …',
+    questionsError: 'La IA no pudo responder a la pregunta. Revisa los ajustes de IA o inténtalo de nuevo.',
+    questionsNotFound: 'La respuesta no aparece en el extracto enviado a la IA.',
+    questionsSuggestions: [
+      '¿De quién o de qué trata?',
+      '¿Qué cifras menciona el artículo?',
+      '¿Qué queda abierto según el artículo?',
+    ],
   },
   it: {
     resumeReading: pct => `Ripreso al ${pct}%`,
@@ -259,6 +365,28 @@ const COPY: Record<AppLanguage, ReaderCopy> = {
     briefingQuickNotesLabel: 'In breve',
     briefingAiLabel: 'Briefing IA',
     speechError: 'Impossibile avviare la lettura ad alta voce.',
+    readArticleAria: title => `Leggi articolo: ${title}`,
+    translationUnavailable: 'Traduzione al momento non disponibile. Serve il Wi-Fi per scaricare il modello.',
+    translationPreparing: 'Preparazione della traduzione …',
+    showTranslated: 'Mostra in italiano',
+    showOriginal: 'Mostra originale',
+    perspectivesCompare: 'Confronta prospettive',
+    perspectivesLoading: 'Confronto delle prospettive …',
+    perspectivesHint: 'L’IA configurata confronta priorità e linguaggio delle fonti coinvolte, anche tra lingue diverse.',
+    perspectivesError: 'Confronto non riuscito. Riprova.',
+    perspectivesHeading: 'Contesto IA',
+    questionsTitle: 'Chiedi all’articolo',
+    questionsHint: 'L’IA configurata riceve la tua domanda e un estratto dell’articolo. A seconda del piano potrebbero esserci costi.',
+    questionsInputLabel: 'La tua domanda',
+    questionsSubmit: 'Chiedi',
+    questionsLoading: 'Elaborazione della risposta …',
+    questionsError: 'L’IA non ha potuto rispondere alla domanda. Controlla le impostazioni IA o riprova.',
+    questionsNotFound: 'La risposta non è presente nell’estratto inviato all’IA.',
+    questionsSuggestions: [
+      'Di chi o di cosa si tratta?',
+      'Quali numeri cita l’articolo?',
+      'Cosa resta aperto secondo l’articolo?',
+    ],
   },
   pt: {
     resumeReading: pct => `Retomado em ${pct}%`,
@@ -302,6 +430,28 @@ const COPY: Record<AppLanguage, ReaderCopy> = {
     briefingQuickNotesLabel: 'Notas rápidas',
     briefingAiLabel: 'Resumo IA',
     speechError: 'Não foi possível iniciar a leitura em voz alta.',
+    readArticleAria: title => `Ler artigo: ${title}`,
+    translationUnavailable: 'Tradução indisponível no momento. É necessário Wi-Fi para descarregar o modelo.',
+    translationPreparing: 'A preparar tradução …',
+    showTranslated: 'Mostrar em português',
+    showOriginal: 'Mostrar original',
+    perspectivesCompare: 'Comparar perspetivas',
+    perspectivesLoading: 'A comparar perspetivas …',
+    perspectivesHint: 'A IA configurada compara enfoques e linguagem das fontes participantes, mesmo entre idiomas.',
+    perspectivesError: 'A comparação falhou. Tente novamente.',
+    perspectivesHeading: 'Contexto de IA',
+    questionsTitle: 'Pergunte ao artigo',
+    questionsHint: 'A IA configurada recebe a sua pergunta e um excerto do artigo. Podem aplicar-se custos consoante o plano.',
+    questionsInputLabel: 'A sua pergunta',
+    questionsSubmit: 'Perguntar',
+    questionsLoading: 'A responder …',
+    questionsError: 'A IA não conseguiu responder à pergunta. Verifique as definições de IA ou tente novamente.',
+    questionsNotFound: 'A resposta não consta no excerto enviado à IA.',
+    questionsSuggestions: [
+      'De quem ou do que se trata?',
+      'Que números o artigo refere?',
+      'O que permanece em aberto segundo o artigo?',
+    ],
   },
 };
 
