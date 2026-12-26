@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Copy,
   Folder,
   FolderPlus,
   Search,
@@ -11,10 +12,9 @@ import { hasCloudAI } from '../../lib/ai/aiClient';
 import { distinctArticles } from '../../lib/feeds/newsFeed';
 import { useI18n } from '../../lib/i18n/i18n';
 import type { ShareCardInput } from '../../lib/platform/shareCard';
-import {
-  exportHighlightsMarkdown,
-  type ArticleHighlight,
-  type ReadingProgressEntry,
+import type {
+  ArticleHighlight,
+  ReadingProgressEntry,
 } from '../../lib/reader/readerExtras';
 import { normalizeSearchText } from '../../lib/search/sourceSearch';
 import { reviewWeek, selectWeeklyArticles } from '../../lib/search/weeklyReview';
@@ -34,7 +34,7 @@ import { CompactArticleCard } from '../home/ArticleCards';
 import { ViewStatus } from '../shell/ViewStatus';
 import { SavedAlgorithmTab } from './SavedAlgorithmTab';
 import { SavedQueueTab } from './SavedQueueTab';
-import { SavedQuotesTab } from './SavedQuotesTab';
+import { exportSavedMarkdown, SavedQuotesTab } from './SavedQuotesTab';
 import { WeeklyReview } from './WeeklyReview';
 
 interface SavedViewProps {
@@ -238,9 +238,16 @@ export const SavedView: React.FC<SavedViewProps> = ({
   }, [subTab, history, collectionFilteredBookmarks, likedArticles, categoryFilter, sourceFilter, normalizedQuery]);
 
   const handleCopyMarkdown = async () => {
-    if (!filteredQuotes.length) return;
+    const bookmarksToExport = collectionFilteredBookmarks;
+    if (!filteredQuotes.length && !bookmarksToExport.length) return;
     try {
-      await navigator.clipboard.writeText(exportHighlightsMarkdown(filteredQuotes));
+      const markdown = exportSavedMarkdown({
+        title: t('savedTitle'),
+        bookmarks: bookmarksToExport,
+        highlights: filteredQuotes,
+        collections: bookmarkCollections,
+      });
+      await navigator.clipboard.writeText(markdown);
       setCopiedQuotes(true);
       window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopiedQuotes(false), 2200);
@@ -473,6 +480,17 @@ export const SavedView: React.FC<SavedViewProps> = ({
                 >
                   <FolderPlus size={13} aria-hidden="true" />
                   <span>{t('bookmarkFolderAdd')}</span>
+                </button>
+              )}
+              {(collectionFilteredBookmarks.length > 0 || highlights.length > 0) && (
+                <button
+                  type="button"
+                  data-testid="saved-bookmarks-export-md"
+                  onClick={() => void handleCopyMarkdown()}
+                  className="choice-pill inline-flex min-h-9 items-center gap-1 px-3 text-xs"
+                >
+                  <Copy size={13} aria-hidden="true" />
+                  <span>{copiedQuotes ? t('savedExportCopied') : t('savedExportMarkdown')}</span>
                 </button>
               )}
             </div>

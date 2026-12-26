@@ -4,7 +4,108 @@ import { useI18n } from '../../lib/i18n/i18n';
 import type { ShareCardInput } from '../../lib/platform/shareCard';
 import { safeHref } from '../../lib/reader/contentIdentity';
 import type { ArticleHighlight } from '../../lib/reader/readerExtras';
+import type { BookmarkCollectionsState } from '../../lib/storage/bookmarkCollections';
+import type { NewsArticle } from '../../types/news';
 import { ViewStatus } from '../shell/ViewStatus';
+
+function singleLine(value: string): string {
+  return value.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function escapeMarkdownLinkLabel(value: string): string {
+  return singleLine(value).replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]');
+}
+
+function yamlString(value: string): string {
+  return JSON.stringify(singleLine(value));
+}
+
+function isoDateOnly(value?: string): string {
+  if (!value) return new Date().toISOString().slice(0, 10);
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+}
+
+export function exportSavedMarkdown({
+  title,
+  date,
+  bookmarks = [],
+  highlights = [],
+  collections,
+}: {
+  title: string;
+  date?: string;
+  bookmarks?: readonly NewsArticle[];
+  highlights?: readonly ArticleHighlight[];
+  collections?: BookmarkCollectionsState;
+}): string {
+  const firstUrl = bookmarks.map(item => safeHref(item.link)).find(Boolean)
+    ?? highlights.map(item => safeHref(item.articleLink)).find(Boolean);
+  const allTags = new Set<string>();
+  if (collections) {
+    for (const article of bookmarks) {
+      for (const tag of collections.items[article.id]?.tags ?? []) {
+        const cleaned = singleLine(tag);
+        if (cleaned) allTags.add(cleaned);
+      }
+    }
+  }
+
+  const frontmatter: string[] = [
+    '---',
+    `title: ${yamlString(title)}`,
+  ];
+  if (firstUrl) frontmatter.push(`url: ${yamlString(firstUrl)}`);
+  frontmatter.push(`date: ${yamlString(isoDateOnly(date))}`);
+  if (allTags.size > 0) {
+    frontmatter.push(`tags: [${[...allTags].map(tag => yamlString(tag)).join(', ')}]`);
+  }
+  frontmatter.push(`bookmarks: ${bookmarks.length}`);
+  frontmatter.push(`highlights: ${highlights.length}`);
+  frontmatter.push('---');
+
+  const sections: string[] = [frontmatter.join('\n')];
+
+  if (bookmarks.length > 0) {
+    const lines = bookmarks.map(article => {
+      const label = escapeMarkdownLinkLabel(article.title || article.sourceName);
+      const href = safeHref(article.link);
+      const source = singleLine(article.sourceName);
+      const published = isoDateOnly(article.publishedAt);
+      const itemMeta = collections?.items[article.id];
+      const folderName = itemMeta?.folderId
+        ? collections?.folders.find(f => f.id === itemMeta.folderId)?.name
+        : undefined;
+      const metaParts = [source, published];
+      if (folderName) metaParts.push(singleLine(folderName));
+      const tags = (itemMeta?.tags ?? []).map(tag => `#${singleLine(tag)}`).filter(Boolean);
+      const head = href ? `- [${label}](${href})` : `- ${label}`;
+      return `${head} — ${metaParts.join(' · ')}${tags.length ? ` ${tags.join(' ')}` : ''}`;
+    });
+    sections.push(`## Bookmarks\n\n${lines.join('\n')}`);
+  }
+
+  if (highlights.length > 0) {
+    const entries = highlights.map(item => {
+      const quoteLines = item.quote
+        .trim()
+        .split(/\r?\n/)
+        .map(line => `> ${line}`)
+        .join('\n');
+      const titleText = singleLine(item.articleTitle).replace(/\\/g, '\\\\').replace(/\*/g, '\\*');
+      const sourceText = singleLine(item.sourceName);
+      const href = safeHref(item.articleLink);
+      const attr = `— **${titleText}** (${sourceText})${href ? ` ${href}` : ''}`;
+      const note = item.note?.trim()
+        ? `\n- Note: ${item.note.trim().replace(/\r?\n/g, '\n  ')}`
+        : '';
+      return `${quoteLines}\n${attr}${note}`;
+    });
+    sections.push(`## Highlights\n\n${entries.join('\n\n')}`);
+  }
+
+  return `${sections.join('\n\n')}\n`;
+}
 
 export function SavedQuotesTab({
   highlightsCount,
