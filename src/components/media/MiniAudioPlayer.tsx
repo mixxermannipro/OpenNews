@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -16,15 +16,59 @@ import {
   X,
 } from 'lucide-react';
 import { useAudioPlayback } from '../../hooks/useAudioPlayback';
+import { isSafeHttpUrl } from '../../lib/api/publicHttpUrl';
 import { formatAudioClock, type ActiveAudioTrack } from '../../lib/audio/audioTypes';
 import { useI18n } from '../../lib/i18n/i18n';
 import { getMediaCopy } from '../../lib/i18n/mediaCopy';
 import { triggerHaptic } from '../../lib/platform/haptics';
 import { safeHref } from '../../lib/reader/contentIdentity';
-import type { NewsArticle } from '../../types/news';
+import type { AppLanguage, NewsArticle } from '../../types/news';
 import { ArticleImage } from '../home/ArticleImage';
 
 export { formatAudioClock, type ActiveAudioTrack };
+
+interface PodcastChapter {
+  startTime: number;
+  title: string;
+}
+
+const CHAPTERS_LABEL: Record<AppLanguage, string> = {
+  de: 'Kapitel',
+  en: 'Chapters',
+  fr: 'Chapitres',
+  es: 'Capítulos',
+  it: 'Capitoli',
+  pt: 'Capítulos',
+};
+
+function getSafeChaptersUrl(url: string | undefined): string | null {
+  if (!url || !isSafeHttpUrl(url)) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseChaptersPayload(payload: unknown): PodcastChapter[] {
+  if (!payload || typeof payload !== 'object') return [];
+  const raw = (payload as { chapters?: unknown }).chapters;
+  if (!Array.isArray(raw)) return [];
+  const parsed: PodcastChapter[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as { startTime?: unknown; title?: unknown; toc?: unknown };
+    if (item.toc === false) continue;
+    if (typeof item.startTime !== 'number' || !Number.isFinite(item.startTime) || item.startTime < 0) continue;
+    if (typeof item.title !== 'string') continue;
+    const title = item.title.trim();
+    if (!title) continue;
+    parsed.push({ startTime: item.startTime, title });
+    if (parsed.length >= 200) break;
+  }
+  return parsed.sort((a, b) => a.startTime - b.startTime);
+}
 
 export function MiniAudioPlayer({
   track,
@@ -60,6 +104,30 @@ export function MiniAudioPlayer({
   const { lang, t } = useI18n();
   const copy = getMediaCopy(lang);
   const [expanded, setExpanded] = useState(false);
+  const [chapters, setChapters] = useState<PodcastChapter[]>([]);
+
+  const chaptersUrl = track.isLive ? null : getSafeChaptersUrl(track.article.chapters?.url);
+
+  useEffect(() => {
+    if (!chaptersUrl) {
+      setChapters([]);
+      return;
+    }
+    const controller = new AbortController();
+    setChapters([]);
+    void fetch(chaptersUrl, { signal: controller.signal, credentials: 'omit' })
+      .then(async response => {
+        if (!response.ok) return [];
+        return parseChaptersPayload(await response.json());
+      })
+      .then(nextChapters => {
+        if (!controller.signal.aborted) setChapters(nextChapters);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setChapters([]);
+      });
+    return () => controller.abort();
+  }, [chaptersUrl]);
 
   const {
     nativeMode,
@@ -102,6 +170,10 @@ export function MiniAudioPlayer({
         : '';
 
   const externalHref = safeHref(track.article.linkIsFeed ? track.media.url : track.article.link) ?? safeHref(track.media.url);
+
+  const activeChapterIndex = !isLive && chapters.length > 0
+    ? chapters.reduce((acc, chapter, idx) => (currentTime >= chapter.startTime ? idx : acc), 0)
+    : -1;
 
   return (
     <aside aria-label={t('mediaNowPlaying')} className={`mini-audio-player${expanded && !isLive ? ' mini-audio-player--expanded' : ''}`}>
@@ -375,6 +447,39 @@ export function MiniAudioPlayer({
             </button>
           </div>
         </div>
+
+        {!isLive && chapters.length > 0 && (
+          <div
+            role="group"
+            aria-label={CHAPTERS_LABEL[lang]}
+            data-testid="mini-player-chapters"
+            className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pt-0.5"
+          >
+            {chapters.map((chapter, idx) => {
+              const active = idx === activeChapterIndex;
+              return (
+                <button
+                  key={`${chapter.startTime}-${idx}`}
+                  type="button"
+                  data-testid="mini-player-chapter-btn"
+                  aria-current={active ? 'true' : undefined}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    seekTo(chapter.startTime);
+                  }}
+                  className={`tactile-press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition-colors ${
+                    active
+                      ? 'border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--accent)]'
+                      : 'border-[var(--line)] bg-[var(--control)]/60 text-[var(--ink)] hover:bg-[var(--control)]'
+                  }`}
+                >
+                  <span className="tabular-nums opacity-75">{formatAudioClock(chapter.startTime)}</span>
+                  <span className="max-w-[14rem] truncate">{chapter.title}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {audioError ? (
           <div className="flex items-center justify-between gap-2 text-xs text-[var(--muted)]">
