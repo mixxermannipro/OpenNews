@@ -4,6 +4,7 @@ import {
   AI_PROVIDERS,
   buildSummaryPrompt,
   DEFAULT_AI_CONFIG,
+  formatAIError,
   isAllowedCustomAIEndpoint,
   isReasoningModel,
   migrateAIConfig,
@@ -404,11 +405,12 @@ test('custom AI endpoint validation blocks SSRF, cleartext public hosts, userinf
         };
         const conn = await testAIConnection(cfg);
         assert.equal(conn.ok, false, `testAIConnection should reject ${endpoint}`);
+        assert.equal(conn.code, 'ai_invalid_custom_endpoint');
         assert.match(conn.message, /HTTPS-Adresse/);
 
         await assert.rejects(
           () => analyzeArticleWithBYOK(sampleArticle, cfg, 'de'),
-          /HTTPS-Adresse/,
+          { code: 'ai_invalid_custom_endpoint', message: 'ai_invalid_custom_endpoint' },
           `analyzeArticleWithBYOK should reject ${endpoint}`,
         );
       }
@@ -440,4 +442,20 @@ test('custom AI endpoint validation blocks SSRF, cleartext public hosts, userinf
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('AI error codes map cleanly across all 6 locales and proxy returns neutral codes', async () => {
+  for (const lang of ['de', 'en', 'fr', 'es', 'it', 'pt'] as const) {
+    const msg = formatAIError('ai_missing_api_key', lang);
+    assert.ok(msg.length > 5);
+    if (lang !== 'de') {
+      assert.doesNotMatch(msg, /Bitte gib zuerst|API-Schlüssel/);
+    }
+  }
+  const res = await handleAiProxy(
+    { provider: 'openai', apiKey: '', model: 'gpt-6-luna', prompt: 'Hello' },
+    { fetchPublic: async () => new Response(), readPublicText: async () => '' },
+  );
+  assert.equal(res.status, 400);
+  assert.deepEqual(res.body, { error: 'ai_missing_api_key', code: 'ai_missing_api_key' });
 });

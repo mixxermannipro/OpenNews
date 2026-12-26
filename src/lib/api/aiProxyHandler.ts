@@ -17,35 +17,35 @@ export async function handleAiProxy(
   const noStore = { 'Cache-Control': 'no-store' };
 
   if (!prompt || !model) {
-    return { status: 400, headers: noStore, body: { error: 'Modell oder Prompt fehlt.' }, kind: 'json' };
+    return { status: 400, headers: noStore, body: { error: 'ai_missing_input', code: 'ai_missing_input' }, kind: 'json' };
   }
   if (prompt.length > MAX_AI_PROMPT_CHARS) {
     return {
       status: 400,
       headers: noStore,
-      body: { error: 'Der Prompt überschreitet die maximal erlaubte Länge.' },
+      body: { error: 'ai_prompt_too_long', code: 'ai_prompt_too_long' },
       kind: 'json',
     };
   }
   if (model.length > MAX_AI_MODEL_CHARS || !SAFE_MODEL_RE.test(model)) {
-    return { status: 400, headers: noStore, body: { error: 'Ungültiger Modellname.' }, kind: 'json' };
+    return { status: 400, headers: noStore, body: { error: 'ai_invalid_model', code: 'ai_invalid_model' }, kind: 'json' };
   }
   if (!apiKey) {
     return {
       status: 400,
       headers: noStore,
-      body: { error: 'Bitte hinterlege deinen API-Key in den Einstellungen.' },
+      body: { error: 'ai_missing_api_key', code: 'ai_missing_api_key' },
       kind: 'json',
     };
   }
   if (!['google', 'anthropic', 'openai', 'mistral', 'custom'].includes(provider)) {
-    return { status: 400, headers: noStore, body: { error: 'Unbekannter KI-Anbieter.' }, kind: 'json' };
+    return { status: 400, headers: noStore, body: { error: 'ai_unknown_provider', code: 'ai_unknown_provider' }, kind: 'json' };
   }
   if (provider === 'custom' && (!isSafeHttpUrl(customEndpoint) || new URL(customEndpoint).protocol !== 'https:')) {
     return {
       status: 400,
       headers: noStore,
-      body: { error: 'Der eigene KI-Endpunkt benötigt eine öffentliche HTTPS-Adresse.' },
+      body: { error: 'ai_invalid_custom_endpoint', code: 'ai_invalid_custom_endpoint' },
       kind: 'json',
     };
   }
@@ -76,7 +76,7 @@ export async function handleAiProxy(
         return {
           status: resp.status,
           headers: noStore,
-          body: { error: safeUpstreamErrorMessage(json.error?.message, 'Google AI Studio Fehler', apiKey) },
+          body: { error: safeUpstreamErrorMessage(json.error?.message, 'ai_upstream_failed', apiKey), code: 'ai_upstream_failed' },
           kind: 'json',
         };
       }
@@ -107,7 +107,7 @@ export async function handleAiProxy(
         return {
           status: resp.status,
           headers: noStore,
-          body: { error: safeUpstreamErrorMessage(json.error?.message, 'Anthropic Fehler', apiKey) },
+          body: { error: safeUpstreamErrorMessage(json.error?.message, 'ai_upstream_failed', apiKey), code: 'ai_upstream_failed' },
           kind: 'json',
         };
       }
@@ -150,7 +150,7 @@ export async function handleAiProxy(
       return {
         status: resp.status,
         headers: noStore,
-        body: { error: safeUpstreamErrorMessage(json.error?.message, 'KI-Provider Fehler', apiKey) },
+        body: { error: safeUpstreamErrorMessage(json.error?.message, 'ai_upstream_failed', apiKey), code: 'ai_upstream_failed' },
         kind: 'json',
       };
     }
@@ -164,7 +164,7 @@ export async function handleAiProxy(
     return {
       status: 502,
       headers: noStore,
-      body: { error: 'Verbindung zum KI-Anbieter fehlgeschlagen' },
+      body: { error: 'ai_connection_failed', code: 'ai_connection_failed' },
       kind: 'json',
     };
   } finally {
