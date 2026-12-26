@@ -473,6 +473,7 @@ export const DE = {
   mediaAudioClip: 'Audio-Beitrag',
   backupImported: 'Sicherung übernommen.',
   backupImportError: 'Sicherung konnte nicht gelesen werden. Wähle eine OpenNews-Sicherung bis 5 MB.',
+  backupFileTooLarge: 'Die Profil-Datei ist größer als 5 MB. Bitte eine kleinere OpenNews-Sicherung wählen.',
   markRead: 'Als gelesen markieren',
   markUnread: 'Als ungelesen markieren',
   homeMarkAllRead: 'Alle als gelesen',

@@ -449,6 +449,7 @@ export const PT: Dictionary = {
   mediaAudioClip: 'Áudio',
   backupImported: 'Cópia de segurança importada.',
   backupImportError: 'Não foi possível ler a cópia. Escolhe um ficheiro OpenNews até 5 MB.',
+  backupFileTooLarge: 'O ficheiro de perfil é maior do que 5 MB. Escolhe uma cópia de segurança mais pequena.',
   markRead: 'Marcar como lido',
   markUnread: 'Marcar como não lido',
   homeMarkAllRead: 'Marcar tudo lido',
