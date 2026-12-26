@@ -92,7 +92,7 @@ export function exportSavedMarkdown({
         .split(/\r?\n/)
         .map(line => `> ${line}`)
         .join('\n');
-      const titleText = singleLine(item.articleTitle).replace(/\*/g, '\\*');
+      const titleText = singleLine(item.articleTitle).replace(/\\/g, '\\\\').replace(/\*/g, '\\*');
       const sourceText = singleLine(item.sourceName);
       const href = safeHref(item.articleLink);
       const attr = `— **${titleText}** (${sourceText})${href ? ` ${href}` : ''}`;
