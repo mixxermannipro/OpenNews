@@ -37,7 +37,24 @@ test('preserves category, language and region in OPML roundtrip and falls back s
 
   const [external] = importOpml('<opml><body><outline text="External" xmlUrl="https://ext.example.org/rss" category="UnknownCat" language="xx"/></body></opml>');
   assert.equal(external.category, 'Gesellschaft');
-  assert.equal(external.language, 'de');
+  assert.equal(external.language, 'en');
+});
+
+test('infers OPML feed language from BCP-47 tag, region, and country TLD instead of defaulting to de', () => {
+  const xml = `<opml><body>
+    <outline text="Le Monde" xmlUrl="https://www.lemonde.fr/rss/une.xml" />
+    <outline text="El País" xmlUrl="https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada" language="es-ES" />
+    <outline text="ANSA" xmlUrl="https://www.ansa.it/sito/ansait_rss.xml" />
+    <outline text="Público" xmlUrl="https://feeds.feedburner.example/publico" region="PT" />
+    <outline text="Global" xmlUrl="https://news.example.org/feed.xml" />
+  </body></opml>`;
+  const imported = importOpml(xml);
+  const byName = new Map(imported.map(s => [s.name, s.language]));
+  assert.equal(byName.get('Le Monde'), 'fr');
+  assert.equal(byName.get('El País'), 'es');
+  assert.equal(byName.get('ANSA'), 'it');
+  assert.equal(byName.get('Público'), 'pt');
+  assert.equal(byName.get('Global'), 'en');
 });
 
 test('maps legacyCatalogUrls onto current DEFAULT_SOURCES without creating opml duplicates', () => {
