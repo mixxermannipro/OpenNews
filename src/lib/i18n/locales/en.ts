@@ -534,6 +534,8 @@ export const EN: Dictionary = {
   ttsApiKeyLabel: 'API key',
   paywallSourceOnlyBadge: 'Publisher site only',
   readingProgressLabel: '{percent}% read',
+  forYouOnboardingTitle: 'No interests selected yet',
+  forYouOnboardingDesc: 'Without saved interests, “For you” shows the same selection as “Today”. Pick topics to personalize your feed right away.',
   forYouPersonalizedHint: 'Personalized for your topics ({topics}) and local reading habits on this device.',
   discoverEmptyFeedTitle: 'No articles loaded yet',
   discoverEmptyFeedHint: 'Enable sources first or load the default feed so you can search across news.',

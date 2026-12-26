@@ -534,6 +534,8 @@ export const FR: Dictionary = {
   ttsApiKeyLabel: 'Clé API',
   paywallSourceOnlyBadge: 'Lisible chez la source',
   readingProgressLabel: '{percent} % lu',
+  forYouOnboardingTitle: 'Aucun centre d’intérêt défini',
+  forYouOnboardingDesc: 'Sans centres d’intérêt enregistrés, « Pour vous » affiche la même sélection qu’« Aujourd’hui ». Choisissez vos thèmes pour voir la différence.',
   forYouPersonalizedHint: 'Personnalisé selon vos thèmes ({topics}) et vos lectures locales sur cet appareil.',
   discoverEmptyFeedTitle: 'Aucun article chargé',
   discoverEmptyFeedHint: 'Activez d’abord des sources ou chargez le flux par défaut pour rechercher des actualités.',

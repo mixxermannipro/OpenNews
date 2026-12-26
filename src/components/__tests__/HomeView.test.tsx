@@ -196,9 +196,56 @@ describe('HomeView', () => {
       </I18nProvider>,
     );
 
-    expect(screen.queryByTestId('for-you-onboarding-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('for-you-onboarding-card')).toBeInTheDocument();
+    expect(screen.getByText('Noch keine Interessen hinterlegt')).toBeInTheDocument();
     expect(screen.queryByTestId('for-you-interests-bar')).not.toBeInTheDocument();
     expect(screen.getByText('Bundestag beschließt Gesetz für Deutschland')).toBeInTheDocument();
+
+    rerender(
+      <I18nProvider lang="de">
+        <HomeView
+          stories={stories}
+          hasActiveSources={true}
+          showHero={false}
+          selectedCategory="Für dich"
+          onSelectCategory={vi.fn()}
+          profile={createDefaultProfile()}
+          isLoading={false}
+          onRefresh={async () => {}}
+          onOpenSources={vi.fn()}
+          onApplyStarterPack={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onToggleBookmark={vi.fn()}
+          onToggleLike={vi.fn()}
+          selectedTopics={['Politik']}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.queryByTestId('for-you-onboarding-card')).not.toBeInTheDocument();
+
+    rerender(
+      <I18nProvider lang="de">
+        <HomeView
+          stories={stories}
+          hasActiveSources={true}
+          showHero={false}
+          selectedCategory="Für dich"
+          onSelectCategory={vi.fn()}
+          profile={{ ...createDefaultProfile(), topicWeights: { Politik: 0.4 } }}
+          isLoading={false}
+          onRefresh={async () => {}}
+          onOpenSources={vi.fn()}
+          onApplyStarterPack={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onToggleBookmark={vi.fn()}
+          onToggleLike={vi.fn()}
+          selectedTopics={[]}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.queryByTestId('for-you-onboarding-card')).not.toBeInTheDocument();
   });
 
   it('provides 1-click Frei lesbar toggle when paywalled articles are present and filters them when active', () => {

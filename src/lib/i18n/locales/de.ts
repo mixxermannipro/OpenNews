@@ -560,6 +560,8 @@ export const DE = {
   ttsApiKeyLabel: 'API-Schlüssel',
   paywallSourceOnlyBadge: 'Nur bei der Quelle lesbar',
   readingProgressLabel: '{percent} % gelesen',
+  forYouOnboardingTitle: 'Noch keine Interessen hinterlegt',
+  forYouOnboardingDesc: 'Ohne ausgewählte Themen zeigt „Für dich“ dieselbe Auswahl wie „Heute“. Wähle deine Interessen aus, dann siehst du sofort den Unterschied.',
   forYouPersonalizedHint: 'Auf deine Themen ({topics}) und dein Leseverhalten auf diesem Gerät abgestimmt.',
   discoverEmptyFeedTitle: 'Noch keine Nachrichten geladen',
   discoverEmptyFeedHint: 'Aktiviere zuerst Quellen oder lade den Standard-Feed, damit du Meldungen durchsuchen kannst.',

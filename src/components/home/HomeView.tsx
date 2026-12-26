@@ -198,6 +198,14 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
   const isForYou = !activeSmartFeed && selectedCategory === 'Für dich';
   const isLatest = !activeSmartFeed && selectedCategory === 'Neueste';
 
+  const hasLearnedWeights = useMemo(
+    () =>
+      Object.values(profile.topicWeights).some(weight => Math.abs(weight) >= 0.01)
+      || Object.values(profile.sourceWeights).some(weight => Math.abs(weight) >= 0.01),
+    [profile.topicWeights, profile.sourceWeights],
+  );
+  const showForYouOnboarding = isForYou && selectedTopics.length === 0 && !hasLearnedWeights;
+
   const readSet = useMemo(() => new Set(profile.readIds), [profile.readIds]);
   const queueSet = useMemo(() => new Set(readingQueueIds), [readingQueueIds]);
 
@@ -900,6 +908,20 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(function HomeView({
                         )}
                       </div>
                     </div>
+                    {showForYouOnboarding && (
+                      <div
+                        data-testid="for-you-onboarding-card"
+                        className="settings-group flex items-start gap-3 rounded-2xl p-4"
+                      >
+                        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--control)] text-[var(--accent)]">
+                          <Sparkles size={16} aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 space-y-1">
+                          <h2 className="text-sm font-bold text-[var(--ink)]">{t('forYouOnboardingTitle')}</h2>
+                          <p className="text-xs leading-relaxed text-[var(--muted)]">{t('forYouOnboardingDesc')}</p>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
                 {failedSourceCount > 0 && onOpenFailedSources && (
