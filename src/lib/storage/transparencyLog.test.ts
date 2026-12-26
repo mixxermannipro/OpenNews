@@ -10,6 +10,7 @@ import {
 import {
   decryptBackupText,
   encryptBackupText,
+  formatBackupCryptoError,
   isEncryptedBackupText,
   parseEncryptedBackup,
 } from './backupCrypto.ts';
@@ -59,19 +60,25 @@ describe('backup passphrase encryption (Issue #274)', () => {
     assert.equal(parseEncryptedBackup(encrypted)?.kind, 'opennews-backup-encrypted');
 
     assert.equal(await decryptBackupText(encrypted, 'mein-geheimes-passwort'), plain);
-    await assert.rejects(() => decryptBackupText(encrypted, 'falsches-passwort'), /Falsche Passphrase/);
-    await assert.rejects(() => decryptBackupText(encrypted, ''), /Passphrase gebraucht/);
+    await assert.rejects(() => decryptBackupText(encrypted, 'falsches-passwort'), { code: 'backup_decrypt_failed', message: 'backup_decrypt_failed' });
+    await assert.rejects(() => decryptBackupText(encrypted, ''), { code: 'backup_passphrase_required', message: 'backup_passphrase_required' });
 
     const tampered = JSON.parse(encrypted) as { data: string };
     tampered.data = tampered.data.slice(0, -4) + 'AAAA';
     await assert.rejects(
       () => decryptBackupText(JSON.stringify(tampered), 'mein-geheimes-passwort'),
-      /Falsche Passphrase/,
+      { code: 'backup_decrypt_failed', message: 'backup_decrypt_failed' },
     );
   });
 
   it('enforces a minimum passphrase length and rejects foreign envelopes', async () => {
-    await assert.rejects(() => encryptBackupText('{}', 'kurz'), /mindestens 8 Zeichen/);
+    await assert.rejects(() => encryptBackupText('{}', 'kurz'), { code: 'backup_passphrase_too_short', message: 'backup_passphrase_too_short' });
+    for (const lang of ['de', 'en', 'fr', 'es', 'it', 'pt'] as const) {
+      assert.ok(formatBackupCryptoError('backup_decrypt_failed', lang).length > 5);
+      if (lang !== 'de') {
+        assert.doesNotMatch(formatBackupCryptoError('backup_decrypt_failed', lang), /Falsche Passphrase|wurde verändert/);
+      }
+    }
     assert.equal(isEncryptedBackupText('{"version":2}'), false);
     assert.equal(parseEncryptedBackup('kein json'), null);
     assert.equal(parseEncryptedBackup(JSON.stringify({

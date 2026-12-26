@@ -8,7 +8,73 @@
  * Ohne WebCrypto (sehr alte Browser) steht die Funktion nicht zur Verfügung.
  */
 
+import type { AppLanguage } from '../../types/news';
 import { base64ToUint8Array, uint8ArrayToBase64 } from './base64';
+
+export type BackupCryptoErrorCode =
+  | 'backup_crypto_unsupported'
+  | 'backup_passphrase_too_short'
+  | 'backup_invalid_envelope'
+  | 'backup_passphrase_required'
+  | 'backup_decrypt_failed';
+
+export class BackupCryptoError extends Error {
+  readonly code: BackupCryptoErrorCode;
+  constructor(code: BackupCryptoErrorCode) {
+    super(code);
+    this.name = 'BackupCryptoError';
+    this.code = code;
+  }
+}
+
+const BACKUP_CRYPTO_MESSAGES: Record<AppLanguage, Record<BackupCryptoErrorCode, string>> = {
+  de: {
+    backup_crypto_unsupported: 'Verschlüsselung wird in diesem Browser nicht unterstützt. Bitte ohne Passphrase exportieren oder ein aktuelles Gerät nutzen.',
+    backup_passphrase_too_short: 'Die Passphrase muss mindestens 8 Zeichen lang sein.',
+    backup_invalid_envelope: 'Das ist keine lesbare verschlüsselte OpenNews-Sicherung.',
+    backup_passphrase_required: 'Für diese verschlüsselte Sicherung wird eine Passphrase gebraucht. Bitte Passphrase eingeben und erneut importieren.',
+    backup_decrypt_failed: 'Falsche Passphrase oder die Datei wurde verändert. Es wurde nichts importiert.',
+  },
+  en: {
+    backup_crypto_unsupported: 'Encryption is not supported in this browser. Export without a passphrase or use an up-to-date device.',
+    backup_passphrase_too_short: 'The passphrase must be at least 8 characters long.',
+    backup_invalid_envelope: 'This is not a readable encrypted OpenNews backup.',
+    backup_passphrase_required: 'A passphrase is required for this encrypted backup. Enter it and import again.',
+    backup_decrypt_failed: 'Wrong passphrase or the file has been altered. Nothing was imported.',
+  },
+  fr: {
+    backup_crypto_unsupported: 'Le chiffrement n’est pas pris en charge par ce navigateur. Exportez sans phrase secrète ou utilisez un appareil récent.',
+    backup_passphrase_too_short: 'La phrase secrète doit contenir au moins 8 caractères.',
+    backup_invalid_envelope: 'Cette sauvegarde OpenNews chiffrée n’est pas lisible.',
+    backup_passphrase_required: 'Une phrase secrète est requise pour cette sauvegarde chiffrée. Saisissez-la puis réimportez.',
+    backup_decrypt_failed: 'Phrase secrète incorrecte ou fichier modifié. Rien n’a été importé.',
+  },
+  es: {
+    backup_crypto_unsupported: 'El cifrado no es compatible con este navegador. Exporta sin frase de paso o usa un dispositivo actualizado.',
+    backup_passphrase_too_short: 'La frase de paso debe tener al menos 8 caracteres.',
+    backup_invalid_envelope: 'Esta no es una copia de seguridad cifrada legible de OpenNews.',
+    backup_passphrase_required: 'Se requiere una frase de paso para esta copia cifrada. Introdúcela y vuelve a importar.',
+    backup_decrypt_failed: 'Frase de paso incorrecta o archivo modificado. No se importó nada.',
+  },
+  it: {
+    backup_crypto_unsupported: 'La crittografia non è supportata in questo browser. Esporta senza passphrase o usa un dispositivo aggiornato.',
+    backup_passphrase_too_short: 'La passphrase deve contenere almeno 8 caratteri.',
+    backup_invalid_envelope: 'Questo non è un backup cifrato leggibile di OpenNews.',
+    backup_passphrase_required: 'Per questo backup cifrato è necessaria una passphrase. Inseriscila e importa di nuovo.',
+    backup_decrypt_failed: 'Passphrase errata o file modificato. Nulla è stato importato.',
+  },
+  pt: {
+    backup_crypto_unsupported: 'A encriptação não é suportada neste navegador. Exporte sem frase-passe ou use um dispositivo atualizado.',
+    backup_passphrase_too_short: 'A frase-passe deve ter pelo menos 8 caracteres.',
+    backup_invalid_envelope: 'Esta não é uma cópia de segurança encriptada legível do OpenNews.',
+    backup_passphrase_required: 'É necessária uma frase-passe para esta cópia encriptada. Introduza-a e importe novamente.',
+    backup_decrypt_failed: 'Frase-passe incorreta ou ficheiro alterado. Nada foi importado.',
+  },
+};
+
+export function formatBackupCryptoError(code: BackupCryptoErrorCode, lang: AppLanguage = 'de'): string {
+  return (BACKUP_CRYPTO_MESSAGES[lang] ?? BACKUP_CRYPTO_MESSAGES.de)[code];
+}
 
 export const ENCRYPTED_BACKUP_KIND = 'opennews-backup-encrypted';
 export const ENCRYPTED_BACKUP_VERSION = 1;
@@ -32,7 +98,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 function requireSubtle(): SubtleCrypto {
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) {
-    throw new Error('Verschlüsselung wird in diesem Browser nicht unterstützt. Bitte ohne Passphrase exportieren oder ein aktuelles Gerät nutzen.');
+    throw new BackupCryptoError('backup_crypto_unsupported');
   }
   return subtle;
 }
@@ -84,7 +150,7 @@ export function isEncryptedBackupText(text: string): boolean {
 
 export async function encryptBackupText(plainText: string, passphrase: string): Promise<string> {
   if (passphrase.length < 8) {
-    throw new Error('Die Passphrase muss mindestens 8 Zeichen lang sein.');
+    throw new BackupCryptoError('backup_passphrase_too_short');
   }
   const subtle = requireSubtle();
   const salt = globalThis.crypto.getRandomValues(new Uint8Array(SALT_BYTES));
@@ -109,10 +175,10 @@ export async function encryptBackupText(plainText: string, passphrase: string): 
 export async function decryptBackupText(envelopeText: string, passphrase: string): Promise<string> {
   const envelope = parseEncryptedBackup(envelopeText);
   if (!envelope) {
-    throw new Error('Das ist keine lesbare verschlüsselte OpenNews-Sicherung.');
+    throw new BackupCryptoError('backup_invalid_envelope');
   }
   if (!passphrase) {
-    throw new Error('Für diese verschlüsselte Sicherung wird eine Passphrase gebraucht. Bitte Passphrase eingeben und erneut importieren.');
+    throw new BackupCryptoError('backup_passphrase_required');
   }
   const subtle = requireSubtle();
   try {
@@ -124,6 +190,6 @@ export async function decryptBackupText(envelopeText: string, passphrase: string
     );
     return new TextDecoder().decode(plain);
   } catch {
-    throw new Error('Falsche Passphrase oder die Datei wurde verändert. Es wurde nichts importiert.');
+    throw new BackupCryptoError('backup_decrypt_failed');
   }
 }

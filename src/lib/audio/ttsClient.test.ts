@@ -201,9 +201,18 @@ test('ttsClient handles provider defaults, validation errors, caching, prefetch,
   }
 
   const openaiCfg = normalizeTTSConfig({ provider: 'openai', apiKey: 'sk-123' });
-  await assert.rejects(() => synthesizeSpeechBlob('   ', 'article', openaiCfg, undefined, 'de'));
-  await assert.rejects(() => synthesizeSpeechBlob('Hallo', 'article', normalizeTTSConfig({ provider: 'system' }), undefined, 'de'));
-  await assert.rejects(() => synthesizeSpeechBlob('Hallo', 'article', normalizeTTSConfig({ provider: 'openai', apiKey: '' }), undefined, 'de'));
+  await assert.rejects(() => synthesizeSpeechBlob('   ', 'article', openaiCfg, undefined, 'de'), { code: 'tts_text_required' });
+  await assert.rejects(() => synthesizeSpeechBlob('Hallo', 'article', normalizeTTSConfig({ provider: 'system' }), undefined, 'de'), { code: 'tts_system_no_cloud' });
+  await assert.rejects(() => synthesizeSpeechBlob('Hallo', 'article', normalizeTTSConfig({ provider: 'openai', apiKey: '' }), undefined, 'de'), { code: 'tts_missing_api_key' });
+
+  const { formatTTSError } = await import('./ttsClient');
+  for (const lang of ['de', 'en', 'fr', 'es', 'it', 'pt'] as const) {
+    const msg = formatTTSError('tts_missing_api_key', lang);
+    assert.ok(msg.length > 5);
+    if (lang !== 'de') {
+      assert.doesNotMatch(msg, /Bitte hinterlege|Vorlese-Anbieter/);
+    }
+  }
 
   const preAborted = new AbortController();
   preAborted.abort();

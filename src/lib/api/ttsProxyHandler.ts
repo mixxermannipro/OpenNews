@@ -4,14 +4,14 @@ import { ensureWavBytes, isOpenAIChatAudioModel } from '../audio/ttsConfig.ts';
 import { readAudioBytesLimited } from './httpFetch.ts';
 import { MAX_TTS_BYTES, SAFE_MODEL_RE, type ApiResult, type ApiRuntimeDeps } from './types.ts';
 
-function mapTtsErrorResult(status: number, fallbackLabel: string): ApiResult {
-  const error =
+function mapTtsErrorResult(status: number): ApiResult {
+  const code =
     status === 401 || status === 403
-      ? 'API-Key ungültig oder ohne Berechtigung.'
+      ? 'tts_unauthorized'
       : status === 429
-        ? 'Anbieter-Kontingent erreicht (429). Bitte später erneut versuchen.'
-        : `${fallbackLabel} (${status})`;
-  return { status, headers: { 'Cache-Control': 'no-store' }, body: { error }, kind: 'json' };
+        ? 'tts_rate_limited'
+        : 'tts_upstream_failed';
+  return { status, headers: { 'Cache-Control': 'no-store' }, body: { error: code, code }, kind: 'json' };
 }
 
 export async function handleTtsProxy(
@@ -33,21 +33,21 @@ export async function handleTtsProxy(
     return {
       status: 400,
       headers: noStore,
-      body: { error: 'Der Vorlesetext fehlt oder ist zu lang (max. 3.000 Zeichen).' },
+      body: { error: 'tts_invalid_text', code: 'tts_invalid_text' },
       kind: 'json',
     };
   }
   if (!['google', 'openai', 'elevenlabs', 'custom'].includes(provider)) {
-    return { status: 400, headers: noStore, body: { error: 'Unbekannter Vorlese-Anbieter.' }, kind: 'json' };
+    return { status: 400, headers: noStore, body: { error: 'tts_unknown_provider', code: 'tts_unknown_provider' }, kind: 'json' };
   }
   if (model && (model.length > 120 || !SAFE_MODEL_RE.test(model))) {
-    return { status: 400, headers: noStore, body: { error: 'Ungültiges TTS-Modell.' }, kind: 'json' };
+    return { status: 400, headers: noStore, body: { error: 'tts_invalid_model', code: 'tts_invalid_model' }, kind: 'json' };
   }
   if (!apiKey && provider !== 'custom') {
     return {
       status: 400,
       headers: noStore,
-      body: { error: 'Bitte hinterlege einen API-Key für den gewählten Vorlese-Anbieter.' },
+      body: { error: 'tts_missing_api_key', code: 'tts_missing_api_key' },
       kind: 'json',
     };
   }
@@ -55,7 +55,7 @@ export async function handleTtsProxy(
     return {
       status: 400,
       headers: noStore,
-      body: { error: 'Der eigene TTS-Endpunkt benötigt eine öffentliche HTTPS-Adresse.' },
+      body: { error: 'tts_invalid_custom_endpoint', code: 'tts_invalid_custom_endpoint' },
       kind: 'json',
     };
   }
@@ -85,7 +85,7 @@ export async function handleTtsProxy(
       });
       if (!resp.ok) {
         await resp.body?.cancel();
-        return mapTtsErrorResult(resp.status, 'Google TTS Fehler');
+        return mapTtsErrorResult(resp.status);
       }
       const raw = await deps.readPublicText(resp, Math.ceil(MAX_TTS_BYTES * 1.4));
       const parsed = JSON.parse(raw) as {
@@ -96,7 +96,7 @@ export async function handleTtsProxy(
         return {
           status: 502,
           headers: noStore,
-          body: { error: 'Google AI Studio hat keine Audiodaten zurückgegeben.' },
+          body: { error: 'tts_empty_audio', code: 'tts_empty_audio' },
           kind: 'json',
         };
       }
@@ -105,7 +105,7 @@ export async function handleTtsProxy(
         return {
           status: 502,
           headers: noStore,
-          body: { error: 'Die erzeugte Audiodatei ist zu groß.' },
+          body: { error: 'tts_audio_too_large', code: 'tts_audio_too_large' },
           kind: 'json',
         };
       }
@@ -138,7 +138,7 @@ export async function handleTtsProxy(
       );
       if (!resp.ok) {
         await resp.body?.cancel();
-        return mapTtsErrorResult(resp.status, 'ElevenLabs Fehler');
+        return mapTtsErrorResult(resp.status);
       }
       const audio = await readAudioBytesLimited(resp);
       return {
@@ -186,7 +186,7 @@ export async function handleTtsProxy(
       });
       if (!resp.ok) {
         await resp.body?.cancel();
-        return mapTtsErrorResult(resp.status, 'TTS-Anbieter Fehler');
+        return mapTtsErrorResult(resp.status);
       }
       if (useChatAudio) {
         const raw = await deps.readPublicText(resp, Math.ceil(MAX_TTS_BYTES * 1.4));
@@ -198,7 +198,7 @@ export async function handleTtsProxy(
           return {
             status: 502,
             headers: noStore,
-            body: { error: 'OpenAI hat keine Audiodaten zurückgegeben.' },
+            body: { error: 'tts_empty_audio', code: 'tts_empty_audio' },
             kind: 'json',
           };
         }
@@ -207,7 +207,7 @@ export async function handleTtsProxy(
           return {
             status: 502,
             headers: noStore,
-            body: { error: 'Die erzeugte Audiodatei ist zu groß.' },
+            body: { error: 'tts_audio_too_large', code: 'tts_audio_too_large' },
             kind: 'json',
           };
         }
@@ -250,7 +250,7 @@ export async function handleTtsProxy(
     });
     if (!resp.ok) {
       await resp.body?.cancel();
-      return mapTtsErrorResult(resp.status, 'TTS-Anbieter Fehler');
+      return mapTtsErrorResult(resp.status);
     }
     const contentType = resp.headers.get('content-type') || 'audio/mpeg';
     const audio = await readAudioBytesLimited(resp);
@@ -267,7 +267,7 @@ export async function handleTtsProxy(
     return {
       status: 502,
       headers: noStore,
-      body: { error: 'Sprachausgabe beim Anbieter fehlgeschlagen.' },
+      body: { error: 'tts_connection_failed', code: 'tts_connection_failed' },
       kind: 'json',
     };
   } finally {

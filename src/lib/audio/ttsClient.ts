@@ -340,6 +340,115 @@ export function clearTTSAudioCache(): void {
 /**
  * Synthesizes speech via the configured cloud TTS provider (proxied on web, direct on native).
  */
+export type TTSErrorCode =
+  | 'tts_text_required'
+  | 'tts_system_no_cloud'
+  | 'tts_missing_api_key'
+  | 'tts_request_failed'
+  | 'tts_empty_audio'
+  | 'tts_invalid_custom_endpoint'
+  | 'tts_unauthorized'
+  | 'tts_rate_limited'
+  | 'tts_upstream_failed'
+  | 'tts_audio_too_large'
+  | 'tts_connection_failed';
+
+export class TTSError extends Error {
+  readonly code: TTSErrorCode;
+  readonly status?: number;
+  constructor(code: TTSErrorCode, status?: number) {
+    super(code);
+    this.name = 'TTSError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const TTS_ERROR_MESSAGES: Record<AppLanguage, Record<TTSErrorCode, string>> = {
+  de: {
+    tts_text_required: 'Kein Text zum Vorlesen vorhanden.',
+    tts_system_no_cloud: 'Systemstimme benötigt keinen Cloud-Abruf.',
+    tts_missing_api_key: 'Bitte hinterlege einen API-Key für den gewählten Vorlese-Anbieter.',
+    tts_request_failed: 'Vorlese-Anfrage fehlgeschlagen.',
+    tts_empty_audio: 'Keine Audiodaten vom Anbieter erhalten.',
+    tts_invalid_custom_endpoint: 'Der eigene TTS-Endpunkt benötigt eine öffentliche HTTPS-Adresse.',
+    tts_unauthorized: 'API-Key ungültig oder ohne Berechtigung.',
+    tts_rate_limited: 'Anbieter-Kontingent erreicht (429). Bitte später erneut versuchen.',
+    tts_upstream_failed: 'Vorlese-Anbieter meldet einen Fehler.',
+    tts_audio_too_large: 'Die erzeugte Audiodatei ist zu groß.',
+    tts_connection_failed: 'Sprachausgabe beim Anbieter fehlgeschlagen.',
+  },
+  en: {
+    tts_text_required: 'No text available to read aloud.',
+    tts_system_no_cloud: 'System voice does not require a cloud request.',
+    tts_missing_api_key: 'Please configure an API key for the selected speech provider.',
+    tts_request_failed: 'Speech request failed.',
+    tts_empty_audio: 'No audio data returned by the provider.',
+    tts_invalid_custom_endpoint: 'The custom TTS endpoint must use a public HTTPS address.',
+    tts_unauthorized: 'Invalid or unauthorized API key.',
+    tts_rate_limited: 'Provider rate limit reached (429). Please try again later.',
+    tts_upstream_failed: 'Speech provider returned an error.',
+    tts_audio_too_large: 'The generated audio file is too large.',
+    tts_connection_failed: 'Failed to contact the speech provider.',
+  },
+  fr: {
+    tts_text_required: 'Aucun texte à lire à voix haute.',
+    tts_system_no_cloud: 'La voix système ne nécessite pas de requête cloud.',
+    tts_missing_api_key: 'Veuillez renseigner une clé API pour le fournisseur vocal choisi.',
+    tts_request_failed: 'La requête vocale a échoué.',
+    tts_empty_audio: 'Aucune donnée audio renvoyée par le fournisseur.',
+    tts_invalid_custom_endpoint: 'Le point de terminaison TTS personnalisé doit utiliser une adresse HTTPS publique.',
+    tts_unauthorized: 'Clé API invalide ou non autorisée.',
+    tts_rate_limited: 'Quota du fournisseur atteint (429). Veuillez réessayer plus tard.',
+    tts_upstream_failed: 'Le fournisseur vocal a renvoyé une erreur.',
+    tts_audio_too_large: 'Le fichier audio généré est trop volumineux.',
+    tts_connection_failed: 'Échec de la connexion au fournisseur vocal.',
+  },
+  es: {
+    tts_text_required: 'No hay texto disponible para leer en voz alta.',
+    tts_system_no_cloud: 'La voz del sistema no requiere una solicitud en la nube.',
+    tts_missing_api_key: 'Configura una clave API para el proveedor de voz seleccionado.',
+    tts_request_failed: 'La solicitud de voz ha fallado.',
+    tts_empty_audio: 'El proveedor no devolvió datos de audio.',
+    tts_invalid_custom_endpoint: 'El endpoint TTS personalizado debe usar una dirección HTTPS pública.',
+    tts_unauthorized: 'Clave API no válida o sin autorización.',
+    tts_rate_limited: 'Se alcanzó el límite del proveedor (429). Inténtalo más tarde.',
+    tts_upstream_failed: 'El proveedor de voz devolvió un error.',
+    tts_audio_too_large: 'El archivo de audio generado es demasiado grande.',
+    tts_connection_failed: 'Error al conectar con el proveedor de voz.',
+  },
+  it: {
+    tts_text_required: 'Nessun testo disponibile per la lettura ad alta voce.',
+    tts_system_no_cloud: 'La voce di sistema non richiede richieste cloud.',
+    tts_missing_api_key: 'Inserisci una chiave API per il provider vocale selezionato.',
+    tts_request_failed: 'Richiesta vocale non riuscita.',
+    tts_empty_audio: 'Nessun dato audio restituito dal provider.',
+    tts_invalid_custom_endpoint: 'L’endpoint TTS personalizzato deve usare un indirizzo HTTPS pubblico.',
+    tts_unauthorized: 'Chiave API non valida o non autorizzata.',
+    tts_rate_limited: 'Limite del provider raggiunto (429). Riprova più tardi.',
+    tts_upstream_failed: 'Il provider vocale ha restituito un errore.',
+    tts_audio_too_large: 'Il file audio generato è troppo grande.',
+    tts_connection_failed: 'Impossibile contattare il provider vocale.',
+  },
+  pt: {
+    tts_text_required: 'Não há texto disponível para leitura em voz alta.',
+    tts_system_no_cloud: 'A voz do sistema não requer pedidos na nuvem.',
+    tts_missing_api_key: 'Configure uma chave API para o fornecedor de voz selecionado.',
+    tts_request_failed: 'O pedido de voz falhou.',
+    tts_empty_audio: 'Nenhum dado de áudio recebido do fornecedor.',
+    tts_invalid_custom_endpoint: 'O endpoint TTS personalizado deve usar um endereço HTTPS público.',
+    tts_unauthorized: 'Chave API inválida ou sem permissão.',
+    tts_rate_limited: 'Limite do fornecedor atingido (429). Tente novamente mais tarde.',
+    tts_upstream_failed: 'O fornecedor de voz devolveu um erro.',
+    tts_audio_too_large: 'O ficheiro de áudio gerado é demasiado grande.',
+    tts_connection_failed: 'Falha ao contactar o fornecedor de voz.',
+  },
+};
+
+export function formatTTSError(code: TTSErrorCode, lang: AppLanguage = 'de'): string {
+  return (TTS_ERROR_MESSAGES[lang] ?? TTS_ERROR_MESSAGES.de)[code];
+}
+
 export async function synthesizeSpeechBlob(
   rawText: string,
   scenario: TTSScenarioId,
@@ -352,14 +461,14 @@ export async function synthesizeSpeechBlob(
     throw signal.reason ?? new DOMException('Aborted', 'AbortError');
   }
   const text = rawText.replace(/\s+/g, ' ').trim().slice(0, 2800);
-  if (!text) throw new Error('Kein Text zum Vorlesen vorhanden.');
+  if (!text) throw new TTSError('tts_text_required');
 
   const resolved = resolveScenarioTTS(ttsConfig, scenario, aiConfig);
   if (resolved.provider === 'system') {
-    throw new Error('Systemstimme benötigt keinen Cloud-Abruf.');
+    throw new TTSError('tts_system_no_cloud');
   }
   if (!resolved.apiKey && resolved.provider !== 'custom') {
-    throw new Error('Bitte hinterlege einen API-Key für den gewählten Vorlese-Anbieter.');
+    throw new TTSError('tts_missing_api_key');
   }
 
   const key = clipCacheKey(resolved, text, lang);
@@ -407,11 +516,14 @@ export async function synthesizeSpeechBlob(
         }),
       });
       if (!resp.ok) {
-        const errBody = (await resp.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errBody.error || `Vorlese-Anfrage fehlgeschlagen (${resp.status})`);
+        const errBody = (await resp.json().catch(() => ({}))) as { error?: string; code?: string };
+        if (errBody.code && errBody.code in TTS_ERROR_MESSAGES.en) {
+          throw new TTSError(errBody.code as TTSErrorCode, resp.status);
+        }
+        throw new Error(errBody.error || new TTSError('tts_request_failed', resp.status).message);
       }
       const blob = await resp.blob();
-      if (!blob.size) throw new Error('Leere Audio-Antwort erhalten.');
+      if (!blob.size) throw new TTSError('tts_empty_audio');
       storeInAudioCache(key, blob);
       return blob;
     }
@@ -434,12 +546,12 @@ export async function synthesizeSpeechBlob(
           },
         }),
       });
-      if (!resp.ok) throw new Error(`Google TTS Fehler (${resp.status})`);
+      if (!resp.ok) throw new TTSError('tts_upstream_failed', resp.status);
       const json = (await resp.json()) as {
         candidates?: Array<{ content?: { parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }> } }>;
       };
       const inline = json.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-      if (!inline?.data) throw new Error('Keine Audiodaten von Google AI Studio erhalten.');
+      if (!inline?.data) throw new TTSError('tts_empty_audio');
       const wav = ensureWavBytes(base64ToUint8Array(inline.data));
       const blob = new Blob([wav.buffer as ArrayBuffer], { type: 'audio/wav' });
       storeInAudioCache(key, blob);
@@ -461,7 +573,7 @@ export async function synthesizeSpeechBlob(
           model_id: resolved.model || 'eleven_flash_v2_5',
         }),
       });
-      if (!resp.ok) throw new Error(`ElevenLabs Fehler (${resp.status})`);
+      if (!resp.ok) throw new TTSError('tts_upstream_failed', resp.status);
       const blob = await resp.blob();
       storeInAudioCache(key, blob);
       return blob;
@@ -502,13 +614,13 @@ export async function synthesizeSpeechBlob(
         },
         body: JSON.stringify(body),
       });
-      if (!resp.ok) throw new Error(`TTS-Anbieter Fehler (${resp.status})`);
+      if (!resp.ok) throw new TTSError('tts_upstream_failed', resp.status);
       if (useChatAudio) {
         const json = (await resp.json()) as {
           choices?: Array<{ message?: { audio?: { data?: string } } }>;
         };
         const base64Audio = json.choices?.[0]?.message?.audio?.data;
-        if (!base64Audio) throw new Error('Keine Audiodaten von OpenAI erhalten.');
+        if (!base64Audio) throw new TTSError('tts_empty_audio');
         const mp3 = base64ToUint8Array(base64Audio.replace(/\s+/g, ''));
         const blob = new Blob([mp3.buffer as ArrayBuffer], { type: 'audio/mpeg' });
         storeInAudioCache(key, blob);
@@ -521,7 +633,7 @@ export async function synthesizeSpeechBlob(
 
     const endpoint = resolved.customEndpoint?.trim() || '';
     if (!endpoint || !isSafeHttpUrl(endpoint) || new URL(endpoint).protocol !== 'https:') {
-      throw new Error('Der eigene TTS-Endpunkt benötigt eine öffentliche HTTPS-Adresse.');
+      throw new TTSError('tts_invalid_custom_endpoint');
     }
     const resp = await fetch(endpoint, {
       method: 'POST',
@@ -538,7 +650,7 @@ export async function synthesizeSpeechBlob(
         response_format: 'mp3',
       }),
     });
-    if (!resp.ok) throw new Error(`TTS-Anbieter Fehler (${resp.status})`);
+    if (!resp.ok) throw new TTSError('tts_upstream_failed', resp.status);
     const blob = await resp.blob();
     storeInAudioCache(key, blob);
     return blob;

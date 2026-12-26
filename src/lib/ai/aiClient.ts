@@ -84,8 +84,150 @@ export const AI_PROVIDERS: AIProviderMeta[] = [
 
 const DEFAULT_CUSTOM_AI_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
-const CUSTOM_AI_ENDPOINT_ERROR =
-  'Der eigene KI-Endpunkt benötigt eine öffentliche HTTPS-Adresse (oder lokales http://localhost / http://127.0.0.1).';
+
+export type AIErrorCode =
+  | 'ai_device_english_min_length'
+  | 'ai_provider_required'
+  | 'ai_model_required'
+  | 'ai_missing_input'
+  | 'ai_prompt_too_long'
+  | 'ai_invalid_model'
+  | 'ai_missing_api_key'
+  | 'ai_unknown_provider'
+  | 'ai_invalid_custom_endpoint'
+  | 'ai_request_failed'
+  | 'ai_upstream_failed'
+  | 'ai_connection_failed'
+  | 'ai_empty_reply'
+  | 'ai_empty_question'
+  | 'ai_device_unavailable'
+  | 'ai_device_ready';
+
+export class AIError extends Error {
+  readonly code: AIErrorCode;
+  readonly status?: number;
+  constructor(code: AIErrorCode, status?: number) {
+    super(code);
+    this.name = 'AIError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const AI_ERROR_MESSAGES: Record<AppLanguage, Record<AIErrorCode, string>> = {
+  de: {
+    ai_device_english_min_length: 'Die Android-KI benötigt einen englischen Artikel mit mehr als 400 Zeichen.',
+    ai_provider_required: 'Diese Funktion benötigt einen eingerichteten KI-Anbieter.',
+    ai_model_required: 'Bitte gib eine Modell-ID ein.',
+    ai_missing_input: 'Modell oder Prompt fehlt.',
+    ai_prompt_too_long: 'Der Prompt überschreitet die maximal erlaubte Länge.',
+    ai_invalid_model: 'Ungültiger Modellname.',
+    ai_missing_api_key: 'Bitte gib zuerst einen API-Key ein.',
+    ai_unknown_provider: 'Unbekannter KI-Anbieter.',
+    ai_invalid_custom_endpoint: 'Der eigene KI-Endpunkt benötigt eine öffentliche HTTPS-Adresse (oder lokales http://localhost / http://127.0.0.1).',
+    ai_request_failed: 'KI-Anfrage fehlgeschlagen.',
+    ai_upstream_failed: 'Der KI-Anbieter hat einen Fehler gemeldet.',
+    ai_connection_failed: 'Verbindung fehlgeschlagen. Prüfe API-Schlüssel, Modell-ID und Internetverbindung.',
+    ai_empty_reply: 'Der Anbieter hat leer geantwortet.',
+    ai_empty_question: 'Bitte gib eine Frage ein.',
+    ai_device_unavailable: 'Dieses Gerät stellt kein lokales KI-Modell bereit.',
+    ai_device_ready: 'Lokales Modell wird unterstützt.',
+  },
+  en: {
+    ai_device_english_min_length: 'On-device Android AI requires an English article longer than 400 characters.',
+    ai_provider_required: 'This feature requires a configured AI provider.',
+    ai_model_required: 'Please enter a model ID.',
+    ai_missing_input: 'Model or prompt is missing.',
+    ai_prompt_too_long: 'The prompt exceeds the maximum allowed length.',
+    ai_invalid_model: 'Invalid model name.',
+    ai_missing_api_key: 'Please enter an API key first.',
+    ai_unknown_provider: 'Unknown AI provider.',
+    ai_invalid_custom_endpoint: 'The custom AI endpoint must use a public HTTPS address (or local http://localhost / http://127.0.0.1).',
+    ai_request_failed: 'AI request failed.',
+    ai_upstream_failed: 'The AI provider returned an error.',
+    ai_connection_failed: 'Connection failed. Check your API key, model ID, and internet connection.',
+    ai_empty_reply: 'The provider returned an empty response.',
+    ai_empty_question: 'Please enter a question.',
+    ai_device_unavailable: 'This device does not provide a local AI model.',
+    ai_device_ready: 'Local model is supported.',
+  },
+  fr: {
+    ai_device_english_min_length: 'L’IA locale Android nécessite un article en anglais de plus de 400 caractères.',
+    ai_provider_required: 'Cette fonctionnalité nécessite un fournisseur d’IA configuré.',
+    ai_model_required: 'Veuillez saisir un identifiant de modèle.',
+    ai_missing_input: 'Modèle ou invite manquant.',
+    ai_prompt_too_long: 'L’invite dépasse la longueur maximale autorisée.',
+    ai_invalid_model: 'Nom de modèle invalide.',
+    ai_missing_api_key: 'Veuillez d’abord saisir une clé API.',
+    ai_unknown_provider: 'Fournisseur d’IA inconnu.',
+    ai_invalid_custom_endpoint: 'Le point de terminaison IA personnalisé doit utiliser une adresse HTTPS publique (ou locale http://localhost / http://127.0.0.1).',
+    ai_request_failed: 'La requête IA a échoué.',
+    ai_upstream_failed: 'Le fournisseur d’IA a renvoyé une erreur.',
+    ai_connection_failed: 'Échec de la connexion. Vérifiez la clé API, le modèle et la connexion Internet.',
+    ai_empty_reply: 'Le fournisseur a renvoyé une réponse vide.',
+    ai_empty_question: 'Veuillez saisir une question.',
+    ai_device_unavailable: 'Cet appareil ne propose pas de modèle d’IA local.',
+    ai_device_ready: 'Le modèle local est pris en charge.',
+  },
+  es: {
+    ai_device_english_min_length: 'La IA local de Android requiere un artículo en inglés de más de 400 caracteres.',
+    ai_provider_required: 'Esta función requiere un proveedor de IA configurado.',
+    ai_model_required: 'Introduce un ID de modelo.',
+    ai_missing_input: 'Falta el modelo o la instrucción.',
+    ai_prompt_too_long: 'La instrucción supera la longitud máxima permitida.',
+    ai_invalid_model: 'Nombre de modelo no válido.',
+    ai_missing_api_key: 'Introduce primero una clave API.',
+    ai_unknown_provider: 'Proveedor de IA desconocido.',
+    ai_invalid_custom_endpoint: 'El endpoint de IA personalizado debe usar una dirección HTTPS pública (o local http://localhost / http://127.0.0.1).',
+    ai_request_failed: 'La solicitud de IA ha fallado.',
+    ai_upstream_failed: 'El proveedor de IA devolvió un error.',
+    ai_connection_failed: 'Error de conexión. Revisa la clave API, el modelo y la conexión a Internet.',
+    ai_empty_reply: 'El proveedor devolvió una respuesta vacía.',
+    ai_empty_question: 'Introduce una pregunta.',
+    ai_device_unavailable: 'Este dispositivo no ofrece un modelo de IA local.',
+    ai_device_ready: 'El modelo local es compatible.',
+  },
+  it: {
+    ai_device_english_min_length: 'L’IA locale Android richiede un articolo in inglese di oltre 400 caratteri.',
+    ai_provider_required: 'Questa funzione richiede un provider IA configurato.',
+    ai_model_required: 'Inserisci un ID modello.',
+    ai_missing_input: 'Modello o prompt mancante.',
+    ai_prompt_too_long: 'Il prompt supera la lunghezza massima consentita.',
+    ai_invalid_model: 'Nome modello non valido.',
+    ai_missing_api_key: 'Inserisci prima una chiave API.',
+    ai_unknown_provider: 'Provider IA sconosciuto.',
+    ai_invalid_custom_endpoint: 'L’endpoint IA personalizzato deve usare un indirizzo HTTPS pubblico (o locale http://localhost / http://127.0.0.1).',
+    ai_request_failed: 'Richiesta IA non riuscita.',
+    ai_upstream_failed: 'Il provider IA ha restituito un errore.',
+    ai_connection_failed: 'Connessione non riuscita. Controlla chiave API, modello e connessione Internet.',
+    ai_empty_reply: 'Il provider ha restituito una risposta vuota.',
+    ai_empty_question: 'Inserisci una domanda.',
+    ai_device_unavailable: 'Questo dispositivo non fornisce un modello IA locale.',
+    ai_device_ready: 'Il modello locale è supportato.',
+  },
+  pt: {
+    ai_device_english_min_length: 'A IA local do Android requer um artigo em inglês com mais de 400 caracteres.',
+    ai_provider_required: 'Esta funcionalidade requer um fornecedor de IA configurado.',
+    ai_model_required: 'Introduza um ID de modelo.',
+    ai_missing_input: 'Modelo ou instrução em falta.',
+    ai_prompt_too_long: 'A instrução excede o comprimento máximo permitido.',
+    ai_invalid_model: 'Nome de modelo inválido.',
+    ai_missing_api_key: 'Introduza primeiro uma chave API.',
+    ai_unknown_provider: 'Fornecedor de IA desconhecido.',
+    ai_invalid_custom_endpoint: 'O endpoint de IA personalizado deve usar um endereço HTTPS público (ou local http://localhost / http://127.0.0.1).',
+    ai_request_failed: 'O pedido de IA falhou.',
+    ai_upstream_failed: 'O fornecedor de IA devolveu um erro.',
+    ai_connection_failed: 'Falha na ligação. Verifique a chave API, o modelo e a ligação à Internet.',
+    ai_empty_reply: 'O fornecedor devolveu uma resposta vazia.',
+    ai_empty_question: 'Introduza uma pergunta.',
+    ai_device_unavailable: 'Este dispositivo não disponibiliza um modelo de IA local.',
+    ai_device_ready: 'O modelo local é suportado.',
+  },
+};
+
+export function formatAIError(code: AIErrorCode, lang: AppLanguage = 'de'): string {
+  return (AI_ERROR_MESSAGES[lang] ?? AI_ERROR_MESSAGES.de)[code];
+}
 
 function resolveCustomEndpoint(raw?: string): string {
   return raw?.trim() || DEFAULT_CUSTOM_AI_ENDPOINT;
@@ -141,7 +283,7 @@ async function analyzeOnDevice(
   const style = resolveSummaryStyle(config.summaryStyle);
   const native = Capacitor.getPlatform() === 'android';
   if (native && (language !== 'en' || text.length <= 400)) {
-    throw new Error('Die Android-KI benötigt einen englischen Artikel mit mehr als 400 Zeichen.');
+    throw new AIError('ai_device_english_min_length');
   }
   const prompt = native ? text : buildSummaryPrompt(article, style, outputLang);
   // Session creation on the web requires the user gesture for the initial model download.
@@ -205,13 +347,13 @@ async function requestAI(
   expectJson: boolean,
   externalSignal?: AbortSignal,
 ): Promise<string> {
-  if (config.provider === 'device') throw new Error('Diese Funktion benötigt einen eingerichteten KI-Anbieter.');
+  if (config.provider === 'device') throw new AIError('ai_provider_required');
   const modelId = config.model.trim();
   const model = config.provider === 'google' ? modelId.replace(/^models\//, '') : modelId;
-  if (!model) throw new Error('Bitte gib eine Modell-ID ein.');
+  if (!model) throw new AIError('ai_model_required');
   const customEndpoint = config.provider === 'custom' ? resolveCustomEndpoint(config.customEndpoint) : '';
   if (config.provider === 'custom' && !isAllowedCustomAIEndpoint(customEndpoint)) {
-    throw new Error(CUSTOM_AI_ENDPOINT_ERROR);
+    throw new AIError('ai_invalid_custom_endpoint');
   }
 
   const { signal, cleanup } = combineAbortSignal(25_000, externalSignal);
@@ -257,8 +399,11 @@ async function requestAI(
             return data.text;
           }
         } else if (proxyResp.status !== 404) {
-          const errData = (await proxyResp.json().catch(() => ({}))) as { error?: string };
-          throw new Error(errData.error || `KI-Anfrage fehlgeschlagen (${proxyResp.status})`);
+          const errData = (await proxyResp.json().catch(() => ({}))) as { error?: string; code?: string };
+          if (errData.code && errData.code in AI_ERROR_MESSAGES.en) {
+            throw new AIError(errData.code as AIErrorCode, proxyResp.status);
+          }
+          throw new Error(errData.error || new AIError('ai_request_failed', proxyResp.status).message);
         }
       } catch (err) {
         // If offline or running pure Capacitor native without local Node server, try direct browser call
@@ -282,7 +427,7 @@ async function requestAI(
           generationConfig: { temperature: 0.3, responseMimeType: expectJson ? 'application/json' : 'text/plain' },
         }),
       });
-      if (!res.ok) throw new Error(`Google AI Fehler (${res.status})`);
+      if (!res.ok) throw new AIError('ai_upstream_failed', res.status);
       const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
       const text = json.candidates?.[0]?.content?.parts?.find(part => typeof part.text === 'string')?.text || '';
       return text;
@@ -304,7 +449,7 @@ async function requestAI(
           messages: [{ role: 'user', content: prompt }],
         }),
       });
-      if (!response.ok) throw new Error(`Anthropic API Fehler (${response.status})`);
+      if (!response.ok) throw new AIError('ai_upstream_failed', response.status);
       const json = (await response.json()) as { content?: Array<{ type?: string; text?: string }> };
       const text = json.content?.find(part => part.type === 'text')?.text || '';
       return text;
@@ -337,7 +482,7 @@ async function requestAI(
       },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) throw new Error(`KI-Provider Fehler (${res.status})`);
+    if (!res.ok) throw new AIError('ai_upstream_failed', res.status);
     const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
     const text = json.choices?.[0]?.message?.content || '';
     return text;
@@ -349,23 +494,27 @@ async function requestAI(
   }
 }
 
-export async function testAIConnection(config: AIProviderConfig): Promise<{ ok: boolean; message: string }> {
+export async function testAIConnection(
+  config: AIProviderConfig,
+  lang: AppLanguage = 'de',
+): Promise<{ ok: boolean; code?: AIErrorCode; message: string }> {
   if (config.provider === 'device') {
     const ok = await localAIAvailable();
-    return { ok, message: ok ? 'Lokales Modell wird unterstützt.' : 'Dieses Gerät stellt kein lokales KI-Modell bereit.' };
+    const code: AIErrorCode = ok ? 'ai_device_ready' : 'ai_device_unavailable';
+    return { ok, code, message: formatAIError(code, lang) };
   }
   if (!config.apiKey.trim() && config.provider !== 'custom') {
-    return { ok: false, message: 'Bitte gib zuerst einen API-Key ein.' };
+    return { ok: false, code: 'ai_missing_api_key', message: formatAIError('ai_missing_api_key', lang) };
   }
   if (config.provider === 'custom' && !isAllowedCustomAIEndpoint(resolveCustomEndpoint(config.customEndpoint))) {
-    return { ok: false, message: CUSTOM_AI_ENDPOINT_ERROR };
+    return { ok: false, code: 'ai_invalid_custom_endpoint', message: formatAIError('ai_invalid_custom_endpoint', lang) };
   }
   try {
     const reply = await requestAI(config, 'Antworte nur mit dem Wort OK.', false);
-    if (!reply.trim()) return { ok: false, message: 'Der Anbieter hat leer geantwortet.' };
-    return { ok: true, message: `Verbunden mit ${config.model.trim()}` };
+    if (!reply.trim()) return { ok: false, code: 'ai_empty_reply', message: formatAIError('ai_empty_reply', lang) };
+    return { ok: true, message: `OK · ${config.model.trim()}` };
   } catch {
-    return { ok: false, message: 'Verbindung fehlgeschlagen. Prüfe API-Schlüssel, Modell-ID und Internetverbindung.' };
+    return { ok: false, code: 'ai_connection_failed', message: formatAIError('ai_connection_failed', lang) };
   }
 }
 
@@ -401,7 +550,7 @@ export function buildArticleQuestionPrompt(article: NewsArticle, question: strin
 }
 
 export function askArticleQuestion(article: NewsArticle, config: AIProviderConfig, question: string) {
-  if (!question.trim()) return Promise.reject(new Error('Bitte gib eine Frage ein.'));
+  if (!question.trim()) return Promise.reject(new AIError('ai_empty_question'));
   const { prompt, text } = buildArticleQuestionPrompt(article, question);
   return withAIResult(config, 'question', [article.id], prompt,
     async () => parseArticleAnswer(await requestAI(config, prompt, true), text));
