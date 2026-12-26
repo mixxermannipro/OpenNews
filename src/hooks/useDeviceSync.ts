@@ -228,17 +228,17 @@ export function useDeviceSync(controller: AppStateController) {
 
   const setEnabled = useCallback((enabled: boolean) => {
     const current = settingsRef.current;
-    const deviceName = current.deviceName || ledgerRef.current.deviceName || 'OpenNews Gerät';
+    const deviceName = current.deviceName || ledgerRef.current.deviceName || t('syncDefaultDeviceName');
     persistSettings({ ...current, enabled, deviceName });
     if (deviceName !== ledgerRef.current.deviceName) {
       persistLedger({ ...ledgerRef.current, deviceName });
     }
-  }, [persistLedger, persistSettings]);
+  }, [persistLedger, persistSettings, t]);
 
   const setDeviceName = useCallback((deviceName: string) => {
     persistSettings({ ...settingsRef.current, deviceName });
-    persistLedger({ ...ledgerRef.current, deviceName: deviceName || 'OpenNews Gerät' });
-  }, [persistLedger, persistSettings]);
+    persistLedger({ ...ledgerRef.current, deviceName: deviceName || t('syncDefaultDeviceName') });
+  }, [persistLedger, persistSettings, t]);
 
   const startHosting = useCallback(async (): Promise<boolean> => {
     const mod = await loadSyncModule();
@@ -257,7 +257,7 @@ export function useDeviceSync(controller: AppStateController) {
       hosting: true,
       hostingToken: token,
       hostingUrl: lanUrl,
-      deviceName: settingsRef.current.deviceName || ledgerRef.current.deviceName || 'OpenNews Gerät',
+      deviceName: settingsRef.current.deviceName || ledgerRef.current.deviceName || t('syncDefaultDeviceName'),
     });
     setStatus({ kind: 'ok', message: t('syncHostingReady'), conflicts: [] });
     return true;

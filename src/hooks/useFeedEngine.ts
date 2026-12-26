@@ -16,6 +16,7 @@ import {
   type HomeStory,
 } from '../lib/feeds/newsFeed';
 import { recordDiagnostic } from '../lib/platform/diagnostics';
+import { useI18n } from '../lib/i18n/i18n';
 import { filterMutedArticles, type MutedKeywordRule } from '../lib/search/keywordFilter';
 import { clusterStories } from '../lib/search/storyClusters';
 import {
@@ -75,6 +76,9 @@ export function useFeedEngine({
   checkForAlertRef: MutableRefObject<(articles: NewsArticle[]) => void>;
   scrollToTop: () => void;
 }) {
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [cachedLiveArticles, setCachedLiveArticles, cachedStorageFailed, cachedStorageReady] = useArticleStorage<NewsArticle[]>(
     'opennews_cached_articles',
     [],
@@ -136,7 +140,7 @@ export function useFeedEngine({
   }, [cachedStorageFailed, savedStorageFailed, historyStorageFailed]);
 
   useEffect(() => {
-    const onQuota = () => showAlert('Speicherplatz voll — ältere Cache-Einträge wurden automatisch bereinigt.', 'OpenNews · Speicher');
+    const onQuota = () => showAlert(tRef.current('storageQuotaMessage'), tRef.current('storageQuotaTitle'));
     window.addEventListener(STORAGE_QUOTA_EVENT, onQuota);
     return () => window.removeEventListener(STORAGE_QUOTA_EVENT, onQuota);
   }, [showAlert]);
@@ -301,7 +305,7 @@ export function useFeedEngine({
         const { fetchNativeFeeds } = await import('../lib/feeds/nativeFeed');
         await fetchNativeFeeds(activeSources, applyArticles, controller.signal, undefined, result => recordResults([result]));
         anySuccess = true;
-        recordTransfer({ category: 'feed-direct', recipient: 'Direkter Abruf bei den Quellen (Android)', path: 'direct' });
+        recordTransfer({ category: 'feed-direct', recipient: tRef.current('transferDirectAndroid'), path: 'direct' });
       } else {
         const batches = planFeedBatches(activeSources);
         const rateLimitedRef = { current: false };
@@ -331,12 +335,12 @@ export function useFeedEngine({
           await runWithConcurrency(batches.slice(1), 2, batch => fetchBatch(batch, rateLimitedRef));
         }
         if (anySuccess) {
-          recordTransfer({ category: 'feed', recipient: 'OpenNews-Server', path: 'server' });
+          recordTransfer({ category: 'feed', recipient: tRef.current('transferOpenNewsServer'), path: 'server' });
         } else if (allowDirectFetch && activeSources.length > 0 && !controller.signal.aborted) {
           const { fetchNativeFeeds } = await import('../lib/feeds/nativeFeed');
           await fetchNativeFeeds(activeSources, applyArticles, controller.signal, undefined, result => recordResults([result]));
           anySuccess = true;
-          recordTransfer({ category: 'feed-direct', recipient: 'Direkter Abruf bei den Quellen (vom Nutzer erlaubt)', path: 'direct' });
+          recordTransfer({ category: 'feed-direct', recipient: tRef.current('transferDirectOptIn'), path: 'direct' });
         }
       }
       if (anySuccess && !controller.signal.aborted) {
