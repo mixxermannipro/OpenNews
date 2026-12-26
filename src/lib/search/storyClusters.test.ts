@@ -216,3 +216,28 @@ test('deduplicates same-day multi-source coverage sharing two specific topic ent
     ],
   );
 });
+
+test('clusters FR, ES, IT, and PT inflected forms via Romance suffix stemming', () => {
+  const t0 = '2026-12-12T10:00:00Z';
+  const reports = [
+    { id: 'fr-1', title: 'Grandes manifestations énergétiques à Paris', category: 'Politik', sourceId: 's1', publishedAt: t0 },
+    { id: 'fr-2', title: 'Paris : nouvelle manifestation énergétique prévue', category: 'Politik', sourceId: 's2', publishedAt: t0 },
+    { id: 'es-1', title: 'Avanzan las negociaciones salariales en Madrid', category: 'Wirtschaft', sourceId: 's3', publishedAt: t0 },
+    { id: 'es-2', title: 'Madrid retoma la negociación salarial esta semana', category: 'Wirtschaft', sourceId: 's4', publishedAt: t0 },
+    { id: 'it-1', title: 'Elezioni regionali italiane confermano affluenza record', category: 'Politik', sourceId: 's5', publishedAt: t0 },
+    { id: 'it-2', title: 'Affluenza record dopo la elezione regionale italiana', category: 'Politik', sourceId: 's6', publishedAt: t0 },
+    { id: 'pt-1', title: 'Novas reformas econômicas aprovadas em Lisboa', category: 'Wirtschaft', sourceId: 's7', publishedAt: t0 },
+    { id: 'pt-2', title: 'Lisboa aprova reforma econômica para empresas', category: 'Wirtschaft', sourceId: 's8', publishedAt: t0 },
+  ] as NewsArticle[];
+
+  const groups = clusterStories(reports);
+  assert.deepEqual(
+    groups.map(group => group.reports.map(r => r.id)),
+    [
+      ['fr-1', 'fr-2'],
+      ['es-1', 'es-2'],
+      ['it-1', 'it-2'],
+      ['pt-1', 'pt-2'],
+    ],
+  );
+});

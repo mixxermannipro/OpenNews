@@ -56,7 +56,10 @@ function stemToken(raw: string): string {
     .replace(/\p{Diacritic}/gu, '')
     .replace(/ß/g, 'ss');
   if (folded.length < 5 || /\d/.test(folded)) return folded;
-  const stripped = folded.replace(/(?:ungen|ung|heiten|keiten|ischer|ische|ischen|isches|ern|en|es|te|ten|s|e)$/, '');
+  const stripped = folded.replace(
+    /(?:ungen|ung|heiten|keiten|ischer|ische|ischen|isches|amiento|amientos|azione|azioni|ations|ation|aciones|acion|acoes|acao|ements|ement|imenti|imento|menti|mento|idades|idade|idad|iques|ique|ioni|ione|ites|ite|icas|icos|ica|ico|ern|en|es|te|ten|as|os|s|e|a|o)$/,
+    '',
+  );
   return stripped.length >= 4 ? stripped : folded;
 }
 

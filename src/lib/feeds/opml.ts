@@ -7,6 +7,40 @@ const VALID_CATEGORIES = new Set<Exclude<NewsCategory, 'Alle' | 'Für dich'>>([
 ]);
 const VALID_LANGUAGES = new Set<AppLanguage>(['de', 'en', 'fr', 'es', 'it', 'pt']);
 
+const REGION_TO_LANG: Record<string, AppLanguage> = {
+  DE: 'de', AT: 'de',
+  FR: 'fr',
+  ES: 'es', MX: 'es', AR: 'es', CO: 'es', CL: 'es',
+  IT: 'it',
+  PT: 'pt', BR: 'pt',
+  UK: 'en', GB: 'en', US: 'en', AU: 'en', IE: 'en', NZ: 'en',
+};
+
+const TLD_TO_LANG: Record<string, AppLanguage> = {
+  de: 'de', at: 'de',
+  fr: 'fr',
+  es: 'es', mx: 'es', ar: 'es',
+  it: 'it',
+  pt: 'pt', br: 'pt',
+  uk: 'en', us: 'en', au: 'en', ie: 'en', nz: 'en',
+};
+
+function inferOpmlLanguage(rawLang: string, url: string, rawRegion: string): AppLanguage {
+  const normalizedLang = rawLang.trim().toLowerCase().replace('_', '-');
+  if (VALID_LANGUAGES.has(normalizedLang as AppLanguage)) return normalizedLang as AppLanguage;
+  const langPrefix = normalizedLang.split('-')[0];
+  if (VALID_LANGUAGES.has(langPrefix as AppLanguage)) return langPrefix as AppLanguage;
+  if (rawRegion && REGION_TO_LANG[rawRegion]) return REGION_TO_LANG[rawRegion];
+  try {
+    const hostname = new URL(url).hostname.toLowerCase().replace(/\.$/, '');
+    const tld = hostname.split('.').pop();
+    if (tld && TLD_TO_LANG[tld]) return TLD_TO_LANG[tld];
+  } catch {
+    // Ignore malformed URLs (already validated via publicHttpUrl)
+  }
+  return 'en';
+}
+
 const escapeAttribute = (value: string) => value.replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;',
 })[char]!);
@@ -58,9 +92,9 @@ export function importOpml(text: string): NewsSource[] {
     const category = VALID_CATEGORIES.has(rawCat as Exclude<NewsCategory, 'Alle' | 'Für dich'>)
       ? (rawCat as Exclude<NewsCategory, 'Alle' | 'Für dich'>)
       : 'Gesellschaft';
-    const rawLang = typeof item['@_language'] === 'string' ? item['@_language'].trim().toLowerCase() : '';
-    const language = VALID_LANGUAGES.has(rawLang as AppLanguage) ? (rawLang as AppLanguage) : 'de';
     const rawRegion = typeof item['@_region'] === 'string' ? item['@_region'].trim().toUpperCase().slice(0, 8) : '';
+    const rawLang = typeof item['@_language'] === 'string' ? item['@_language'] : '';
+    const language = inferOpmlLanguage(rawLang, url, rawRegion);
     sources.set(url, {
       id: `opml:${url}`,
       name,
