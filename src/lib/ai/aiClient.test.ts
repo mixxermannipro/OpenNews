@@ -245,23 +245,32 @@ test('hasCloudAI, analyzeArticleWithBYOK, testAIConnection, and grounded AI help
   try {
     const googleCfg = { ...DEFAULT_AI_CONFIG, provider: 'google' as const, apiKey: 'AIza-123', model: 'models/gemini-flash-latest' };
 
-    // 1. Proxy success for summary
+    // 1. Direct browser call for Gemini (no /api/ai/proxy hit)
+    const seenUrls: string[] = [];
+    nextHandler = async (url) => {
+      seenUrls.push(url);
+      assert.match(url, /generativelanguage\.googleapis\.com/);
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"bullets":["Punkt 1"]}' }] } }] }), { status: 200 });
+    };
     const summary = await analyzeArticleWithBYOK(sampleArticle, googleCfg, 'de');
     assert.deepEqual(summary.bullets, ['Punkt 1']);
     assert.equal(summary.mode, 'ai');
+    assert.equal(seenUrls.includes('/api/ai/proxy'), false);
 
-    // 2. Proxy 404 -> direct Google fallback
+    // 2. Direct failure (TypeError / CORS) -> falls back to /api/ai/proxy
+    const fallbackUrls: string[] = [];
     nextHandler = async (url) => {
-      if (url === '/api/ai/proxy') return new Response('', { status: 404 });
-      assert.match(url, /generativelanguage\.googleapis\.com/);
-      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"bullets":["Direkt Google"]}' }] } }] }), { status: 200 });
+      fallbackUrls.push(url);
+      if (url !== '/api/ai/proxy') throw new TypeError('CORS blocked');
+      return new Response(JSON.stringify({ text: '{"bullets":["Proxy Fallback"]}' }), { status: 200 });
     };
     const directGoogle = await analyzeArticleWithBYOK(sampleArticle, { ...googleCfg, summaryStyle: 'plain' }, 'de');
-    assert.deepEqual(directGoogle.bullets, ['Direkt Google']);
+    assert.deepEqual(directGoogle.bullets, ['Proxy Fallback']);
+    assert.equal(fallbackUrls.length, 2);
+    assert.equal(fallbackUrls[1], '/api/ai/proxy');
 
-    // 3. Proxy 404 -> direct Anthropic fallback
+    // 3. Direct Anthropic (no /api/ai/proxy hit)
     nextHandler = async (url) => {
-      if (url === '/api/ai/proxy') return new Response('', { status: 404 });
       assert.equal(url, 'https://api.anthropic.com/v1/messages');
       return new Response(JSON.stringify({ content: [{ type: 'text', text: '{"bullets":["Direkt Anthropic"]}' }] }), { status: 200 });
     };
@@ -271,6 +280,33 @@ test('hasCloudAI, analyzeArticleWithBYOK, testAIConnection, and grounded AI help
       'de',
     );
     assert.deepEqual(anthropicSummary.bullets, ['Direkt Anthropic']);
+
+    // 3b. Direct Mistral & OpenRouter (custom) bypass /api/ai/proxy; HTTP errors never leak to proxy
+    nextHandler = async (url) => {
+      assert.equal(url, 'https://api.mistral.ai/v1/chat/completions');
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"bullets":["Direkt Mistral"]}' } }] }), { status: 200 });
+    };
+    const mistralSummary = await analyzeArticleWithBYOK(
+      sampleArticle,
+      { ...DEFAULT_AI_CONFIG, provider: 'mistral', apiKey: 'm-1', model: 'mistral-small-latest' },
+      'de',
+    );
+    assert.deepEqual(mistralSummary.bullets, ['Direkt Mistral']);
+
+    const httpErrUrls: string[] = [];
+    nextHandler = async (url) => {
+      httpErrUrls.push(url);
+      return new Response('', { status: 401 });
+    };
+    await assert.rejects(
+      () => analyzeArticleWithBYOK(
+        sampleArticle,
+        { ...DEFAULT_AI_CONFIG, provider: 'custom', apiKey: 'or-bad', model: 'openrouter/test', customEndpoint: 'https://openrouter.ai/api/v1/chat/completions' },
+        'de',
+      ),
+      { code: 'ai_upstream_failed' },
+    );
+    assert.deepEqual(httpErrUrls, ['https://openrouter.ai/api/v1/chat/completions']);
 
     // 4. Keyless custom endpoint -> direct OpenAI-compatible call
     nextHandler = async (url, init) => {
@@ -295,28 +331,39 @@ test('hasCloudAI, analyzeArticleWithBYOK, testAIConnection, and grounded AI help
     const connFail = await testAIConnection({ ...DEFAULT_AI_CONFIG, provider: 'openai', apiKey: 'sk-bad', model: 'gpt-6-luna' });
     assert.equal(connFail.ok, false);
 
-    // 6. Audio briefing, Q&A, perspectives, context, weekly review, transcript summary
-    nextHandler = async () =>
-      new Response(JSON.stringify({ text: '{"text":"Laut Tagesschau beschließt die EU neue Stromnetze."}' }), { status: 200 });
+    // 6. Audio briefing, Q&A, perspectives, context, weekly review, transcript summary (direct Gemini responses)
+    const geminiJson = (text: string) =>
+      new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 });
+
+    nextHandler = async (url) => {
+      assert.match(url, /generativelanguage\.googleapis\.com/);
+      return geminiJson('{"text":"Laut Tagesschau beschließt die EU neue Stromnetze."}');
+    };
     const briefing = await createAudioBriefing(googleCfg, [sampleArticle], 'de');
     assert.match(briefing, /Tagesschau/);
 
     await assert.rejects(() => askArticleQuestion(sampleArticle, googleCfg, '   '));
-    nextHandler = async () =>
-      new Response(JSON.stringify({ text: '{"answer":"Bis 2035.","quote":"neue Stromnetze bis 2035"}' }), { status: 200 });
+    nextHandler = async (url) => {
+      assert.match(url, /generativelanguage\.googleapis\.com/);
+      return geminiJson('{"answer":"Bis 2035.","quote":"neue Stromnetze bis 2035"}');
+    };
     const qa = await askArticleQuestion(sampleArticle, googleCfg, 'Bis wann?');
     assert.equal(qa.answer, 'Bis 2035.');
 
-    nextHandler = async () =>
-      new Response(JSON.stringify({ text: '{"sections":[{"text":"Fokus Energie","sources":[1]},{"text":"Wirtschaft","sources":[2]}]}' }), { status: 200 });
+    nextHandler = async (url) => {
+      assert.match(url, /generativelanguage\.googleapis\.com/);
+      return geminiJson('{"sections":[{"text":"Fokus Energie","sources":[1]},{"text":"Wirtschaft","sources":[2]}]}');
+    };
     const compared = await comparePerspectives([sampleArticle, secondArticle], googleCfg, 'en');
     assert.equal(compared.length, 2);
 
     const weekly = await createWeeklyReview([sampleArticle, secondArticle], googleCfg, 'KW 48', 'de');
     assert.equal(weekly.length, 2);
 
-    nextHandler = async () =>
-      new Response(JSON.stringify({ text: '{"bullets":["Hintergrund 1","Hintergrund 2"]}' }), { status: 200 });
+    nextHandler = async (url) => {
+      assert.match(url, /generativelanguage\.googleapis\.com/);
+      return geminiJson('{"bullets":["Hintergrund 1","Hintergrund 2"]}');
+    };
     const ctx = await createArticleContext(sampleArticle, googleCfg, 'de');
     assert.deepEqual(ctx, ['Hintergrund 1', 'Hintergrund 2']);
 
