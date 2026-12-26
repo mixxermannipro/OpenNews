@@ -534,6 +534,8 @@ export const IT: Dictionary = {
   ttsApiKeyLabel: 'Chiave API',
   paywallSourceOnlyBadge: 'Solo alla fonte',
   readingProgressLabel: '{percent}% letto',
+  forYouOnboardingTitle: 'Nessun interesse selezionato',
+  forYouOnboardingDesc: 'Senza interessi salvati, «Per te» mostra la stessa selezione di «Oggi». Scegli i tuoi temi per personalizzare subito il feed.',
   forYouPersonalizedHint: 'Personalizzato per i tuoi temi ({topics}) e le tue letture locali su questo dispositivo.',
   discoverEmptyFeedTitle: 'Nessuna notizia caricata',
   discoverEmptyFeedHint: 'Attiva prima delle fonti o carica il feed predefinito per cercare notizie.',
