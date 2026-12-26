@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../../lib/i18n/i18n';
 import { MiniAudioPlayer, type ActiveAudioTrack } from '../media/MiniAudioPlayer';
 
@@ -30,6 +30,10 @@ function makeTrack(overrides?: Partial<ActiveAudioTrack>): ActiveAudioTrack {
 }
 
 describe('MiniAudioPlayer', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('renders episode title, cycles playback speed with safeStorage persistence, and closes cleanly', () => {
     window.localStorage.clear();
     const onClose = vi.fn();
@@ -106,5 +110,98 @@ describe('MiniAudioPlayer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Aktuell läuft & Warteschlange anzeigen' }));
 
     expect(aside?.className).toContain('mini-audio-player--expanded');
+  });
+
+  it('fetches Podcasting 2.0 chapters safely, renders jump targets, and seeks on click', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        version: '1.2.0',
+        chapters: [
+          { startTime: 0, title: 'Begrüßung' },
+          { startTime: 95, title: 'Hauptthema' },
+          { startTime: 240, title: 'Ausblick' },
+          { startTime: 180, title: 'Hidden', toc: false },
+          { startTime: -5, title: 'Invalid negative' },
+        ],
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const track = makeTrack();
+    track.article.chapters = {
+      url: 'https://cdn.example.org/ep-1-chapters.json',
+      type: 'application/json+chapters',
+    };
+
+    const { container } = render(
+      <I18nProvider lang="de">
+        <MiniAudioPlayer
+          track={track}
+          background={true}
+          onSavePosition={vi.fn()}
+          onEngaged={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    const buttons = await screen.findAllByTestId('mini-player-chapter-btn');
+    expect(buttons).toHaveLength(3);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://cdn.example.org/ep-1-chapters.json',
+      expect.objectContaining({ credentials: 'omit' }),
+    );
+    expect(screen.queryByText('Hidden')).not.toBeInTheDocument();
+
+    const audio = container.querySelector('audio') as HTMLAudioElement;
+    Object.defineProperty(audio, 'duration', { value: 320, configurable: true });
+    fireEvent.click(buttons[1]);
+    expect(audio.currentTime).toBe(95);
+    expect(buttons[1]).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('does not fetch unsafe chapter URLs or render chapters UI when absent', () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const track = makeTrack();
+    track.article.chapters = {
+      url: 'https://192.168.1.1/chapters.json',
+      type: 'application/json+chapters',
+    };
+
+    const { rerender } = render(
+      <I18nProvider lang="de">
+        <MiniAudioPlayer
+          track={track}
+          background={true}
+          onSavePosition={vi.fn()}
+          onEngaged={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('mini-player-chapters')).not.toBeInTheDocument();
+
+    rerender(
+      <I18nProvider lang="de">
+        <MiniAudioPlayer
+          track={makeTrack()}
+          background={true}
+          onSavePosition={vi.fn()}
+          onEngaged={vi.fn()}
+          onOpenArticle={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('mini-player-chapters')).not.toBeInTheDocument();
   });
 });
