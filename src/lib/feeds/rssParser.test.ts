@@ -6,6 +6,7 @@ import {
   parseDurationSeconds,
   parseFeedPayload,
   repairTruncatedFeedXml,
+  safeIsoDate,
   stripHtml,
   estimateReadingTime,
 } from './rssParser';
@@ -446,4 +447,22 @@ test('drops unsafe Podcasting 2.0 chapters URLs', () => {
   for (const article of articles) {
     assert.equal(article.chapters, undefined, `Expected chapters to be undefined for "${article.title}"`);
   }
+});
+
+test('parses localized FR, ES, IT, and PT feed dates to exact UTC ISO timestamps without now fallback', () => {
+  const sentinel = '1970-01-01T00:00:00.000Z';
+  // French (with diacritic, abbreviated month, weekday, and CET)
+  assert.equal(safeIsoDate('14 février 2026 09:30 CET', sentinel), '2026-02-14T08:30:00.000Z');
+  assert.equal(safeIsoDate('lun., 1er août 2026 à 14h15 CEST', sentinel), '2026-08-01T12:15:00.000Z');
+  // Spanish (with "de" connectors and numeric offset)
+  assert.equal(safeIsoDate('15 de octubre de 2026 16:45 +0200', sentinel), '2026-10-15T14:45:00.000Z');
+  assert.equal(safeIsoDate('3 dic. 2026 10:00 UTC', sentinel), '2026-12-03T10:00:00.000Z');
+  // Italian (full and abbreviated months)
+  assert.equal(safeIsoDate('18 gennaio 2026 08:20 CET', sentinel), '2026-01-18T07:20:00.000Z');
+  assert.equal(safeIsoDate('22 ott 2026 19:00 CEST', sentinel), '2026-10-22T17:00:00.000Z');
+  // Portuguese (with "de" connectors, ç diacritic, WET/WEST)
+  assert.equal(safeIsoDate('20 de março de 2026 12:00 WET', sentinel), '2026-03-20T12:00:00.000Z');
+  assert.equal(safeIsoDate('5 dez. 2026 21:30 GMT', sentinel), '2026-12-05T21:30:00.000Z');
+  // Invalid calendar day still falls back
+  assert.equal(safeIsoDate('31 février 2026 09:30 CET', sentinel), sentinel);
 });
