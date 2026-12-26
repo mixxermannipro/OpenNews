@@ -6,15 +6,15 @@ Die folgenden Produktions-Abhängigkeiten behalten ihre jeweiligen
 den jeweiligen Rechteinhabern; die vollständigen Lizenztexte liegen bei den
 Paketen (npm) bzw. in `LICENSES/` und `apps/website/public/fonts/`.
 
-Zusammenfassung nach Lizenz (140 Pakete):
+Zusammenfassung nach Lizenz (119 Pakete):
 
 - 0BSD: 1
-- Apache-2.0: 7
+- Apache-2.0: 2
 - BlueOak-1.0.0: 1
 - BSD-2-Clause: 3
-- BSD-3-Clause: 3
+- BSD-3-Clause: 2
 - ISC: 6
-- MIT: 119
+- MIT: 104
 
 | Paket | Version | Lizenz |
 | --- | --- | --- |
@@ -26,14 +26,10 @@ Zusammenfassung nach Lizenz (140 Pakete):
 | `@nodable/entities` | 3.1.0 | MIT |
 | `@types/react` | 19.3.4 | MIT |
 | `accepts` | 2.0.0 | MIT |
-| `agent-base` | 7.1.4 | MIT |
 | `anynum` | 1.0.1 | MIT |
-| `base64-js` | 1.5.1 | MIT |
 | `bcp-47` | 3.0.1 | MIT |
 | `bcp-47-match` | 3.0.0 | MIT |
-| `bignumber.js` | 9.3.1 | MIT |
 | `body-parser` | 2.4.0 | MIT |
-| `buffer-equal-constant-time` | 1.0.1 | BSD-3-Clause |
 | `bytes` | 3.1.2 | MIT |
 | `call-bind-apply-helpers` | 1.0.2 | MIT |
 | `call-bound` | 1.0.4 | MIT |
@@ -43,14 +39,12 @@ Zusammenfassung nach Lizenz (140 Pakete):
 | `cookie` | 0.7.2 | MIT |
 | `cookie-signature` | 1.2.2 | MIT |
 | `csstype` | 3.2.3 | MIT |
-| `data-uri-to-buffer` | 4.0.1 | MIT |
 | `data-urls` | 8.0.0 | MIT |
 | `debug` | 4.4.3 | MIT |
 | `decimal.js` | 10.6.0 | MIT |
 | `depd` | 2.0.0 | MIT |
 | `dotenv` | 18.0.10 | BSD-2-Clause |
 | `dunder-proto` | 1.0.1 | MIT |
-| `ecdsa-sig-formatter` | 1.0.11 | Apache-2.0 |
 | `ee-first` | 1.1.1 | MIT |
 | `encodeurl` | 2.0.3 | MIT |
 | `entities` | 9.0.0 | BSD-2-Clause |
@@ -61,28 +55,20 @@ Zusammenfassung nach Lizenz (140 Pakete):
 | `etag` | 1.8.1 | MIT |
 | `express` | 5.3.0 | MIT |
 | `express-rate-limit` | 8.7.6 | MIT |
-| `extend` | 3.0.2 | MIT |
 | `fast-xml-builder` | 1.3.2 | MIT |
 | `fast-xml-parser` | 5.12.1 | MIT |
-| `fetch-blob` | 3.2.0 | MIT |
 | `finalhandler` | 2.1.1 | MIT |
-| `formdata-polyfill` | 4.0.10 | MIT |
 | `forwarded` | 0.2.0 | MIT |
 | `fresh` | 2.0.0 | MIT |
 | `function-bind` | 1.1.2 | MIT |
-| `gaxios` | 8.3.3 | Apache-2.0 |
-| `gcp-metadata` | 9.2.3 | Apache-2.0 |
 | `get-intrinsic` | 1.3.0 | MIT |
 | `get-proto` | 1.0.1 | MIT |
-| `google-auth-library` | 11.4.1 | Apache-2.0 |
-| `google-logging-utils` | 2.2.0 | Apache-2.0 |
 | `gopd` | 1.2.0 | MIT |
 | `has-symbols` | 1.1.0 | MIT |
 | `hasown` | 2.0.4 | MIT |
 | `helmet` | 8.3.1 | MIT |
 | `html-encoding-sniffer` | 7.0.0 | MIT |
 | `http-errors` | 2.0.1 | MIT |
-| `https-proxy-agent` | 7.0.6 | MIT |
 | `iconv-lite` | 0.7.3 | MIT |
 | `inherits` | 2.0.4 | ISC |
 | `ip-address` | 10.7.6 | MIT |
@@ -95,9 +81,6 @@ Zusammenfassung nach Lizenz (140 Pakete):
 | `is-promise` | 4.0.0 | MIT |
 | `is-unsafe` | 2.0.3 | MIT |
 | `jsdom` | 31.3.0 | MIT |
-| `json-bigint` | 1.0.0 | MIT |
-| `jwa` | 2.0.1 | MIT |
-| `jws` | 4.0.1 | MIT |
 | `lru-cache` | 11.6.0 | BlueOak-1.0.0 |
 | `lucide-react` | 1.94.0 | ISC |
 | `math-intrinsics` | 1.1.0 | MIT |
@@ -107,8 +90,6 @@ Zusammenfassung nach Lizenz (140 Pakete):
 | `mime-types` | 3.0.2 | MIT |
 | `ms` | 2.1.3 | MIT |
 | `negotiator` | 1.1.0 | MIT |
-| `node-domexception` | 1.0.0 | MIT |
-| `node-fetch` | 3.3.2 | MIT |
 | `object-inspect` | 1.13.4 | MIT |
 | `on-finished` | 2.4.2 | MIT |
 | `once` | 1.4.0 | ISC |
@@ -126,7 +107,6 @@ Zusammenfassung nach Lizenz (140 Pakete):
 | `react` | 19.3.1 | MIT |
 | `react-dom` | 19.3.1 | MIT |
 | `router` | 2.3.0 | MIT |
-| `safe-buffer` | 5.2.1 | MIT |
 | `safer-buffer` | 2.1.2 | MIT |
 | `saxes` | 6.0.0 | ISC |
 | `scheduler` | 0.28.0 | MIT |
@@ -150,7 +130,6 @@ Zusammenfassung nach Lizenz (140 Pakete):
 | `unpipe` | 1.0.0 | MIT |
 | `vary` | 1.1.2 | MIT |
 | `w3c-xmlserializer` | 6.0.0 | MIT |
-| `web-streams-polyfill` | 3.3.3 | MIT |
 | `webidl-conversions` | 8.0.1 | BSD-2-Clause |
 | `whatwg-mimetype` | 5.0.0 | MIT |
 | `whatwg-url` | 17.3.2 | MIT |
