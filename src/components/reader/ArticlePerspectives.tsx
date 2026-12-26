@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { comparePerspectives } from '../../lib/ai/aiClient';
 import { useI18n } from '../../lib/i18n/i18n';
+import { getReaderCopy } from '../../lib/i18n/readerCopy';
 import type { AIProviderConfig, NewsArticle } from '../../types/news';
 
 export function ArticlePerspectives({ articles, config }: { articles: NewsArticle[]; config: AIProviderConfig }) {
   const { lang } = useI18n();
+  const copy = getReaderCopy(lang);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [report, setReport] = useState<Awaited<ReturnType<typeof comparePerspectives>>>();
@@ -34,14 +36,14 @@ export function ArticlePerspectives({ articles, config }: { articles: NewsArticl
         ))}
       </div>
       <button className="choice-pill" type="button" disabled={loading} onClick={() => void compare()}>
-        {loading ? 'Perspektiven werden verglichen …' : 'Perspektiven vergleichen'}
+        {loading ? copy.perspectivesLoading : copy.perspectivesCompare}
       </button>
       <p className="text-xs text-[var(--muted)]">
-        Die eingestellte KI vergleicht Schwerpunkte und Wortwahl der beteiligten Quellen – auch sprachübergreifend.
+        {copy.perspectivesHint}
       </p>
       <div role="status" className="space-y-2.5 text-sm">
-        {error && <p>Der Vergleich ist fehlgeschlagen. Bitte versuche es erneut.</p>}
-        {report && <h3 className="font-semibold">KI-Einordnung</h3>}
+        {error && <p>{copy.perspectivesError}</p>}
+        {report && <h3 className="font-semibold">{copy.perspectivesHeading}</h3>}
         {report?.map(({ text, sources }, index) => {
           const labels = sources
             .map(id => articles[id - 1]?.sourceName)

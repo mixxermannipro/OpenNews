@@ -85,14 +85,14 @@ export function ReaderHeader({
   const translationNotice = translate ? (
     <div className="mt-3 text-sm" role="status">
       {translationError
-        ? 'Übersetzung gerade nicht verfügbar. Für den Modell-Download wird WLAN benötigt.'
+        ? copy.translationUnavailable
         : hasTranslation
           ? (
             <button type="button" className="choice-pill" onClick={onToggleOriginal}>
-              {showOriginal ? 'Deutsch anzeigen' : 'Original anzeigen'}
+              {showOriginal ? copy.showTranslated : copy.showOriginal}
             </button>
           )
-          : 'Übersetzung wird vorbereitet …'}
+          : copy.translationPreparing}
     </div>
   ) : null;
 
