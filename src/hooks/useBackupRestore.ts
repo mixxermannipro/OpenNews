@@ -8,8 +8,16 @@ import {
 } from '../lib/storage/appStateSnapshot';
 import { safeStorageGetRaw } from '../lib/storage/storage';
 
+async function formatBackupError(error: unknown, lang: ReturnType<typeof useI18n>['lang'], fallback: string): Promise<string> {
+  if (error instanceof Error && error.name === 'BackupCryptoError' && 'code' in error) {
+    const { formatBackupCryptoError } = await import('../lib/storage/backupCrypto');
+    return formatBackupCryptoError((error as { code: Parameters<typeof formatBackupCryptoError>[0] }).code, lang);
+  }
+  return fallback;
+}
+
 export function useBackupRestore(controller: AppStateController) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const controllerRef = useRef(controller);
   controllerRef.current = controller;
 
@@ -41,9 +49,9 @@ export function useBackupRestore(controller: AppStateController) {
       download.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
-      setBackupStatus(error instanceof Error ? error.message : t('backupImportError'));
+      setBackupStatus(await formatBackupError(error, lang, t('backupImportError')));
     }
-  }, [backupPassphrase, t]);
+  }, [backupPassphrase, lang, t]);
 
   const importBackup = useCallback(async (file: File) => {
     try {
@@ -54,18 +62,16 @@ export function useBackupRestore(controller: AppStateController) {
       if (isEncryptedBackupText(rawText)) {
         backupText = await decryptBackupText(rawText, backupPassphrase);
       } else if (file.size > 5_000_000) {
-        throw new Error('Die Profil-Datei ist größer als 5 MB. Bitte eine kleinere OpenNews-Sicherung wählen.');
+        setBackupStatus(t('backupFileTooLarge'));
+        return;
       }
       const backup = parseDeviceBackup(backupText);
       applyImportedBackup(controllerRef.current, backup, applyImportedSourceStates, mergeImportedSources);
       setBackupStatus(t('backupImported'));
     } catch (error) {
-      const message = error instanceof Error && /Passphrase|MB|Format|JSON|Profil|Ungültig|verschlüsselt|größer/i.test(error.message)
-        ? error.message
-        : t('backupImportError');
-      setBackupStatus(message);
+      setBackupStatus(await formatBackupError(error, lang, t('backupImportError')));
     }
-  }, [backupPassphrase, t]);
+  }, [backupPassphrase, lang, t]);
 
   return {
     backupStatus,
